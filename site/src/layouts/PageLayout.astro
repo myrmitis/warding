@@ -2,7 +2,8 @@
 import BaseLayout from "./BaseLayout.astro";
 import WardBars from "../components/WardBars.astro";
 import InstallTabs from "../islands/InstallTabs";
-import { breadcrumbList } from "../lib/seo";
+import { site } from "../data/site";
+import { breadcrumbList, hasDocumentType, innerPageType, webPage } from "../lib/seo";
 
 /**
  * Inner-page layout for the phase-2 page agents: breadcrumbs (with
@@ -27,7 +28,14 @@ interface Props {
 }
 const { title, description, h1, register = "paper", breadcrumbs = [], lead = "", ogSlug, jsonLd = [], endBand = true } = Astro.props;
 const crumbs = [{ label: "Warding", href: "/" }, ...breadcrumbs];
-const ld = [...jsonLd, ...(breadcrumbs.length ? [breadcrumbList(crumbs)] : [])];
+const canonical = new URL(Astro.url.pathname, site.domain).toString();
+const needsPage = !hasDocumentType(jsonLd);
+const breadcrumbId = needsPage && breadcrumbs.length ? canonical + "#breadcrumb" : undefined;
+const ld = [
+  ...(needsPage ? [webPage({ type: innerPageType(Astro.url.pathname), name: title, url: canonical, description, breadcrumbId })] : []),
+  ...jsonLd,
+  ...(breadcrumbs.length ? [breadcrumbList(crumbs, breadcrumbId)] : []),
+];
 ---
 <BaseLayout title={title} description={description} register={register} ogSlug={ogSlug} jsonLd={ld}>
   <div class={register === "night" ? "vault" : "paper"}>

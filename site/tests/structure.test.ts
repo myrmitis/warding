@@ -9,6 +9,33 @@ const attr = (html: string, re: RegExp) => {
   return m ? decode(m[1]) : null;
 };
 
+const jsonLd = (html: string): Record<string, unknown>[] =>
+  Array.from(html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)).map((m) => JSON.parse(m[1]));
+const ldTypes = (html: string) => jsonLd(html).map((n) => n["@type"]);
+const DOCUMENT_TYPES = new Set<unknown>(["WebPage", "AboutPage", "CollectionPage", "TechArticle"]);
+const W3C_DATETIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/;
+
+const htmlAt = (path: string) => {
+  const page = pages.find((p) => p.name === path.slice(1) + "index.html");
+  if (!page) throw new Error(`${path} was not built`);
+  return page.html;
+};
+
+function expectPageNode(path: string, type: string) {
+  const html = htmlAt(path);
+  const nodes = jsonLd(html);
+  const crumbs = nodes.find((n) => n["@type"] === "BreadcrumbList");
+  expect(crumbs?.["@id"], `${path} BreadcrumbList @id`).toEqual(expect.any(String));
+  expect(nodes.find((n) => n["@type"] === type), `${path} ${type}`).toMatchObject({
+    url: attr(html, /<link rel="canonical" href="([^"]*)"/i),
+    name: attr(html, /<title>([^<]*)<\/title>/i),
+    description: attr(html, /<meta name="description" content="([^"]*)"/i),
+    inLanguage: "en",
+    isPartOf: { "@type": "WebSite", name: site.name, url: `${site.domain}/` },
+    breadcrumb: { "@id": crumbs!["@id"] },
+  });
+}
+
 function allFiles(dir: string): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
@@ -106,8 +133,48 @@ describe("structure (site-spec §11)", () => {
       it("renders nothing at opacity 0 before JS", () => {
         expect(html).not.toMatch(/style="[^"]*opacity:\s*0[;"]/);
       });
+      it("ships every JSON-LD block as valid JSON", () => {
+        expect(() => jsonLd(html)).not.toThrow();
+      });
+      if (page.name !== "index.html" && !is404) {
+        it("has exactly one document node, and a BreadcrumbList beside its breadcrumb nav", () => {
+          const types = ldTypes(html);
+          expect(types.filter((t) => DOCUMENT_TYPES.has(t))).toHaveLength(1);
+          if (/<nav\b[^>]*aria-label="Breadcrumb"/.test(html)) expect(types).toContain("BreadcrumbList");
+        });
+      }
     });
   }
+
+  describe("JSON-LD page nodes", () => {
+    it("leaves the home page on SoftwareApplication, Organization and WebSite", () => {
+      const types = ldTypes(htmlAt("/"));
+      expect(types).toEqual(expect.arrayContaining(["SoftwareApplication", "Organization", "WebSite"]));
+      expect(types).not.toContain("WebPage");
+    });
+    it("gives the 404 page no WebPage", () => {
+      expect(ldTypes(pages.find((p) => p.name === "404.html")!.html)).not.toContain("WebPage");
+    });
+    it("keeps guide articles on TechArticle with no second page node", () => {
+      const guides = pages.filter((p) => /^guides\/[^/]+\/index\.html$/.test(p.name));
+      expect(guides.length).toBeGreaterThan(0);
+      for (const g of guides) {
+        const types = ldTypes(g.html);
+        expect(types, g.name).toEqual(expect.arrayContaining(["TechArticle", "BreadcrumbList"]));
+        expect(types, g.name).not.toContain("WebPage");
+      }
+    });
+    it("marks /about/ as an AboutPage beside Organization", () => {
+      expect(ldTypes(htmlAt("/about/"))).toEqual(expect.arrayContaining(["AboutPage", "Organization", "BreadcrumbList"]));
+      expectPageNode("/about/", "AboutPage");
+    });
+    for (const path of ["/channels/", "/compare/", "/guides/"]) {
+      it(`marks ${path} as a CollectionPage`, () => expectPageNode(path, "CollectionPage"));
+    }
+    for (const path of ["/channels/discord/", "/channels/teams/", "/channels/wecom/", "/compare/openclaw/", "/verified/"]) {
+      it(`marks ${path} as a WebPage`, () => expectPageNode(path, "WebPage"));
+    }
+  });
 
   it("sitemap lists every page (except 404)", () => {
     const sm = readFileSync(join(DIST, "sitemap-0.xml"), "utf8");
@@ -118,6 +185,20 @@ describe("structure (site-spec §11)", () => {
       expect(locs.has(url), `${url} not in sitemap`).toBe(true);
     }
     expect(readFileSync(join(DIST, "sitemap-index.xml"), "utf8")).toContain("sitemap-0.xml");
+  });
+
+  it("gives every sitemap URL exactly one W3C lastmod, and not one shared date", () => {
+    const sm = readFileSync(join(DIST, "sitemap-0.xml"), "utf8");
+    const urls = Array.from(sm.matchAll(/<url>([\s\S]*?)<\/url>/g)).map((m) => m[1]);
+    expect(urls.length).toBeGreaterThan(0);
+    const lastmods = urls.map((u) => {
+      const found = Array.from(u.matchAll(/<lastmod>([^<]*)<\/lastmod>/g)).map((m) => m[1]);
+      expect(found, u).toHaveLength(1);
+      expect(found[0], u).toMatch(W3C_DATETIME);
+      expect(Date.parse(found[0]), u).not.toBeNaN();
+      return found[0];
+    });
+    expect(new Set(lastmods).size).toBeGreaterThan(1);
   });
 
   it("robots.txt allows all and names the sitemap", () => {

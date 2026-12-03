@@ -49,10 +49,52 @@ export function webSite() {
   };
 }
 
-export function breadcrumbList(crumbs: { label: string; href: string }[]) {
+export type InnerPageType = "WebPage" | "AboutPage" | "CollectionPage";
+
+const innerPageTypes: Record<string, InnerPageType> = {
+  "/about/": "AboutPage",
+  "/channels/": "CollectionPage",
+  "/compare/": "CollectionPage",
+  "/guides/": "CollectionPage",
+};
+
+export function innerPageType(pathname: string): InnerPageType {
+  return innerPageTypes[pathname.endsWith("/") ? pathname : pathname + "/"] ?? "WebPage";
+}
+
+const documentTypes = new Set([
+  "WebPage", "AboutPage", "CollectionPage", "ContactPage", "ItemPage", "ProfilePage", "SearchResultsPage", "FAQPage",
+  "QAPage", "CheckoutPage", "Article", "NewsArticle", "BlogPosting", "TechArticle", "Report", "ScholarlyArticle",
+]);
+
+export function hasDocumentType(nodes: Record<string, unknown>[]) {
+  return nodes.some((n) => typeof n["@type"] === "string" && documentTypes.has(n["@type"]));
+}
+
+export function webPage({ type, name, url, description, breadcrumbId }: {
+  type: InnerPageType;
+  name: string;
+  url: string;
+  description: string;
+  breadcrumbId?: string;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": type,
+    name,
+    url,
+    description,
+    inLanguage: "en",
+    isPartOf: { "@type": "WebSite", name: site.name, url: site.domain + "/" },
+    ...(breadcrumbId ? { breadcrumb: { "@id": breadcrumbId } } : {}),
+  };
+}
+
+export function breadcrumbList(crumbs: { label: string; href: string }[], id?: string) {
   return {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
+    ...(id ? { "@id": id } : {}),
     itemListElement: crumbs.map((c, i) => ({
       "@type": "ListItem",
       position: i + 1,
