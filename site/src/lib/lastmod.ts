@@ -19,17 +19,20 @@ function isShallow(top: string): boolean {
   return git(top, ["rev-parse", "--is-shallow-repository"]).trim() === "true";
 }
 
+function fetched(top: string, args: string[]): boolean {
+  try {
+    git(top, args);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function ensureHistory(top: string): void {
   if (!isShallow(top)) return;
-  if (git(top, ["remote"]).trim()) {
-    try {
-      git(top, ["fetch", "--unshallow"]);
-    } catch {
-      /* fall through */
-    }
-  }
-  if (isShallow(top)) git(top, ["fetch", "--unshallow", UPSTREAM]);
-  if (isShallow(top)) throw new Error(`lastmod: ${top} is still shallow after git fetch --unshallow`);
+  if (git(top, ["remote"]).trim() && fetched(top, ["fetch", "--unshallow"]) && !isShallow(top)) return;
+  if (fetched(top, ["fetch", "--unshallow", UPSTREAM]) && !isShallow(top)) return;
+  throw new Error(`lastmod: ${top} is still shallow after git fetch --unshallow`);
 }
 
 function routePattern(file: string): RegExp {
