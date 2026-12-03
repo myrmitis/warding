@@ -4,7 +4,11 @@ import react from "@astrojs/react";
 import mdx from "@astrojs/mdx";
 import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
+import { fileURLToPath } from "node:url";
 import { site } from "./src/data/site.ts";
+import { loadLastmodIndex } from "./src/lib/lastmod.ts";
+
+const lastmod = loadLastmodIndex(fileURLToPath(new URL(".", import.meta.url)));
 
 export default defineConfig({
   // The canonical host comes from one place: src/data/site.ts. The owner flips
@@ -15,6 +19,6 @@ export default defineConfig({
   // breaks between inline elements. HTML rules keep prose spacing intact.
   compressHTML: true,
   trailingSlash: "always",
-  integrations: [react(), mdx(), sitemap()],
+  integrations: [react(), mdx(), sitemap({ serialize: (item) => ({ ...item, lastmod: lastmod.forUrl(item.url) }) })],
   vite: { plugins: [tailwindcss()] },
 });
