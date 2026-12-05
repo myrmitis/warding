@@ -202,6 +202,41 @@ def test_shell_matcher_covers_a_relocated_data_home():
     assert not security.is_sensitive_bash_command("cat /srv/crew/apps/demo/.app_secret.txt")
 
 
+@pytest.mark.parametrize("leaf", WILDCARD, ids=lambda leaf: leaf.path)
+@pytest.mark.parametrize(
+    "root",
+    [
+        "C:\\Users\\u\\.warding",
+        "C:\\\\Users\\\\u\\\\.warding",
+        "D:\\crew",
+        "D:\\\\crew",
+        "%USERPROFILE%\\.warding",
+        "$env:WARDING_HOME",
+        "\\\\srv\\share\\crew",
+    ],
+)
+def test_shell_matcher_covers_windows_spellings_of_every_wildcard_row(leaf, root):
+    sep = "\\\\" if "\\\\" in root[2:] else "\\"
+    path = sep.join([root, *leaf.path.replace("*", "demo").split("/")])
+    for command in (
+        f"""python -c "open(r'{path}').read()\"""",
+        f"""powershell -Command "Get-Content '{path}'\"""",
+        f"type {path.upper()}",
+        f'[IO.File]::ReadAllText("{path}")',
+    ):
+        assert security.is_sensitive_bash_command(command), command
+
+
+def test_shell_matcher_windows_wildcard_match_is_segment_exact():
+    for command in (
+        "type D:\\crew\\apps\\demo\\.app_secret.txt",
+        "type D:\\crew\\myapps\\demo\\.app_secret_notes",
+        "type D:\\crew\\apps\\demo\\app_secret",
+        'git grep "apps\\|\\.app_secret" src',
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+
+
 # ── Layer 2b: the Linux launcher ──
 
 

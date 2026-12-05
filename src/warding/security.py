@@ -5265,7 +5265,6 @@ def _build_sensitive_regex() -> re.Pattern[str]:
     generic_home = r"/home/[^/\s]+|/Users/[^/\s]+"
     home_alts = f"(?:{home}|{tilde}|{home_var}|{generic_home})"
     escaped_dirs = [re.escape(d) for d in _SENSITIVE_HOME_DIRS]
-    manifest_wildcard_alt = "|".join(protected_manifest.wildcard_bash_patterns())
     dirs_pattern = "|".join(escaped_dirs)
     sensitive_path = rf"{home_alts}/(?:{dirs_pattern})(?:/|\s|$|['\"])"
     # Write-protected leaves (e.g. the on-call schedule): a full home-anchored
@@ -5306,6 +5305,11 @@ def _build_sensitive_regex() -> re.Pattern[str]:
     win_dirs_pattern = "|".join(
         win_gsep.join(re.escape(part) for part in d.split("/")) for d in _SENSITIVE_HOME_DIRS
     )
+    # Per-app manifest rows have no home anchor, so one branch serves both
+    # separator styles. A run of separators covers the escaped-backslash
+    # spelling (``apps\\\\demo``) that a non-raw script literal carries.
+    wildcard_sep = rf"(?:{win_sep}+(?:\.(?={win_sep})|[^\\/\s'\"]{{1,64}}{win_sep}+\.\.(?={win_sep})))*{win_sep}+"
+    manifest_wildcard_alt = "|".join(protected_manifest.wildcard_bash_patterns(wildcard_sep))
     generic_win_home = rf"[A-Za-z]:{win_sep}(?:Users|home){win_sep}[^\\/\s'\"]+"
     unc_prefix = r"\\\\[^\s'\"]+"
     # cmd.exe and PowerShell spellings of the profile variable both anchor a
@@ -5535,7 +5539,7 @@ def _build_sensitive_regex() -> re.Pattern[str]:
         rf"|(?:^|.*[\s'\"=:,;]){write_protected_path}"
         # (3b) per-app manifest rows (``apps/*/.app_secret``): matched under ANY
         # leading path, so a data home moved by ``WARDING_HOME`` is covered too.
-        rf"|(?:^|.*[\s'\"=:,;])(?:[^\s'\"]*/)?(?:{manifest_wildcard_alt})(?:\s|$|['\"])"
+        rf"|(?<![\w.\-])(?:{manifest_wildcard_alt})(?![\w\-])(?!\.\w)"
         # (4) Windows-native spelling, verb-independent (same token anchor):
         # covers quoted backslash paths AND embedded-script literals that the
         # tokenizing passes cannot see. (5) the %APPDATA% / %LOCALAPPDATA%

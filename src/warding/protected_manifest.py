@@ -277,17 +277,23 @@ def tool_gate_names() -> frozenset[str]:
     return frozenset(leaf.path.rsplit("/", 1)[-1].casefold() for leaf in wildcard_leaves())
 
 
-def wildcard_bash_patterns() -> list[str]:
+def wildcard_bash_patterns(separator: str) -> list[str]:
     """Regex alternatives, relative to the data home, for the shell matcher.
 
-    One alternative per wildcard row. Each ``*`` becomes one path segment with no
-    whitespace or quote. The caller matches them under ANY leading path, so a data
-    home that ``WARDING_HOME`` moved, ``$WARDING_HOME/...`` and the default
+    One alternative per wildcard row, with *separator* (a regex) between segments.
+    Each ``*`` becomes one path segment with no separator, whitespace or quote.
+    The caller matches them under ANY leading path, so a data home that
+    ``WARDING_HOME`` moved, ``$WARDING_HOME/...`` and the default
     ``~/.warding/...`` are all covered. Over-matching a same-named path elsewhere
     is the safe direction.
     """
     return [
-        "/".join(r"[^/\s'\"]+" if part == "*" else re.escape(part) for part in leaf.path.split("/"))
+        separator.join(
+            # No ``|`` (an escaped alternation in a search pattern is not a path) and
+            # no ``.``/``..`` segment, which *separator* already consumes.
+            r"(?!\.\.?[\\/])[^\\/\s'\"|]+" if part == "*" else re.escape(part)
+            for part in leaf.path.split("/")
+        )
         for leaf in wildcard_leaves()
     ]
 
