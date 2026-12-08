@@ -36,8 +36,8 @@ LINUX_READONLY_ENFORCED = False
 LITERAL = [leaf for leaf in pm.LEAVES if not leaf.is_wildcard]
 WILDCARD = pm.wildcard_leaves()
 
-# Windows applies neither OS sandbox. The tool-gate and shell-matcher checks above
-# and below cover these rows there.
+# Windows applies neither OS sandbox. The tool-gate check above covers the literal
+# rows there.
 needs_seatbelt_paths = pytest.mark.skipif(
     sys.platform == "win32", reason="seatbelt profiles are built from POSIX paths"
 )

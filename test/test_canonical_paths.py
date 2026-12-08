@@ -243,8 +243,8 @@ def test_a_deny_follows_the_filesystem_case_rule(monkeypatch, tmp_path, insensit
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setattr(path_forms, "CASE_INSENSITIVE_HOST", insensitive)
     item = str(tmp_path / ".ssh" / "id_rsa")
-    # A Windows-shaped item folds case on every host.
-    denied = denied or path_forms.is_windows_shaped(item)
+    # On Windows the item is a drive path, which always folds case.
+    denied = denied or sys.platform == "win32"
     assert (_deny("~/.SSH/**").permits(item).permitted is False) is denied
     assert _deny("~/.ssh/**").permits(item).permitted is False
 
