@@ -5522,6 +5522,23 @@ def _build_sensitive_regex() -> re.Pattern[str]:
         extra = f"|{re.escape(_CLAUDE_USER_JSON)}" if env_name == "CLAUDE_CONFIG_DIR" else ""
         harness_env_alts.append(rf"{_env_ref(env_name)}{win_sep}(?:{leaf_alt}{extra})")
     harness_env_path = rf"(?:{'|'.join(harness_env_alts)})(?![\w\-])"
+    # The data home relocated by ``WARDING_HOME``: its keystone and write-protected
+    # leaves sit directly under the variable, with no data-home prefix. The
+    # normalizer pass expands only the POSIX ``$WARDING_HOME`` (``os.path.expandvars``
+    # on a POSIX host), so the cmd.exe and PowerShell spellings need this branch.
+    data_home_leaves = dict.fromkeys(
+        d.split("/", 1)[1]
+        for d in _SENSITIVE_HOME_DIRS
+        if "/" in d and d.split("/", 1)[0] in _DATA_HOME_PREFIXES
+    )
+    data_home_leaves.update(dict.fromkeys(_WRITE_PROTECTED_BASH_LEAVES))
+    data_home_leaf_alt = "|".join(
+        win_gsep.join(re.escape(part) for part in leaf.split("/")) for leaf in data_home_leaves
+    )
+    data_home_var = rf"(?:{_env_ref('WARDING_HOME')}|!WARDING_HOME(?::[^!\s]*)?!)"
+    # Bounded like branch (9): a native command line joins a path to ``;``, ``&``,
+    # ``|``, ``)`` or ``>`` with no space, so a whitespace terminator missed it.
+    data_home_env_path = rf"{data_home_var}{win_gsep}(?:{data_home_leaf_alt})(?![\w\-])"
     return re.compile(
         # (1) verb/redirect-anchored, OR (2) verb-independent: the sensitive path
         # appears anywhere as a token.  The token anchor accepts start-of-string
@@ -5564,7 +5581,11 @@ def _build_sensitive_regex() -> re.Pattern[str]:
         rf"|{bare_protected_path}"
         # (9) the adapted harnesses' permission/launch config: bare segment pair
         # (any spelling of home, or none) and the relocated-home variable forms.
-        rf"|{harness_bare_path}|(?:^|.*[\s'\"=:,;]){harness_env_path})",
+        rf"|{harness_bare_path}|(?:^|.*[\s'\"=:,;]){harness_env_path}"
+        # (10) the data home's leaves under the ``WARDING_HOME`` variable itself.
+        # The anchor also admits ``>``, ``|``, ``&`` and ``(``: ``echo x
+        # >%WARDING_HOME%\...`` and ``(Get-Content $env:WARDING_HOME\...)``.
+        rf"|(?:^|.*[\s'\"=:,;<>|&(]){data_home_env_path})",
         re.IGNORECASE,
     )
 
