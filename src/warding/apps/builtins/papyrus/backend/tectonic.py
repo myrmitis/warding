@@ -20,9 +20,7 @@ retries, behind a status surface the UI can poll.
 Why this is NOT the system-package install that ``pptx-maker`` deliberately
 refuses
 ------------------------------------------------------------------------------
-``docs/system-specs/modules/pptx-maker.md`` records a product decision worth
-restating here, because a reader could otherwise mistake this module for the
-same mistake: that app's upstream shelled out to ``brew``/``apt-get`` from a
+The product decision pinned by ``pptx_maker/tests`` applies here too: that app's upstream shelled out to ``brew``/``apt-get`` from a
 browser request, and *installing a system package is a host-level action a web
 request must not take*. A test there pins the absence of ``POST /deps/install``.
 That decision stands. This is a different act, and the differences are the

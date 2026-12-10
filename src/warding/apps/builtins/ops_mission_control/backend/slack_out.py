@@ -44,7 +44,6 @@ Slack as one of its sinks, so the sink must route through it.
 One function rather than three call sites on purpose: the next field added here inherits the
 floor instead of depending on whoever adds it remembering both passes.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` § Slack output.
 """
 
 from __future__ import annotations

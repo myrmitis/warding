@@ -571,7 +571,7 @@ def report(violations: Iterable[Violation], *, enforcing: bool, base: str | None
             f"::error::harness gate: {len(violations)} line(s) added by this change "
             f"violate explicit harness boundaries. Auto remains the configured "
             f"default; an added harness adapts to the established seams without "
-            f"widening them. See docs/system-specs/modules/harness-parity.md."
+            f"widening them. See test/test_harness_parity.py for executable contracts."
         )
     else:
         print(

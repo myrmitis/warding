@@ -7,9 +7,9 @@ from here rather than restated:
 
 - [`../system-specs/modules/security.md`](../system-specs/modules/security.md)
   is the mechanism spec for every control below.
-- [`../system-specs/modules/governance.md`](../system-specs/modules/governance.md)
+- [governance.py](../../src/warding/platform/governance.py)
   is the two-level Policy ∩ Profile model.
-- [`../system-specs/modules/platform-context.md`](../system-specs/modules/platform-context.md)
+- [context.py](../../src/warding/platform/context.py)
   is the edition seam that lets a companion ADD (never remove) deny rules.
 - [`resource-protection.md`](resource-protection.md) covers the DoS/resource
   ceilings (cgroup scope, RLIMIT, file descriptors).
@@ -319,7 +319,7 @@ the inferred set is a floor rather than a total.
 The audit log is itself a user-facing, *durable* surface: string fields are
 redacted before they are written or forwarded. A leak into the SEL persists in a
 way a response body does not. See
-[`../system-specs/modules/sel.md`](../system-specs/modules/sel.md).
+[sel.py](../../src/warding/sel.py).
 
 Several security decisions are audit-or-deny rather than best-effort: a sandbox
 delegation, a deny exception, and an internal sensitive read all refuse to
@@ -343,12 +343,12 @@ evaluator edit), that governance runs before the auto-approve path so it cannot 
 bypassed by a trust decision, and that its trust-root files are on the keystone
 floor so the agent cannot read or rewrite its own ceiling. Archetypes,
 composition algebra, scope boundaries and the signed-policy authenticity model
-are in [`../system-specs/modules/governance.md`](../system-specs/modules/governance.md).
+are in [governance.py](../../src/warding/platform/governance.py).
 
 **Computer use is deliberately not governed.** It is one operator opt-in on a
 keystone file, with refusals enforced in band on the tool dispatch path rather
 than at the fail-open PreToolUse gate. See
-[`../system-specs/modules/computer-use.md`](../system-specs/modules/computer-use.md).
+[tools.py](../../src/warding/computer_use/tools.py).
 
 ## Authentication and authorization
 

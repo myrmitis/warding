@@ -18,5 +18,5 @@ under debate. For design proposals see
 | [0009 — Attribution and identity boundaries](0009-attribution-and-identity-boundaries.md) | Proposed: preserve original NOTICE attribution, retire inactive scrub exceptions, keep security targets and reconcile the auto harness default. |
 | [0010 — Keep the kiro-cli credential paths and guide](0010-kiro-cli-paths-retained.md) | The `amazon-q`/`kiro-cli` auth-store paths are security targets and stay; the kiro-cli guide stays with the retained optional harness. |
 
-Identity and envelope: [`../../WORKING_BRIEF.md`](../../WORKING_BRIEF.md).
-Architecture thesis: [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md).
+Identity and envelope: [`../../WORKING_BRIEF.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/WORKING_BRIEF.md).
+Architecture thesis: [`../../ARCHITECTURE.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/ARCHITECTURE.md).

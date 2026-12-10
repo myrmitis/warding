@@ -3,7 +3,7 @@
 Developer documentation for building apps that run inside Warding. For the
 platform's own contracts (where an app's MCP servers land, how its agent JSON is
 composed), see
-[../system-specs/modules/app-kit-platform.md](../system-specs/modules/app-kit-platform.md).
+[../system-specs/modules/app-kit-platform.md](../../src/warding/apps/backend.py).
 
 | Document | Covers |
 |---|---|

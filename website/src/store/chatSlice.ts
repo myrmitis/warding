@@ -3169,7 +3169,7 @@ const chatSlice = createSlice({
       }
       const isNative = action.payload.id.startsWith('native:')
       // Canonical terminal classification: `outcome` is the single source
-      // (spec: docs/system-specs/modules/subagent.md). `stopped`/`error`
+      // (spec: src/warding/subagent.py). `stopped`/`error`
       // derivation is kept ONLY as a fallback for old payloads that predate
       // the field (reconnect replays from a pre-upgrade gateway).
       const doneStatus: 'stopped' | 'error' | 'done' =

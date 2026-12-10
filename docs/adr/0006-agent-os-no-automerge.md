@@ -40,4 +40,4 @@ workflow.
   patch on the same turn.
 - Keystone, harness-parity, and identity gates still apply to every
   implementer PR.
-- Roadmap: [`../../ROADMAP.md`](../../ROADMAP.md) Maintain.
+- Roadmap: [`../../ROADMAP.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/ROADMAP.md) Maintain.

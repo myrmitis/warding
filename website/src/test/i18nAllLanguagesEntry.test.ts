@@ -334,8 +334,8 @@ describe('the vitest setup module graph stays English-only', () => {
    *
    * A `setupFiles` module graph is re-evaluated once per test FILE — ~1400 times —
    * so every catalog it reaches is re-fetched that many times. Reaching all fourteen
-   * cost more setup than the whole suite spent running tests; `docs/testing.md`
-   * § "What a `setupFiles` entry costs" owns the measurements. Moving one import back into `src/i18n/index.ts`
+   * cost more setup than the whole suite spent running tests. Moving one import
+   * back into `src/i18n/index.ts`
    * while "tidying up" restores the whole cost with every test still passing, which
    * is why the ceiling is asserted rather than left to a benchmark nobody reruns.
    */

@@ -594,7 +594,7 @@ class DiscordClient:
         ``_invoke_interaction``), so those tasks are cancelled and AWAITED
         before the shared ``ClientSession`` they send through is closed —
         the transport-shutdown quiescence invariant in
-        ``docs/system-specs/modules/messaging.md``. Closing the session first
+        ``src/warding/messaging``. Closing the session first
         leaves an in-flight turn issuing REST calls against a closed session,
         which surfaces to the user as a reply that silently stops mid-stream
         rather than as a shutdown.

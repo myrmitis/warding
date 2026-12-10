@@ -664,7 +664,7 @@ class TeamsClient:
 
         In-flight turns are cancelled and awaited before the sessions they send
         through are closed -- the transport-shutdown quiescence invariant in
-        ``docs/system-specs/modules/messaging.md``. That drain awaits, so a
+        ``src/warding/messaging``. That drain awaits, so a
         ``CancelledError`` landing in it (a shutdown while this coroutine is
         itself being cancelled) would leave ``close()`` before either session
         close; ``CancelledError`` is a ``BaseException``, so nothing below it

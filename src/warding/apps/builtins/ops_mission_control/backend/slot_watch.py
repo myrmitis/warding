@@ -22,7 +22,6 @@ Observed live during beta testing: the investigating agent's FIRST action was a
 read-only AWS probe, which parked on a ``permission`` message while the incident
 was still ``dispatched`` — hence ``dispatched -> needs_human`` is a legal edge.
 
-See ``docs/system-specs/modules/ops-mission-control.md``.
 """
 
 from __future__ import annotations

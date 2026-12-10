@@ -425,7 +425,7 @@ class TestNestedTargetJoinsItsEvidence:
 
 
 class TestRetargetClearsRepoScopedConfig:
-    """Found by executing docs/system-specs/modules/auto-improvement-test-plan.md against a SECOND repository.
+    """Regression discovered against a second repository.
 
     ``setup-clone`` rewrote ``clone``/``target_url``/``target_display`` but left
     ``branch`` untouched, so after retargeting from Warding to chess_test the config
@@ -463,7 +463,7 @@ class TestRetargetClearsRepoScopedConfig:
 
 
 class TestReproTestDirIsRepoAware:
-    """Found by executing docs/system-specs/modules/auto-improvement-test-plan.md against a SECOND repo (acme/chess_test).
+    """Regression discovered against a second repository (acme/chess_test).
 
     The authoring prompt and the candidate's declared repro path both hard-coded
     ``test/test_bug_*.py``. chess_test keeps its suite in ``tests/`` (plural), so the
@@ -3976,8 +3976,7 @@ class TestTheProfileImportStaysLazy:
     never start a run — which is precisely what ``profiles.build_profile``'s own docstring
     says the lazy import exists to prevent, and what ``test_perf_boot_path.py`` ratchets.
 
-    The rule is also satisfiable without the regression: the repo's own precedent
-    (``docs/system-specs/modules/computer-use.md`` on ``macos_ffi.py``) is that
+    The rule is also satisfiable without the regression: ``macos_ffi.py`` shows that
     ``top-level-imports`` governs where the import STATEMENT sits, and deferring work that
     must not run at module scope is legitimate. There is a real cycle too — the profile
     imports back into ``..backend`` — so a hoist is not a pure no-op.

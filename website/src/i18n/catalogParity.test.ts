@@ -118,7 +118,7 @@ describe('language registry', () => {
   it('does not add a thirteenth statically bundled catalog', () => {
     // The lazy-loading ratchet, as a GATE rather than a sentence.
     //
-    // `index.ts` and `docs/system-specs/modules/config.md` both say catalog #13
+    // `index.ts` and `src/warding/config` both say catalog #13
     // belongs behind the `i18next-http-backend` seam, because every catalog ships
     // to every user whatever language they read (~173 KB gzip each, ~2.0 MB gzip
     // for the twelve). A doc cannot hold that line: the PR that crosses it is

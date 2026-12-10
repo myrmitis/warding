@@ -190,7 +190,7 @@ ACP_BACKENDS_SELECTABLE = frozenset(
 # demonstrated the capability inherits it — and the operator who never opted into
 # that harness is the one who finds out. Adding a member is a deliberate edit
 # with evidence; inheriting a default is not a decision. See
-# docs/system-specs/modules/harness-parity.md.
+# test/test_harness_parity.py and scripts/check_harness_parity.py.
 
 # Backends whose single process can host N concurrent ACP sessions (AcpRuntime
 # demux) AND can persist a SHARED subagent session across teardown. KAS runs on

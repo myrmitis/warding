@@ -47,10 +47,8 @@ const SUFFIX = 'x'
  * sentences (`credit_multiplier`, `credit_cost_legend`, …), and `toFixed` always
  * emits Latin digits — wrong for `bn`, which otherwise renders
  * `Auto-এর তুলনায় 2.2x ক্রেডিট খরচ` with a Latin numeral mid-sentence.
- * `website/AGENTS.md` makes the locale seam mandatory ("Never format a date,
- * number, or sort order without naming a locale"), and
- * `website/docs/i18n-catalog.md` names `toFixed` as the case no source scan can
- * detect. `utils/formatCost.ts` is the in-tree precedent.
+ * `toFixed` bypasses locale formatting. `utils/formatCost.ts` is the
+ * in-tree precedent for the locale-aware formatter.
  *
  * The sub-0.005 branch stays hand-rolled on purpose. `maximumFractionDigits: 2`
  * would flatten anything smaller to "0", and a "0x" badge reads as "this model

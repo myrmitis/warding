@@ -2,7 +2,7 @@
  * useRefreshScheduler — proactively refresh the dashboard's access cookie
  * before it expires.
  *
- * Spec: Warding docs/system-specs/features/dashboard-token-auth.md (backend feature).
+ * Spec: Warding src/warding/dashboard/refresh_tokens.py (backend feature).
  *
  * Architecture:
  *   - `useQuery({ queryKey: ['auth-me'] })` is the single source of truth

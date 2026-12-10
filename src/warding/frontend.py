@@ -40,8 +40,7 @@ _BUILD_TIMEOUT = 300
 _BUILD_KILL_GRACE = 10
 
 # Env vars that select the frontend EDITION composition root (see
-# ``website/vite.config.ts`` ``editionExtensionPlugin`` and
-# ``website/docs/extension-seams.md``). ``WARDING_EDITION_DIR`` names the
+# ``website/vite.config.ts`` ``editionExtensionPlugin``). ``WARDING_EDITION_DIR`` names the
 # edition's own ``extensions.tsx``; ``WARDING_ALLOW_EDITION=1`` is the
 # fail-closed opt-in that must accompany it.
 _EDITION_DIR_ENV = "WARDING_EDITION_DIR"

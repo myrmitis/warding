@@ -2,7 +2,7 @@
  * Tests for useRefreshScheduler.
  *
  * Covers TR-F-01 through TR-F-09 from
- * Warding/docs/system-specs/features/dashboard-token-auth.md.
+ * Warding/src/warding/dashboard/refresh_tokens.py.
  *
  * Strategy: vitest fake timers + global fetch mock + a probe component
  * that mounts the hook so we exercise its useEffect lifecycle. Each test
