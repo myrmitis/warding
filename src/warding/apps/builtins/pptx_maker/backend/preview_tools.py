@@ -8,9 +8,7 @@ machine has neither:
   engine's own venv, so this module only has to write a launcher named
   ``pdftoppm`` that runs :mod:`.pdftoppm_shim` inside that venv.
 * ``soffice`` (LibreOffice) — converts the .pptx to PDF. **Not installable from
-  here**, for the cost-and-coverage reasons recorded in
-  ``docs/system-specs/modules/pptx-maker.md`` § Preview tools (the authority for
-  this decision): it publishes only OS installers, none of them an
+  here**: it publishes only OS installers, none of them an
   unpack-and-run tree, and the Windows ``.msi``'s cab is LZX-compressed, which
   the Python stdlib cannot decompress at all. So it is reported with a per-OS
   instruction instead (:func:`soffice_hint`), and the user's own install is

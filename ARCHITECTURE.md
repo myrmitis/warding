@@ -39,8 +39,7 @@ What Warding adds around the helpers you already have:
   metered spend, the kind of task, and a rest after a usage limit or a failed
   login. It chooses a helper; it never carries that helper's traffic to a
   provider.
-- **The gate.** Tool calls pass Warding's own check before the helper runs
-  them, under a policy the helper can neither read nor rewrite.
+
 - **The catalog.** A list of model names on loopback. It is a list, not a
   pipeline: it names models and forwards nothing.
 
@@ -129,16 +128,7 @@ Claude Code is verified for chat only, OpenCode and the router are registered
 and unit-tested but not verified at runtime, and no overnight run is verified
 on any harness.
 
-Per-harness capability today: cron and subagents can be created from the
-dashboard or CLI on any docked harness; cron and subagents *from chat*, and
-the agent's mid-turn questions, work on kiro-cli only, because Warding's own
-MCP servers are passed to the kiro spec and not yet to spec-family harnesses
-(`src/warding/acp/client.py`, `_claude_session_mcp_servers`).
-
 ## The gate
-
-Every tool and MCP call passes Warding's own PreToolUse gate
-(`src/warding/hooks.py`) before the harness runs it:
 
 - **Keystone paths.** `security_policy.json`, `profiles/`,
   `admission_policy.json` and `computer_use.json` under the data home are in

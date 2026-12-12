@@ -5,16 +5,15 @@ description: "Warding marketing site under site/ (Astro). Use when changing hero
 
 # Marketing site
 
-Code: `site/` (Astro; not `website/`, which is the dashboard SPA). Identity:
+Identity:
 [`../../../PRODUCT.md`](../../../PRODUCT.md). Voice, visual system and the
 NO-SAY list: [`../../../WARDING.md`](../../../WARDING.md). Preview:
 [ADR 0005](../../../docs/adr/0005-preview-not-production.md).
 
 ## Rules
 
-- Name: Warding. Tagline: The lamp stays on. The rules stay shut. Hero
-  headline until three recorded nights exist: One agent, all night, on your
-  own box. CLI `warding`; slug `myrmitis/warding`.
+- Keep the hero headline until three recorded nights exist: One agent, all
+  night, on your own box.
 - Never a Kiro or other company's mark in an image asset.
 - Two registers, one system: paper (bg `#F3EEE3`, ink `#1A1814`, seal
   `#B3301A`) for what you read; night (bg `#0B0E14`, warm white `#ECE8E1`,
@@ -35,5 +34,4 @@ NO-SAY list: [`../../../WARDING.md`](../../../WARDING.md). Preview:
   looping surface; reduced motion draws once.
 - Deploy: Vercel project from `site/`, production host
   https://warding.dev (`www.warding.dev` redirects there). No GitHub
-  Pages workflow (Astro's absolute asset paths break under a sub-path). The
-  `site.yml` workflow is a test-and-build gate only.
+  Pages workflow.

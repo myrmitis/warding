@@ -16,7 +16,7 @@ has to know which is in play. When enabled, it:
    the user's ``~/.kiro/agents/`` is never read from or written to.
 
 Every component ships as Python under this package — no external
-binaries, no native extensions. See ``docs/system-specs/modules/acp-client.md``
+binaries, no native extensions. See ``src/warding/acp/client.py``
 for the full design.
 """
 

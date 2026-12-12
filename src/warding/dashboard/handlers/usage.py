@@ -269,7 +269,7 @@ _COST_TOP_CONVOS = 500
 #: filtering at the grouping step instead would leave the money in the total with
 #: no row that could explain it, and no two views would agree. The consequence is
 #: that these totals are the totals of the sessions the panel LISTS, not of the
-#: account — stated in `docs/system-specs/modules/metrics.md` and pinned by
+#: account — stated in `src/warding/metrics` and pinned by
 #: `test_a_subagent_is_not_a_session_and_reaches_no_figure`.
 _NON_SESSION_CHANNELS = frozenset({"subagent"})
 

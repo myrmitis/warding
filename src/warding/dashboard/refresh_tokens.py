@@ -4,7 +4,7 @@ Adds a paired refresh cookie alongside the existing access cookie
 (``mc_token_<port>``) so users do not need to re-mint via the
 ``warding token`` URL every ~20 hours.
 
-Design (full spec in ``docs/system-specs/features/dashboard-token-auth.md``):
+Design:
 
 - Refresh cookie ``mc_refresh_<port>`` is path-restricted to
   ``/api/auth/refresh`` — narrower attack surface than the access cookie.
@@ -107,9 +107,7 @@ REFRESH_GRACE_SECS = 60
 # revokes the chain. This restores an undiluted theft signal at the cost of some
 # multi-tab UX (a second stale tab racing a refresh may be logged out). The
 # single-tab / single-refresh false-revocation race (a duplicate request
-# presenting the just-consumed head) is still absorbed. Keep this behaviour and
-# the spec (``docs/system-specs/features/dashboard-token-auth.md`` — "Multi-tab
-# grace window") in sync.
+# presenting the just-consumed head) is still absorbed.
 
 # Persistence file name (resolved against ``config_dir()`` lazily so
 # imports stay cheap).

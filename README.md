@@ -17,7 +17,7 @@ unaudited by a third party; native Claude/Codex operations still have a
 <p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-656d76?style=flat-square" alt="Apache 2.0 license"></a>
   <a href="https://warding.dev"><img src="https://img.shields.io/badge/Site-warding.dev-B3301A?style=flat-square" alt="Warding site"></a>
-  <a href="docs/README.md"><img src="https://img.shields.io/badge/Docs-1A1814?style=flat-square" alt="Documentation"></a>
+  <a href="src/warding/docs/README.md"><img src="https://img.shields.io/badge/Docs-1A1814?style=flat-square" alt="Documentation"></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Security%20policy-2E6B45?style=flat-square" alt="Security policy"></a>
 </p>
 
@@ -252,7 +252,7 @@ accounting and cooldown; `warding route pick implement` / `review` explains the
 choice without running a task. This differs from task-runner step routing,
 which is opt-in through `routing.json`'s `route_tasks` setting. Leave that for
 after the bounded handoff works. Details:
-[harness router](docs/system-specs/modules/harness-router.md).
+[harness router](src/warding/harness_router).
 
 ### Before relying on unattended work
 
@@ -404,7 +404,7 @@ free waitlists for a Team companion and a hosted late desk.
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for the dev loop, then
+Read [CONTRIBUTING.md](AGENTS.md) for the dev loop, then
 [AGENTS.md](AGENTS.md) for the rules an AI assistant follows in this tree.
 Bugs and feature requests go to
 [GitHub Issues](https://github.com/myrmitis/warding/issues). Vulnerabilities
@@ -424,8 +424,8 @@ install. Then follow the Quickstart from `warding setup`.
 |---|---|
 | Install and operate | [Install guide](docs/guides/install.md), [Windows](docs/guides/windows-install.md), [Remote host](docs/guides/remote-and-mobile.md) |
 | Features | [User docs](src/warding/docs/index.md), [Cron](src/warding/docs/cron-and-scheduling.md), [Task runner](src/warding/docs/task-runner.md), [Memory](src/warding/docs/memory-and-learning.md) |
-| Architecture | [System overview](docs/architecture/overview.md), [Security deep dive](docs/architecture/security-deep-dive.md), [MCP](docs/architecture/mcp.md), [App Kit](docs/app-kit/getting-started.md), [Decision records](docs/adr/README.md) |
-| Project | [Product](PRODUCT.md), [Roadmap](ROADMAP.md), [Tenets](TENETS.md), [Governance](GOVERNANCE.md), [Maintainers](MAINTAINERS.md), [Changelog](CHANGELOG.md) |
+| Architecture | [System overview](src/warding/agent.py), [Security deep dive](docs/architecture/security-deep-dive.md), [MCP](src/warding/mcp_core.py), [App Kit](docs/app-kit/getting-started.md), [Decision records](docs/adr/README.md) |
+| Project | [Product (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/PRODUCT.md), [Roadmap (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/ROADMAP.md), [Tenets (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/TENETS.md), [Governance](GOVERNANCE.md), [Maintainers](MAINTAINERS.md), [Changelog](CHANGELOG.md) |
 
 ## Security
 

@@ -994,7 +994,7 @@ class TestTierArming(_HomeIsolated):
     def test_the_spec_table_matches_the_shipped_tiers_and_enabled_flags(self):
         """The SPEC is the thing that drifted, so the spec is what this asserts against.
 
-        `docs/system-specs/modules/ops-mission-control.md` claimed `reconcile` was on the
+        The former prose specification claimed `reconcile` was on the
         `always` tier and that "all four ship `enabled: false`". Both were false, and the
         `always` claim was false in the dangerous direction: an edit trued up to the prose
         would have re-armed `reconcile` on an ungated tier, which is the multi-instance write

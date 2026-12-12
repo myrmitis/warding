@@ -5,7 +5,7 @@ run_finished/failed/cancelled). B5: a runaway script is killed by the wall-clock
 timeout. Also exercises the A4 budget ceiling and B6 agent cap THROUGH the runner,
 and the parallel/pipeline wiring — all against a STUB agent_fn (never real kiro-cli).
 
-See ``docs/system-specs/modules/workflows.md`` and GATES.md (A7, B5, A4, B6).
+See ``src/warding/workflows`` and GATES.md (A7, B5, A4, B6).
 """
 
 from __future__ import annotations

@@ -12,7 +12,7 @@ holds the chosen adapter for every extension point.  Core code reads only from
 the context (directly when it has it, or via :func:`current_context` for
 module-level functions), so the public core never names an enterprise class.
 
-See ``docs/system-specs/modules/platform-context.md``.
+See ``src/warding/platform/context.py``.
 """
 
 from __future__ import annotations

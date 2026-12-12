@@ -2,7 +2,7 @@
  * Shapes returned by `GET /api/chat/slots/{slot}/summary`.
  *
  * Mirrors the payload written by the backend's session-summary pass — see
- * `docs/system-specs/modules/session-summary.md`. Kept in its own module so the
+ * `src/warding/session_summary.py`. Kept in its own module so the
  * panel and the api client share one definition rather than two that drift.
  */
 

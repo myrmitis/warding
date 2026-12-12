@@ -30,9 +30,7 @@
  * reaching all 14 catalogs from here cost more than running the tests. The cost is
  * the per-module round trip rather than the JSON, which is why the fix is to keep
  * modules OUT of this graph and why making them cheaper to parse would not have
- * worked. Numbers, and the rules that keep the split in place, live in
- * `website/docs/testing.md` § "What a `setupFiles` entry costs" — one owner, because
- * four copies of a measurement disagree the first time anyone re-measures.
+ * worked. `i18nAllLanguagesEntry.test.ts` guards this module graph.
  *
  * This is ownership, not lazy loading: no load is deferred on any path, and
  * `t()` is synchronous on all of them.

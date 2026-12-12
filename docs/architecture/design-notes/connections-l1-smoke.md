@@ -15,7 +15,7 @@ every time. L1 sits between: one consent click, then automated.
 ## What a green L1 run actually proves
 
 **Warding holds no token.** kiro-cli owns the OAuth chain and injects the
-bearer inside its own process ([mcp-oauth-ownership.md](mcp-oauth-ownership.md)),
+bearer inside its own process ([mcp_grant.py](../../../src/warding/mcp_grant.py)),
 so an exchange opened from the harness carries no credential for a managed
 provider, and the live endpoint answers with an OAuth challenge -- exactly as it
 answers the dashboard's probe. The verdict vocabulary is built around that fact:

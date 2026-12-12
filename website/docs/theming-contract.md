@@ -4,7 +4,7 @@ The dashboard is fully themable. A **theme** ranges from a color palette
 (Level 0) up to a full experience pack; a color theme is the degenerate case of
 a pack. Themes are a **standalone subsystem built on `useTheme`**, not apps.
 Source of truth: the in-repo system spec
-[`docs/system-specs/modules/themes.md`](../../docs/system-specs/modules/themes.md).
+[useTheme.tsx](../src/hooks/useTheme.tsx).
 This document is the **frontend pack-author contract**; the spec governs the
 end-to-end subsystem (install pipeline, validation, routes, security model).
 
@@ -286,7 +286,7 @@ the shell has rendered does not take effect until the next theme switch.
 
 Authoring a compiled (edition) theme end to end — CSS specificity against the
 core palette, module resolution, typechecking — is covered in
-[extension-seams § Authoring an edition](extension-seams.md#authoring-an-edition-the-build-pitfalls).
+[extension-seams § Authoring an edition](../vite.config.ts).
 
 ## Checker (advisory)
 

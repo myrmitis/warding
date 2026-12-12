@@ -8,7 +8,7 @@ tab both talk to. Asserts:
   * status/result/list/cancel reach the shared registry
 
 All against fakes — no real model/kiro-cli. ``stream_and_collect`` is patched.
-See GATES (M6) and docs/system-specs/modules/workflows.md.
+See GATES (M6) and src/warding/workflows.
 """
 
 from __future__ import annotations

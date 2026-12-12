@@ -392,7 +392,7 @@ jobs:
         # converting them is a separate change with its own review. Added lines
         # are complete for regression, and the whole-tree count is still printed
         # as a non-failing report. Invariants:
-        # docs/system-specs/modules/harness-parity.md
+        # test/test_harness_parity.py
         env:
           # `base.sha` for the same reason as the brand gate: the merge ref this
           # run checks out was computed against that exact commit.
@@ -417,16 +417,16 @@ jobs:
         # Self-test first: a gate that has silently stopped detecting anything is
         # worse than no gate, because it reads as a green signal. Each check is
         # exercised against a planted defect in a throwaway tree.
-        run: python3 scripts/docs_lint.py --test
+        run: |
+          python3 scripts/docs_lint.py --test
+          python3 -m unittest discover -s scripts/tests -p 'test_product_text_assets.py'
 
-      - name: Lint documentation trees
-        # Blocking gate: every internal link resolves, every doc is reachable from
-        # its directory index, every directory holding docs has one, no code comment
-        # cites a doc that does not exist, and no doc whose filename is hardcoded in
-        # code has been renamed out from under its consumer.
-        # No setup-python step: ubuntu-24.04 ships Python 3 and the script is
-        # stdlib-only.
-        run: ./scripts/docs-lint.sh
+      - name: Validate documentation and product text assets
+        # Validate every retained document and the live product consumers.
+        # Optional guidance need not exist merely to satisfy an index convention.
+        run: |
+          ./scripts/docs-lint.sh
+          ./scripts/docs-lint.sh --product-assets
 
   backend-lint:
     name: Backend Lint & Type Check
@@ -490,8 +490,14 @@ jobs:
       # silently disables a rule fails here instead of shipping green.
       - name: Check subprocess text-mode encoding (gate, baselined)
         run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_subprocess_aliases.py'
           python3 scripts/check_subprocess_encoding.py --test
           python3 scripts/check_subprocess_encoding.py
+
+      - name: Check test working-directory isolation
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_test_cwd_gate.py'
+          python3 scripts/check_test_cwd.py
 
       # A secret-bearing file must be locked down BEFORE any content reaches it:
       # a post-publish lockdown leaves the payload at its final path under the
@@ -1350,7 +1356,7 @@ jobs:
         # one day: `main` sat at 1120 against its own ALL-CAPS ceiling of 1118 within
         # minutes of it being set, and every open PR inherited the red. [dynamic-keys] was
         # the worst, failing when a file IMPROVED. The numbers are still printed; they do
-        # not gate. See docs/ci/i18n-gates.md for the residual gap this leaves on [dynamic-keys]
+        # not gate. See website/scripts/lib/i18n-gate-table.mjs for the residual gap this leaves on [dynamic-keys]
         # specifically, and the qa `CEILINGS` / `deadKeys` / `glossary` ratchets that are
         # still exact in both directions.
         #
@@ -1858,6 +1864,6 @@ jobs:
           # strict mode so any un-offloaded session-JSONL mutator that enters
           # ``_locked`` on the event loop raises ``OnLoopPersistError`` and fails
           # this gate at PR time (setup.py test_e2e also sets this; declared here
-          # for discoverability). See docs/system-specs/modules/history.md.
+          # for discoverability). See src/warding/history.py.
           WARDING_STRICT_ON_LOOP_PERSIST: "1"
         run: python setup.py test_e2e

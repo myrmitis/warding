@@ -2,7 +2,7 @@
 
 > Archive document — written at fix time. Current behavior lives in
 > [security](../../../../system-specs/modules/security.md) (env scrub) and
-> [session](../../../../system-specs/modules/session.md) (periodic GC).
+> [session (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/docs/system-specs/modules/session.md) (periodic GC).
 
 ## Symptom
 

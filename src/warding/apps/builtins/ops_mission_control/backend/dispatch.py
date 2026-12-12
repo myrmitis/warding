@@ -21,7 +21,6 @@ calls once, which keeps the expensive part (an actual investigation) to signals
 that genuinely need one and keeps the heartbeat's cost flat. A heartbeat that stays
 silent and cheap is what makes a polling loop tolerable to live with.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` (dispatch cycle).
 """
 
 from __future__ import annotations

@@ -2,8 +2,7 @@
 
 Warding defaults to automatic runtime selection and keeps explicit per-harness
 capability boundaries, including the established ``kiro-cli`` path.
-Each test here closes one invariant from
-``docs/system-specs/modules/harness-parity.md`` by its id, so a change that
+Each invariant is identified by the test that enforces it, so a change that
 degrades the Kiro path goes red here rather than at an operator's first message.
 
 Two invariants (H13, H14) are properties of a *change* rather than of a tree and

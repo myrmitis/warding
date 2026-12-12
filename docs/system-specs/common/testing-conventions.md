@@ -260,21 +260,6 @@ which testpath asked for the workers.
      never move the anchor.** Redirecting a matcher so a test can pass makes it assert
      against a pattern that no longer matches the thing it protects.
 
-- **Never leave the process working directory somewhere else.** The CWD is
-  per-PROCESS, so under xdist one test's `os.chdir` becomes every later test's starting
-  directory on that worker. Use `monkeypatch.chdir`, which reverts on its own; the
-  rootdir conftest's `pytest_runtest_teardown` puts it back either way.
-
-  This was survivable only while the directory outlived the run. With
-  `tmp_path_retention_policy = failed` pytest removes a passing test's `tmp_path` at
-  that test's teardown, so a test that chdirs into `tmp_path` and does not come back
-  leaves the worker sitting in a **deleted** directory — and then `Path.cwd()` raises
-  `FileNotFoundError` in every later test that reaches it, including from inside
-  production code (`taskrunner.TaskRunner.__init__` does `work_dir or Path.cwd()`).
-  MEASURED: that one leak produced the large majority of a 124-failure run, spread
-  across ~10 files that every one of which passes in isolation — which is exactly why
-  it reads as "the suite is flaky" instead of as one test missing one line.
-
 - **A singleton with a background thread beats every filesystem cleanup.** `sel.py` is
   the worked example: `SecurityEventLog` is a process singleton whose writer is a
   *daemon thread*, and `_init_locked` binds its directory **once**, from whatever

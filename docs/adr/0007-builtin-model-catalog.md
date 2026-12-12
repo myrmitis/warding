@@ -42,4 +42,4 @@ security floor covers the current directory and the older ones.
 - Provenance for the catalog snapshot stays in
   [`../provenance/codex-router.md`](../provenance/codex-router.md).
 - Contract:
-  [`../system-specs/modules/model-router.md`](../system-specs/modules/model-router.md).
+  [`test/test_model_router.py`](../../test/test_model_router.py).

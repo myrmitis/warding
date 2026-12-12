@@ -1,6 +1,6 @@
 """The one-way dependency of ``warding.messaging``, enforced over every edge.
 
-``docs/system-specs/modules/messaging.md`` states the invariant twice — the
+``src/warding/messaging`` states the invariant twice — the
 neutral messaging package imports nothing from a channel package and nothing from
 ``dashboard`` — and until this file it had no gate. The one check that existed
 lived inside ``test_teams_transport.py`` and named ``warding.teams`` only, so

@@ -17,7 +17,6 @@ investigation ever ran. ``models.LEGAL_TRANSITIONS`` is the whole grammar and
 File locking goes through ``platform_compat`` (never raw ``fcntl``) because this
 app must work on Windows, where that module does not exist.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` (incident store).
 """
 
 from __future__ import annotations
