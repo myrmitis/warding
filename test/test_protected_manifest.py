@@ -36,6 +36,15 @@ LINUX_READONLY_ENFORCED = False
 LITERAL = [leaf for leaf in pm.LEAVES if not leaf.is_wildcard]
 WILDCARD = pm.wildcard_leaves()
 
+# Windows applies neither OS sandbox. The tool-gate check above covers the literal
+# rows there.
+needs_seatbelt_paths = pytest.mark.skipif(
+    sys.platform == "win32", reason="seatbelt profiles are built from POSIX paths"
+)
+needs_posix_uid = pytest.mark.skipif(
+    not hasattr(os, "getuid"), reason="the Linux launcher needs os.getuid"
+)
+
 
 def _roots() -> list[str]:
     """The default data-home spelling and the live (``WARDING_HOME``) one."""
@@ -117,6 +126,7 @@ def test_governance_boot_check_passes():
 # ── Layer 2a: the macOS seatbelt profile ──
 
 
+@needs_seatbelt_paths
 @pytest.mark.parametrize("mode", MODES)
 def test_seatbelt_hides_and_write_denies_every_hidden_row(mode):
     profile = sandbox._build_seatbelt_profile(mode)
@@ -128,6 +138,7 @@ def test_seatbelt_hides_and_write_denies_every_hidden_row(mode):
             assert f'(deny file-link (subpath "{target}"))' in profile, target
 
 
+@needs_seatbelt_paths
 @pytest.mark.parametrize("mode", MODES)
 def test_seatbelt_seals_every_readonly_row_and_keeps_it_readable(mode):
     profile = sandbox._build_seatbelt_profile(mode)
@@ -156,6 +167,7 @@ def test_seatbelt_covers_the_per_app_secret_with_a_regex(mode):
     assert "[^/]+/[.]app_secret$" in profile
 
 
+@needs_seatbelt_paths
 def test_seatbelt_regex_escapes_every_metacharacter_of_the_home_path(monkeypatch, tmp_path):
     """A data home named like a character class cannot widen or break the rule."""
     odd = tmp_path / "a[b]^c.d+e(f)$"
@@ -180,6 +192,7 @@ def test_seatbelt_profile_has_no_duplicate_rules():
         assert len(lines) == len(set(lines)), mode
 
 
+@needs_seatbelt_paths
 def test_seatbelt_regex_rule_respects_extra_visible_dirs():
     secret = os.path.join(str(config_dir()), "apps", "demo", ".app_secret")
     masked = sandbox._build_seatbelt_profile("strict")
@@ -249,6 +262,7 @@ def _launcher_lists(script: str) -> dict[str, list[str]]:
     return out
 
 
+@needs_posix_uid
 @pytest.mark.parametrize("mode", MODES)
 def test_linux_launcher_masks_every_hidden_row(mode):
     app = Path(config_dir()) / "apps" / "demo"
@@ -262,6 +276,7 @@ def test_linux_launcher_masks_every_hidden_row(mode):
         assert str(app / ".app_secret") in lists[key]
 
 
+@needs_posix_uid
 @pytest.mark.parametrize("mode", MODES)
 def test_linux_launcher_does_not_hide_readonly_or_visible_rows(mode):
     lists = _launcher_lists(sandbox._build_launcher_script(mode))
@@ -271,6 +286,7 @@ def test_linux_launcher_does_not_hide_readonly_or_visible_rows(mode):
             assert target not in hidden, target
 
 
+@needs_posix_uid
 def test_linux_launcher_readonly_gap_is_declared_and_not_stale():
     script = sandbox._build_launcher_script("strict")
     if LINUX_READONLY_ENFORCED:
