@@ -1,7 +1,6 @@
 import { api } from '../../api/client'
 import { authRequiredOf } from '../../lib/authRequired'
 import modelTokensRaw from '../../model_tokens.json'
-import { markModelsAuthRequired, markModelsDegraded } from '../modelListHealth'
 import { isPricedMultiplier } from '../modelList'
 import type {
   ProviderAdapter,
@@ -12,6 +11,7 @@ import type {
   NormalizedProviderHook,
   NormalizedPlugin,
   ModelInfo,
+  ModelList,
   PermissionMode,
 } from '../types'
 
@@ -66,10 +66,10 @@ interface CachedModels {
  *  expired (older than the TTL), or unusable. Fully guarded: SSR (no
  *  localStorage), disabled storage, quota, and corrupt JSON all degrade to null
  *  so the caller falls through to auto-only. */
-function readCachedModels(): ModelInfo[] | null {
+function readCachedModels(key = MODELS_CACHE_KEY): ModelInfo[] | null {
   try {
     if (typeof localStorage === 'undefined') return null
-    const raw = localStorage.getItem(MODELS_CACHE_KEY)
+    const raw = localStorage.getItem(key)
     if (!raw) return null
     const parsed = JSON.parse(raw) as CachedModels
     if (!parsed || typeof parsed.ts !== 'number' || !Array.isArray(parsed.models)) return null
@@ -99,11 +99,11 @@ for (const m of readCachedModels() ?? []) learnWindow(m.name, m.contextWindow ??
 
 /** Persist a live model list with a timestamp. Best-effort — storage errors
  *  (quota, disabled, SSR) are swallowed so caching never breaks the picker. */
-function writeCachedModels(models: ModelInfo[]): void {
+function writeCachedModels(key: string, models: ModelInfo[]): void {
   try {
     if (typeof localStorage === 'undefined') return
     const payload: CachedModels = { ts: Date.now(), models }
-    localStorage.setItem(MODELS_CACHE_KEY, JSON.stringify(payload))
+    localStorage.setItem(key, JSON.stringify(payload))
   } catch {
     /* quota exceeded / storage disabled — non-fatal */
   }
@@ -350,61 +350,37 @@ export class AcpAdapter implements ProviderAdapter {
     return { ok: false as const, error: 'plugin update is not supported' }
   }
 
-  async fetchAvailableModels(): Promise<ModelInfo[]> {
+  async fetchAvailableModels(harness?: string): Promise<ModelList> {
+    // Never offer another agent's ids during a transient failure.
+    const key = harness ? `${MODELS_CACHE_KEY}:${harness}` : MODELS_CACHE_KEY
+    const fallback = (error?: unknown): ModelList => ({
+      models: readCachedModels(key) ?? [
+        { name: 'auto', description: '', contextWindow: this.getContextWindow('auto') },
+      ],
+      degraded: true,
+      signIn: authRequiredFromError(error),
+    })
+    let rows: RawModel[]
     try {
-      const models = await api.models()
-      if (!Array.isArray(models) || models.length === 0) {
-        // Empty/non-array success: NOT a live list — keep polling, serve the
-        // last-good live list if we have one, else auto-only.
-        markModelsDegraded(this.id, true)
-        return readCachedModels() ?? this._defaultModels()
-      }
-      const result = models.map((m: RawModel) => {
-        // Prefer the backend's resolved window over the bundled snapshot: the
-        // gateway reads kiro's own --list-models output, so it is right for
-        // models this bundle does not list. Learn only the reported value — never
-        // the fallback, or a row with no window would record 200K as fact and
-        // clobber a window learned from an earlier, better-informed response.
-        const reported = rowWindow(m)
-        learnWindow(m.model_name, reported)
-        return {
-          name: m.model_name,
-          description: m.description || '',
-          contextWindow: reported || MODEL_TOKENS[m.model_name] || DEFAULT_CONTEXT,
-          rateMultiplier: rowMultiplier(m),
-        }
-      })
-      writeCachedModels(result) // remember this good live list for next hiccup
-      markModelsDegraded(this.id, false) // live success → self-heal can stop polling
-      markModelsAuthRequired(this.id, null)
-      return result
-    } catch (e) {
-      // Transient backend failure (503 / network): NOT live — keep polling.
-      // Serve the last-good live list if we have one, else auto-only. Never
-      // surface canonical registry keys — the ACP CLI rejects them (-32603).
-      markModelsDegraded(this.id, true)
-      // The agent refused its last start for want of a sign-in: still degraded
-      // (the poll heals it once a check or a session produces a list), but the
-      // picker can say what to do instead of offering Auto alone in silence.
-      markModelsAuthRequired(this.id, authRequiredFromError(e))
-      return readCachedModels() ?? this._defaultModels()
+      rows = await api.models(harness)
+    } catch (error) {
+      return fallback(error)
     }
-  }
-
-  /** Fallback when the backend model list is unavailable (gateway restart /
-   *  kiro-cli cold-start timeout / auth race on /api/models). Exposes ONLY the
-   *  "auto" sentinel — never the canonical registry keys (opus-4.8-1m,
-   *  fable-5-1m, …). Those keys are DISPLAY identifiers the ACP CLI rejects as
-   *  model ids: selecting one during the cold-start window writes it verbatim
-   *  into slot.model and kiro-cli fails the turn with -32603 "model not
-   *  available". "auto" always resolves server-side, so it is the only safe
-   *  offering until the real list loads. */
-  private _defaultModels(): ModelInfo[] {
-    return [{
-      name: 'auto',
-      description: 'Models chosen by task for optimal usage and consistent quality',
-      contextWindow: this.getContextWindow('auto'),
-    }]
+    if (!Array.isArray(rows) || !rows.length || rows.some(row => !row || typeof row.model_name !== 'string' || !row.model_name.trim())) {
+      return fallback()
+    }
+    const models = rows.map(m => {
+      const reported = rowWindow(m)
+      learnWindow(m.model_name, reported)
+      return {
+        name: m.model_name,
+        description: m.description || '',
+        contextWindow: reported || MODEL_TOKENS[m.model_name] || DEFAULT_CONTEXT,
+        rateMultiplier: rowMultiplier(m),
+      }
+    })
+    writeCachedModels(key, models)
+    return { models, degraded: false, signIn: null }
   }
 
   getContextWindow(model: string): number {

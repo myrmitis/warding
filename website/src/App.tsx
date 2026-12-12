@@ -111,6 +111,7 @@ import { useKeyboardShortcuts, IS_MAC } from './hooks/useKeyboardShortcuts'
 import { useInstanceShortcuts } from './hooks/useInstanceShortcuts'
 import { useCommandPalette } from './hooks/useCommandPalette'
 import { useProvider } from './providers/context'
+import { cachedChatModels } from './hooks/useAvailableModels'
 import { useAgents } from './hooks/useAgents'
 import ShortcutsModal from './components/ShortcutsModal'
 import QuickSearchSurface from './components/QuickSearchSurface'
@@ -1669,6 +1670,25 @@ export default function App() {
       dispatch(setAgentSwitchNotice(agentSwitchFailureMessage(error)))
     }
   }, [dispatch])
+  const cycleModel = async (direction: 1 | -1) => {
+    const { chat: { activeSlot }, dashboard: { slots } } = store.getState()
+    if (!activeSlot) return
+    const slot = slots.find(s => s.key === activeSlot)
+    const models = cachedChatModels(queryClient, provider.id, slot?.harness?.id)
+    if (!models?.length) return
+    // Step from the pending choice so rapid presses advance before the store settles.
+    const base = pendingSlotSwitch('model', activeSlot) || slot?.model
+    const index = models.findIndex(m => m.name === base)
+    const next = direction === 1 ? (index + 1) % models.length : index <= 0 ? models.length - 1 : index - 1
+    const name = models[next].name
+    try {
+      await performSlotSwitch('model', activeSlot, name,
+        async () => (await api.chatSlotModel(activeSlot, name))?.model ?? name,
+        value => store.dispatch(updateSlot({ key: activeSlot, model: value })))
+    } catch (error) {
+      store.dispatch(setAgentSwitchNotice(agentSwitchFailureMessage(error)))
+    }
+  }
   useKeyboardShortcuts({ onToggleShortcutsModal: toggleShortcutsModal, onNewChat: () => newChatMutation.mutate(), disabled: shortcutsOpen,
     onToggleFocusMode: toggleFocusMode,
     onCycleAgent: () => {
@@ -1764,63 +1784,8 @@ export default function App() {
       const prev = APPROVAL_MODE_LEVELS[(idx - 1 + APPROVAL_MODE_LEVELS.length) % APPROVAL_MODE_LEVELS.length]
       store.dispatch(changeApprovalMode({ mode: prev, slot: activeSlot }))
     },
-    onCycleModel: async () => {
-      const activeSlot = store.getState().chat.activeSlot
-      if (!activeSlot) return
-      const models = queryClient.getQueryData<{ name: string }[]>(['available-models', provider.id])
-      if (!models || models.length === 0) return
-      const slots = store.getState().dashboard.slots
-      const currentSlot = slots.find((s: { key: string }) => s.key === activeSlot)
-      // Step from the newest IN-FLIGHT target when one exists: each press of a
-      // burst must advance one step even though the store base has not
-      // settled yet — recomputing from the store made a rapid triple-press
-      // send the same "next" three times and land one step ahead.
-      const base = pendingSlotSwitch('model', activeSlot) || currentSlot?.model || ''
-      const idx = base ? models.findIndex(m => m.name === base) : -1
-      const nextIdx = (idx + 1) % models.length
-      const name = models[nextIdx].name
-      // Same protocol as ChatPage.switchModel: without the store
-      // write a dead websocket wedges the cycle on one step; the shared
-      // per-slot registry means neither the other cycle direction, the
-      // dropdown, nor another slot's press can interleave stale.
-      try {
-        await performSlotSwitch('model', activeSlot, name,
-          async () => {
-            const r = await api.chatSlotModel(activeSlot, name)
-            return r?.model ?? name
-          },
-          (value) => store.dispatch(updateSlot({ key: activeSlot, model: value })))
-      } catch (e) {
-        store.dispatch(setAgentSwitchNotice(agentSwitchFailureMessage(e)))
-        // eslint-disable-next-line no-console -- failure diagnostic; the notice above already told the user
-        console.error('onCycleModel failed', e)
-      }
-    },
-    onCyclePrevModel: async () => {
-      const activeSlot = store.getState().chat.activeSlot
-      if (!activeSlot) return
-      const models = queryClient.getQueryData<{ name: string }[]>(['available-models', provider.id])
-      if (!models || models.length === 0) return
-      const slots = store.getState().dashboard.slots
-      const currentSlot = slots.find((s: { key: string }) => s.key === activeSlot)
-      // See onCycleModel above.
-      const base = pendingSlotSwitch('model', activeSlot) || currentSlot?.model || ''
-      const idx = base ? models.findIndex(m => m.name === base) : -1
-      const prevIdx = idx <= 0 ? models.length - 1 : idx - 1
-      const name = models[prevIdx].name
-      try {
-        await performSlotSwitch('model', activeSlot, name,
-          async () => {
-            const r = await api.chatSlotModel(activeSlot, name)
-            return r?.model ?? name
-          },
-          (value) => store.dispatch(updateSlot({ key: activeSlot, model: value })))
-      } catch (e) {
-        store.dispatch(setAgentSwitchNotice(agentSwitchFailureMessage(e)))
-        // eslint-disable-next-line no-console -- failure diagnostic; the notice above already told the user
-        console.error('onCyclePrevModel failed', e)
-      }
-    },
+    onCycleModel: () => cycleModel(1),
+    onCyclePrevModel: () => cycleModel(-1),
     // Panel toggles. The sidebar lives here in App; the session list and the
     // activity panel live on the chat page and already listen for these window
     // events (their in-header buttons dispatch the same ones).

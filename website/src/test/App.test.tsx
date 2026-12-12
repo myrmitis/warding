@@ -1665,10 +1665,12 @@ describe('Alt+Shift+S/X model cycling via React Query cache', () => {
     const { api } = await import('../api/client')
     const { store } = await import('../store')
     ;(api.chatSlotModel as ReturnType<typeof vi.fn>).mockClear()
-    store.dispatch({ type: 'dashboard/sseSlots', payload: [{ key: 'slot-1', messages: 0, running: false, model: 'auto' }] })
+    store.dispatch({ type: 'dashboard/sseSlots', payload: [{ key: 'slot-1', harness: { id: 'claude', label: 'Claude Code' }, messages: 0, running: false, model: 'auto' }] })
     store.dispatch({ type: 'chat/setActiveSlot', payload: 'slot-1' })
     const { queryClient } = renderWithProviders(<App />, { route: '/chat' })
-    queryClient.setQueryData(['available-models', 'acp'], [{ name: 'auto' }, { name: 'opus' }, { name: 'sonnet' }])
+    queryClient.setQueryData(['available-models', 'acp', 'claude'], {
+      models: [{ name: 'auto' }, { name: 'opus' }, { name: 'sonnet' }], degraded: false, signIn: null,
+    })
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'S', code: 'KeyS', altKey: true, shiftKey: true, bubbles: true }))
     })
@@ -1679,10 +1681,12 @@ describe('Alt+Shift+S/X model cycling via React Query cache', () => {
     const { api } = await import('../api/client')
     const { store } = await import('../store')
     ;(api.chatSlotModel as ReturnType<typeof vi.fn>).mockClear()
-    store.dispatch({ type: 'dashboard/sseSlots', payload: [{ key: 'slot-1', messages: 0, running: false, model: 'opus' }] })
+    store.dispatch({ type: 'dashboard/sseSlots', payload: [{ key: 'slot-1', harness: { id: 'claude', label: 'Claude Code' }, messages: 0, running: false, model: 'opus' }] })
     store.dispatch({ type: 'chat/setActiveSlot', payload: 'slot-1' })
     const { queryClient } = renderWithProviders(<App />, { route: '/chat' })
-    queryClient.setQueryData(['available-models', 'acp'], [{ name: 'auto' }, { name: 'opus' }, { name: 'sonnet' }])
+    queryClient.setQueryData(['available-models', 'acp', 'claude'], {
+      models: [{ name: 'auto' }, { name: 'opus' }, { name: 'sonnet' }], degraded: false, signIn: null,
+    })
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'X', code: 'KeyX', altKey: true, shiftKey: true, bubbles: true }))
     })

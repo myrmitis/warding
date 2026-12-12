@@ -43,7 +43,7 @@ vi.mock('../providers', () => ({
     capabilities: { agentTemplates: true },
     labels: { sessionProcess: 'ACP subprocess', configFile: 'agent.json' },
     getContextWindow: () => 200_000,
-    fetchAvailableModels: () => Promise.resolve([]),
+    fetchAvailableModels: () => Promise.resolve({ models: [], degraded: false, signIn: null }),
   }),
 }))
 
