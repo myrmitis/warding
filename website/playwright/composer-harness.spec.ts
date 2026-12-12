@@ -68,3 +68,55 @@ test.describe('Composer harness picker', () => {
     await expect(page.getByTestId(`chat-harness-${targetId}`).getByRole('radio')).toHaveAttribute('aria-checked', 'true', { timeout: 10000 })
   })
 })
+
+test('changing the default keeps an open chat’s model menu on its own agent', async ({ page, request }) => {
+  // The offline gateway has no signed-in Codex or Claude. Supply their advertised
+  // rows and the existing chat identity, leaving the picker and its caches live.
+  let selected = 'codex'
+  const choices = [
+    { id: 'codex', label: 'Codex (ChatGPT)', installed: true, status: 'connected' },
+    { id: 'claude', label: 'Claude Code', installed: true, status: 'connected' },
+  ]
+  const view = await (await request.get('/api/routing/harnesses')).json()
+  await page.route('**/api/routing/harnesses', route =>
+    route.fulfill({ json: { ...view, chat: { configured: selected, selected, choices } } }))
+  await page.route('**/api/config/warding', async route => {
+    const req = route.request()
+    if (req.method() !== 'PATCH' || req.postDataJSON().path !== 'agent.acp_backend') return route.continue()
+    selected = req.postDataJSON().value
+    await route.fulfill({ json: { ok: true } })
+  })
+  const slots = await (await request.get('/api/chat/slots')).json()
+  const openChats = slots.map((slot: object) => ({ ...slot, harness: choices[0] }))
+  await page.route('**/api/chat/slots', route => route.fulfill({ json: openChats }))
+  // The gateway also sends an initial slot snapshot over the live connection.
+  await page.routeWebSocket('**/*', socket => {
+    const server = socket.connectToServer()
+    server.onMessage(message => {
+      const frame = typeof message === 'string' ? JSON.parse(message) : null
+      socket.send(frame?.type === 'slots' ? JSON.stringify({ ...frame, data: openChats }) : message)
+    })
+  })
+  await page.route('**/api/models*', async route => {
+    const harness = new URL(route.request().url()).searchParams.get('harness') || selected
+    await route.fulfill({ json: [{ model_name: harness === 'codex' ? 'gpt-test' : 'opus-test' }] })
+  })
+  await page.goto('/chat', { waitUntil: 'domcontentloaded' })
+  const chip = page.getByTestId('composer-harness')
+  await expect(chip).toHaveAccessibleName(/Running on Codex/)
+  const models = page.getByTitle(/^Model: /)
+  await models.click()
+  await expect(page.getByText('gpt-test', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await chip.click()
+  const pick = page.getByTestId('composer-harness-claude')
+  const refreshed = page.waitForResponse(response => selected === 'claude' && new URL(response.url()).pathname === '/api/models')
+  await pick.click()
+  await refreshed
+  await expect(pick).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('Escape')
+  await expect(chip).toHaveAccessibleName(/Running on Codex/)
+  await models.click()
+  await expect(page.getByText('gpt-test', { exact: true })).toBeVisible()
+  await expect(page.getByText('opus-test', { exact: true })).toHaveCount(0)
+})

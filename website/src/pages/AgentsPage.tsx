@@ -188,16 +188,7 @@ function ContextUsageCard({ ctx, installed }: { ctx: CtxSession[]; installed: In
       {ctx.length === 0 ? <p className="text-muted italic text-sm">{i18nT('pages.agentsPage.no_active_sessions')}</p> : (
         <div className="space-y-4">
           {ctx.map(s => {
-            // Prefer the real served window the backend reports (the one
-            // the pct was actually computed against). Fall back to the
-            // model-id heuristic only when the backend hasn't reported a
-            // window yet (e.g. before the first usage_update). Using the
-            // heuristic unconditionally can inflate the token text ~5x when
-            // a "[1m]" model is actually served at 200k by the backend.
-            const maxTokens = s.context_window_tokens && s.context_window_tokens > 0
-              ? s.context_window_tokens
-              : provider.getContextWindow(s.model)
-            const usedTokens = Math.round(maxTokens * s.context_pct / 100)
+            const maxTokens = s.context_window_tokens
             const pct = Math.min(s.context_pct, 100)
             const awaiting = s.context_pct === 0 && s.prompts === 0
             return (
@@ -218,7 +209,9 @@ function ContextUsageCard({ ctx, installed }: { ctx: CtxSession[]; installed: In
                       pct={pct}
                       className="px-2.5 text-[12px] font-mono font-medium transition-[clip-path,color] duration-700 ease-out"
                       left={fmtPercent(pct / 100, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}
-                      right={<>{fmtTokens(usedTokens)} / {fmtTokens(maxTokens)}</>}
+                      right={maxTokens && maxTokens > 0
+                        ? <>{fmtTokens(Math.round(maxTokens * s.context_pct / 100))} / {fmtTokens(maxTokens)}</>
+                        : null}
                     />
                   </>)}
                 </div>

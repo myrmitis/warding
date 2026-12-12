@@ -26,9 +26,7 @@ export function useRoutingHarnesses({ enabled }: { enabled?: boolean } = {}) {
  * Writes `agent.acp_backend`, the agent new chats start on. Settings ▸ Agents &
  * plans and the composer's harness menu both save through here.
  *
- * After a save, the model list is refetched too: `/api/models` lists what the
- * configured agent advertises, so a list kept from the previous agent offers
- * models the new one cannot run.
+ * Refresh the resolved default after a save. Bound chats keep their own lists.
  */
 export function useSetChatHarness() {
   const qc = useQueryClient()
