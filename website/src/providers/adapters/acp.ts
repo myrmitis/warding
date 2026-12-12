@@ -82,20 +82,16 @@ function readCachedModels(key = MODELS_CACHE_KEY): ModelInfo[] | null {
       (m): m is ModelInfo =>
         !!m && typeof m.name === 'string' && m.name.length > 0
     )
+    for (const m of clean) {
+      if (!LIVE_WINDOWS[m.name]) learnWindow(m.name, m.contextWindow ?? 0)
+    }
     return clean.length > 0 ? clean : null
   } catch {
     return null
   }
 }
 
-/** Seed `LIVE_WINDOWS` from the persisted list at module load so a cold start
- *  (first paint, before /api/models resolves) already resolves the real window
- *  for the slot's current model instead of falling back to DEFAULT_CONTEXT. The
- *  cached rows carry whatever `fetchAvailableModels` stored — the reported window
- *  when the backend gave one, else its own fallback, which is the value the
- *  lookup would have produced anyway. Either way the next live response corrects
- *  it. */
-for (const m of readCachedModels() ?? []) learnWindow(m.name, m.contextWindow ?? 0)
+readCachedModels()
 
 /** Persist a live model list with a timestamp. Best-effort — storage errors
  *  (quota, disabled, SSR) are swallowed so caching never breaks the picker. */
@@ -375,7 +371,7 @@ export class AcpAdapter implements ProviderAdapter {
       return {
         name: m.model_name,
         description: m.description || '',
-        contextWindow: reported || MODEL_TOKENS[m.model_name] || DEFAULT_CONTEXT,
+        contextWindow: this.getContextWindow(m.model_name),
         rateMultiplier: rowMultiplier(m),
       }
     })

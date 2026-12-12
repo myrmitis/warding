@@ -413,13 +413,7 @@ usual order and the harness reports its own failure on the turn. After the file
 write the handler calls `SessionManager.refresh_defaults()` (best effort: a failed
 rebuild is logged and the next cold start retries, see
 [session.md](session.md#harness-changes-on-disk)), so the models list and the
-warm pool follow at once and no restart is needed. After a successful save the
-dashboard refreshes the harness view and model lists. The composer, split
-panes and keyboard shortcuts use the slot's `harness.id`, or `chat.selected`
-for a chat with no recorded harness. `GET /api/models?harness=<id>` accepts
-a concrete harness name; omitting it selects the active default. The model
-rows, sign-in prompt and retry status share one query per harness. A failed
-request can reuse only that harness's last good list.
+warm pool follow at once and no restart is needed.
 
 **What changes, and what does not.** The setting applies to NEW chats. A chat
 that is open keeps the harness its process runs (an ACP session cannot be moved

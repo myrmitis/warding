@@ -90,6 +90,18 @@ describe('AcpAdapter.fetchAvailableModels', () => {
     expect(models.map(m => m.name)).toContain('claude-fable-5')
   })
 
+  it('restores a cached agent model’s context window when offline after a reload', async () => {
+    localStorage.setItem('kc.acp.models.v1:codex', JSON.stringify({
+      ts: Date.now(), models: [{ name: 'offline-test', contextWindow: 512_000 }],
+    }))
+    vi.mocked(api.models).mockRejectedValue(new Error('offline'))
+    const adapter = new AcpAdapter()
+    await adapter.fetchAvailableModels('claude')
+    expect(adapter.getContextWindow('offline-test')).toBe(200_000)
+    await adapter.fetchAvailableModels('codex')
+    expect(adapter.getContextWindow('offline-test')).toBe(512_000)
+  })
+
   it('falls back to auto-only when the API throws and there is no cache', async () => {
     vi.mocked(api.models).mockRejectedValue(new Error('503'))
     const { models } = await new AcpAdapter().fetchAvailableModels()
