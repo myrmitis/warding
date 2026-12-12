@@ -2236,7 +2236,8 @@ export const api = {
     put('/api/agents/' + encodeURIComponent(name), body).then(j),
   deleteWardingAgent: (name: string) =>
     del('/api/agents/' + encodeURIComponent(name)).then(j),
-  models: () => fetch('/api/models').then(j),
+  models: (harness?: string) =>
+    fetch(harness ? `/api/models?harness=${encodeURIComponent(harness)}` : '/api/models').then(j),
   effortLevels: (slot?: string) =>
     fetch('/api/effort-levels' + (slot ? '?slot=' + encodeURIComponent(slot) : '')).then(j) as Promise<string[]>,
   slashCommands: () => fetch('/api/slash-commands').then(j),

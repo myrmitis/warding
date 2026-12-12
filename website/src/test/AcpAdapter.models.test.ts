@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook } from '@testing-library/react'
 
 // Mock the API client so fetchAvailableModels reads our canned /api/models.
 vi.mock('../api/client', () => ({
@@ -10,13 +9,6 @@ vi.mock('../api/client', () => ({
 
 import { api } from '../api/client'
 import { AcpAdapter } from '../providers/adapters/acp'
-import {
-  markModelsAuthRequired,
-  markModelsDegraded,
-  modelsDegraded,
-  modelListRefetchInterval,
-  useModelsAuthRequired,
-} from '../providers/modelListHealth'
 import { authRequiredOf } from '../lib/authRequired'
 
 describe('AcpAdapter.fetchAvailableModels', () => {
@@ -26,12 +18,12 @@ describe('AcpAdapter.fetchAvailableModels', () => {
   })
 
   it('returns backend-advertised models on success', async () => {
-    ;(api.models as any).mockResolvedValue([
+    vi.mocked(api.models).mockResolvedValue([
       { model_name: 'auto', description: 'Let the provider pick' },
       { model_name: 'claude-opus-4.8', description: 'Most capable' },
       { model_name: 'claude-sonnet-4.6', description: 'Everyday tasks' },
     ])
-    const models = await new AcpAdapter().fetchAvailableModels()
+    const { models } = await new AcpAdapter().fetchAvailableModels()
     expect(models.length).toBe(3)
     expect(models[0].name).toBe('auto')
     expect(models[1].name).toBe('claude-opus-4.8')
@@ -39,8 +31,8 @@ describe('AcpAdapter.fetchAvailableModels', () => {
   })
 
   it('falls back to AUTO-ONLY when API returns non-array (e.g. error object)', async () => {
-    ;(api.models as any).mockResolvedValue({ error: 'Token required' })
-    const models = await new AcpAdapter().fetchAvailableModels()
+    vi.mocked(api.models).mockResolvedValue({ error: 'Token required' })
+    const { models } = await new AcpAdapter().fetchAvailableModels()
     // Never surface canonical registry keys (opus-4.8-1m, fable-5-1m, …): the
     // ACP CLI rejects them as model ids (-32603). Only 'auto' is safe.
     expect(models).toHaveLength(1)
@@ -49,28 +41,28 @@ describe('AcpAdapter.fetchAvailableModels', () => {
   })
 
   it('falls back to AUTO-ONLY when API returns empty array', async () => {
-    ;(api.models as any).mockResolvedValue([])
-    const models = await new AcpAdapter().fetchAvailableModels()
+    vi.mocked(api.models).mockResolvedValue([])
+    const { models } = await new AcpAdapter().fetchAvailableModels()
     expect(models).toHaveLength(1)
     expect(models[0].name).toBe('auto')
   })
 
   it('falls back to AUTO-ONLY when API throws (timeout, network error)', async () => {
-    ;(api.models as any).mockRejectedValue(new Error('fetch timeout'))
-    const models = await new AcpAdapter().fetchAvailableModels()
+    vi.mocked(api.models).mockRejectedValue(new Error('fetch timeout'))
+    const { models } = await new AcpAdapter().fetchAvailableModels()
     expect(models).toHaveLength(1)
     expect(models[0].name).toBe('auto')
   })
 
   it('auto-only fallback carries a sensible context window', async () => {
-    ;(api.models as any).mockRejectedValue(new Error('boom'))
-    const models = await new AcpAdapter().fetchAvailableModels()
+    vi.mocked(api.models).mockRejectedValue(new Error('boom'))
+    const { models } = await new AcpAdapter().fetchAvailableModels()
     expect(models[0].name).toBe('auto')
     expect(models[0].contextWindow).toBeGreaterThan(0)
   })
 
   it('persists a good live list to localStorage', async () => {
-    ;(api.models as any).mockResolvedValue([
+    vi.mocked(api.models).mockResolvedValue([
       { model_name: 'auto', description: 'a' },
       { model_name: 'claude-opus-4.8', description: 'b' },
     ])
@@ -78,13 +70,13 @@ describe('AcpAdapter.fetchAvailableModels', () => {
     const raw = localStorage.getItem('kc.acp.models.v1')
     expect(raw).toBeTruthy()
     const cached = JSON.parse(raw as string)
-    expect(cached.models.map((m: any) => m.name)).toEqual(['auto', 'claude-opus-4.8'])
+    expect(cached.models.map((m: { name: string }) => m.name)).toEqual(['auto', 'claude-opus-4.8'])
     expect(typeof cached.ts).toBe('number')
   })
 
   it('serves the last-good cached list (not auto-only) when the API throws', async () => {
     // Prime the cache with a good live fetch.
-    ;(api.models as any).mockResolvedValueOnce([
+    vi.mocked(api.models).mockResolvedValueOnce([
       { model_name: 'auto', description: 'a' },
       { model_name: 'claude-opus-4.8', description: 'b' },
       { model_name: 'claude-fable-5', description: 'c' },
@@ -92,27 +84,39 @@ describe('AcpAdapter.fetchAvailableModels', () => {
     const adapter = new AcpAdapter()
     await adapter.fetchAvailableModels()
     // Next fetch fails transiently — should degrade to the cached 3, not auto-only.
-    ;(api.models as any).mockRejectedValue(new Error('503'))
-    const models = await adapter.fetchAvailableModels()
+    vi.mocked(api.models).mockRejectedValue(new Error('503'))
+    const { models } = await adapter.fetchAvailableModels()
     expect(models).toHaveLength(3)
     expect(models.map(m => m.name)).toContain('claude-fable-5')
   })
 
+  it('restores a cached agent model’s context window when offline after a reload', async () => {
+    localStorage.setItem('kc.acp.models.v1:codex', JSON.stringify({
+      ts: Date.now(), models: [{ name: 'offline-test', contextWindow: 512_000 }],
+    }))
+    vi.mocked(api.models).mockRejectedValue(new Error('offline'))
+    const adapter = new AcpAdapter()
+    await adapter.fetchAvailableModels('claude')
+    expect(adapter.getContextWindow('offline-test')).toBe(200_000)
+    await adapter.fetchAvailableModels('codex')
+    expect(adapter.getContextWindow('offline-test')).toBe(512_000)
+  })
+
   it('falls back to auto-only when the API throws and there is no cache', async () => {
-    ;(api.models as any).mockRejectedValue(new Error('503'))
-    const models = await new AcpAdapter().fetchAvailableModels()
+    vi.mocked(api.models).mockRejectedValue(new Error('503'))
+    const { models } = await new AcpAdapter().fetchAvailableModels()
     expect(models).toHaveLength(1)
     expect(models[0].name).toBe('auto')
   })
 
   it('does not overwrite the cache with an empty/failed result', async () => {
-    ;(api.models as any).mockResolvedValueOnce([
+    vi.mocked(api.models).mockResolvedValueOnce([
       { model_name: 'auto', description: 'a' },
       { model_name: 'claude-opus-4.8', description: 'b' },
     ])
     const adapter = new AcpAdapter()
     await adapter.fetchAvailableModels()
-    ;(api.models as any).mockResolvedValue([]) // empty success must not clobber cache
+    vi.mocked(api.models).mockResolvedValue([]) // empty success must not clobber cache
     await adapter.fetchAvailableModels()
     const cached = JSON.parse(localStorage.getItem('kc.acp.models.v1') as string)
     expect(cached.models).toHaveLength(2)
@@ -127,8 +131,8 @@ describe('AcpAdapter.fetchAvailableModels', () => {
         models: [{ name: 'auto' }, { name: 'stale-model' }],
       }),
     )
-    ;(api.models as any).mockRejectedValue(new Error('503'))
-    const models = await new AcpAdapter().fetchAvailableModels()
+    vi.mocked(api.models).mockRejectedValue(new Error('503'))
+    const { models } = await new AcpAdapter().fetchAvailableModels()
     // Too stale to trust → auto-only, not the stale cached list.
     expect(models).toHaveLength(1)
     expect(models[0].name).toBe('auto')
@@ -142,57 +146,37 @@ describe('AcpAdapter.fetchAvailableModels', () => {
         models: [{ name: 'auto' }, { name: 'skewed-model' }],
       }),
     )
-    ;(api.models as any).mockRejectedValue(new Error('503'))
-    const models = await new AcpAdapter().fetchAvailableModels()
+    vi.mocked(api.models).mockRejectedValue(new Error('503'))
+    const { models } = await new AcpAdapter().fetchAvailableModels()
     expect(models).toHaveLength(1)
     expect(models[0].name).toBe('auto')
   })
 })
 
-describe('model-list liveness (self-heal signal)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
+describe('model-list isolation', () => {
+  it('falls back only to this harness’s own last good rows', async () => {
     localStorage.clear()
-    markModelsDegraded('acp', false)
-  })
-
-  it('marks degraded on failure and clears it on a live success', async () => {
-    ;(api.models as any).mockRejectedValue(new Error('503'))
     const adapter = new AcpAdapter()
-    await adapter.fetchAvailableModels()
-    expect(modelsDegraded('acp')).toBe(true)
-    // Poll continues while degraded, regardless of served list length.
-    expect(modelListRefetchInterval({ queryKey: ['available-models', 'acp'] })).toBe(8_000)
-
-    ;(api.models as any).mockResolvedValue([
-      { model_name: 'auto', description: 'a' },
-      { model_name: 'claude-opus-4.8', description: 'b' },
-    ])
-    await adapter.fetchAvailableModels()
-    expect(modelsDegraded('acp')).toBe(false)
-    // Live success → stop polling.
-    expect(modelListRefetchInterval({ queryKey: ['available-models', 'acp'] })).toBe(false)
+    vi.mocked(api.models)
+      .mockResolvedValueOnce([{ model_name: 'gpt-x' }])
+      .mockResolvedValueOnce([{ model_name: 'opus' }])
+      .mockRejectedValue(new Error('offline'))
+    expect((await adapter.fetchAvailableModels('codex')).degraded).toBe(false)
+    await adapter.fetchAvailableModels('claude')
+    const stale = await adapter.fetchAvailableModels('codex')
+    expect(stale.degraded).toBe(true)
+    expect(stale.models.map(m => m.name)).toEqual(['gpt-x'])
+    const unseen = await adapter.fetchAvailableModels('opencode')
+    expect(unseen.models.map(m => m.name)).toEqual(['auto'])
   })
 
-  it('keeps polling on a degraded CACHED multi-model list (the -32603/stale bug)', async () => {
-    // Prime a good live list, then fail: the served list is multi-entry but
-    // degraded — polling MUST continue.
-    ;(api.models as any).mockResolvedValueOnce([
-      { model_name: 'auto', description: 'a' },
-      { model_name: 'claude-opus-4.8', description: 'b' },
-      { model_name: 'claude-fable-5', description: 'c' },
-    ])
-    const adapter = new AcpAdapter()
-    await adapter.fetchAvailableModels()
-    ;(api.models as any).mockRejectedValue(new Error('503'))
-    const served = await adapter.fetchAvailableModels()
-    expect(served.length).toBeGreaterThan(1) // multi-entry cached list
-    expect(modelsDegraded('acp')).toBe(true)
-    expect(modelListRefetchInterval({ queryKey: ['available-models', 'acp'] })).toBe(8_000)
-  })
-
-  it('does not poll an unmarked/unknown provider', () => {
-    expect(modelListRefetchInterval({ queryKey: ['available-models', 'other'] })).toBe(false)
+  it('rejects malformed model rows before caching them', async () => {
+    localStorage.clear()
+    vi.mocked(api.models).mockResolvedValueOnce([{ model_name: 'valid' }, null])
+    const result = await new AcpAdapter().fetchAvailableModels('codex')
+    expect(result.degraded).toBe(true)
+    expect(result.models.map(m => m.name)).toEqual(['auto'])
+    expect(localStorage.length).toBe(0)
   })
 })
 
@@ -207,24 +191,17 @@ describe('sign-in refusal from /api/models', () => {
   /** What the client's `apiFailure` throws: the raw response body rides on it. */
   const apiError = (status: number, payload: unknown) =>
     Object.assign(new Error(`HTTP ${status}`), { status, body: JSON.stringify(payload) })
-  /** The picker reads the state through this hook. */
-  const signIn = () => renderHook(() => useModelsAuthRequired('acp')).result.current
-
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    markModelsDegraded('acp', false)
-    markModelsAuthRequired('acp', null)
   })
 
   it('records the sign-in facts, stays degraded, and still serves auto', async () => {
-    ;(api.models as any).mockRejectedValue(apiError(503, body))
-    const models = await new AcpAdapter().fetchAvailableModels()
-    expect(models.map(m => m.name)).toEqual(['auto'])
-    // Still the degraded poll: it heals the moment a check or a session lists models.
-    expect(modelsDegraded('acp')).toBe(true)
-    expect(modelListRefetchInterval({ queryKey: ['available-models', 'acp'] })).toBe(8_000)
-    expect(signIn()).toEqual({ harness: 'codex', agent: 'Codex (ChatGPT)', login: 'codex login' })
+    vi.mocked(api.models).mockRejectedValue(apiError(503, body))
+    const result = await new AcpAdapter().fetchAvailableModels('codex')
+    expect(result.models.map(m => m.name)).toEqual(['auto'])
+    expect(result.degraded).toBe(true)
+    expect(result.signIn).toEqual({ harness: 'codex', agent: 'Codex (ChatGPT)', login: 'codex login' })
   })
 
   it.each([
@@ -232,19 +209,16 @@ describe('sign-in refusal from /api/models', () => {
     ['a body that is not JSON', Object.assign(new Error('HTTP 503'), { status: 503, body: 'not json' })],
     ['a transport failure', new Error('network down')],
   ])('records nothing for %s', async (_label, err) => {
-    ;(api.models as any).mockRejectedValue(err)
-    await new AcpAdapter().fetchAvailableModels()
-    expect(signIn()).toBeNull()
+    vi.mocked(api.models).mockRejectedValue(err)
+    expect((await new AcpAdapter().fetchAvailableModels()).signIn).toBeNull()
   })
 
   it('clears the sign-in state on a live success', async () => {
     const adapter = new AcpAdapter()
-    ;(api.models as any).mockRejectedValue(apiError(503, body))
-    await adapter.fetchAvailableModels()
-    expect(signIn()).not.toBeNull()
-    ;(api.models as any).mockResolvedValue([{ model_name: 'auto' }, { model_name: 'gpt-x' }])
-    await adapter.fetchAvailableModels()
-    expect(signIn()).toBeNull()
+    vi.mocked(api.models).mockRejectedValue(apiError(503, body))
+    expect((await adapter.fetchAvailableModels()).signIn).not.toBeNull()
+    vi.mocked(api.models).mockResolvedValue([{ model_name: 'auto' }, { model_name: 'gpt-x' }])
+    expect((await adapter.fetchAvailableModels()).signIn).toBeNull()
   })
 
   it('parses only an auth_required payload', () => {
