@@ -27,7 +27,7 @@ export function normalizeModelKey(name: string): string {
  *  not on it is one the backend withholds.
  *
  *  `degraded` is the authority on whether the list can be trusted, and it must
- *  come from `modelsDegraded(providerId)` — NOT from the list's shape. A cached
+ *  come from the same query result — NOT from the list's shape. A cached
  *  multi-row list served while `/api/models` is failing looks perfectly healthy
  *  by length while being arbitrarily stale, so length alone would relabel a pin
  *  the account has (re)gained access to. When `degraded` is true the pin is

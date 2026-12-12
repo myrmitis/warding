@@ -69,7 +69,6 @@ from warding.dashboard.handlers.source_providers import (
 from warding.dashboard.kiro_readiness import (
     active_backend,
     reject_if_kiro_unverified,
-    runs_on_kiro_readiness,
 )
 from warding.dashboard.state import DashboardState
 from warding.executors import discovery_executor, maintenance_executor, subprocess_executor
@@ -1040,14 +1039,21 @@ def _wrap_list_models_argv(argv: list[str]) -> tuple[list[str], str | None]:
 
 
 async def api_models(request: web.Request) -> web.Response:
-    """GET /api/models — the models the active harness can run.
+    """List models for an open chat's harness, or the default for new chats."""
+    from warding.harness_router.lanes import backend_for_harness, is_routable_harness
 
-    Kiro-prerequisite harnesses list ``kiro-cli --list-models``; any other agent
-    lists what it advertised itself, and kiro-cli is never spawned for it.
-    """
-    if runs_on_kiro_readiness(request):
+    if "harness" in request.query:
+        harness = request.query["harness"]
+        if not is_routable_harness(harness):
+            return web.json_response(
+                {"error": "Unknown harness", "code": "unknown_harness"}, status=400
+            )
+        backend = backend_for_harness(harness)
+    else:
+        backend = active_backend(request)
+    if backend in ACP_BACKENDS_KIRO_READINESS:
         return await _api_kiro_models(request)
-    return await _api_harness_models(request, active_backend(request))
+    return await _api_harness_models(request, backend)
 
 
 def _started_after(sessions: Any, provider: object, moment: float) -> bool:

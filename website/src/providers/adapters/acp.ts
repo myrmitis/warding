@@ -1,7 +1,6 @@
 import { api } from '../../api/client'
 import { authRequiredOf } from '../../lib/authRequired'
 import modelTokensRaw from '../../model_tokens.json'
-import { markModelsAuthRequired, markModelsDegraded } from '../modelListHealth'
 import { isPricedMultiplier } from '../modelList'
 import type {
   ProviderAdapter,
@@ -12,6 +11,7 @@ import type {
   NormalizedProviderHook,
   NormalizedPlugin,
   ModelInfo,
+  ModelList,
   PermissionMode,
 } from '../types'
 
@@ -19,25 +19,6 @@ const MODEL_TOKENS: Record<string, number> = Object.fromEntries(
   Object.entries(modelTokensRaw).filter(([k]) => !k.startsWith('_')) as [string, number][]
 )
 const DEFAULT_CONTEXT = 200_000
-
-// Windows learned from GET /api/models, which enriches every row with the
-// backend's centrally-resolved `context_window` (kiro `--list-models` cache >
-// static registry > supplementary map > [1m] heuristic). That resolver knows
-// every model kiro actually serves; the bundled static map above is a 21-entry
-// snapshot that does NOT (claude-opus-5, gpt-5.6-sol, glm-5, kimi-k3, grok-4.3,
-// …). Without this cache, `getContextWindow` fell through to DEFAULT_CONTEXT for
-// those, so the composer's context meter read "0% of 200K" right after a model
-// switch and only became correct once the first turn's live usage_update landed.
-// Keyed by the same model id the picker sends and slot.model stores.
-const LIVE_WINDOWS: Record<string, number> = {}
-
-/** Record an authoritative per-model window so the window lookup no longer
- *  depends on the bundled snapshot. Non-positive values are ignored: a row that
- *  reports no window must not overwrite a previously-learned good one, and it
- *  must not record the caller's own default as if the backend had said it. */
-function learnWindow(name: string, window: number): void {
-  if (name && Number.isFinite(window) && window > 0) LIVE_WINDOWS[name] = window
-}
 
 /** Narrow view of GET /api/config/warding — only the fields the composer needs
  *  to resolve what a new session will actually run on. */
@@ -66,10 +47,10 @@ interface CachedModels {
  *  expired (older than the TTL), or unusable. Fully guarded: SSR (no
  *  localStorage), disabled storage, quota, and corrupt JSON all degrade to null
  *  so the caller falls through to auto-only. */
-function readCachedModels(): ModelInfo[] | null {
+function readCachedModels(key: string): ModelInfo[] | null {
   try {
     if (typeof localStorage === 'undefined') return null
-    const raw = localStorage.getItem(MODELS_CACHE_KEY)
+    const raw = localStorage.getItem(key)
     if (!raw) return null
     const parsed = JSON.parse(raw) as CachedModels
     if (!parsed || typeof parsed.ts !== 'number' || !Array.isArray(parsed.models)) return null
@@ -88,22 +69,17 @@ function readCachedModels(): ModelInfo[] | null {
   }
 }
 
-/** Seed `LIVE_WINDOWS` from the persisted list at module load so a cold start
- *  (first paint, before /api/models resolves) already resolves the real window
- *  for the slot's current model instead of falling back to DEFAULT_CONTEXT. The
- *  cached rows carry whatever `fetchAvailableModels` stored — the reported window
- *  when the backend gave one, else its own fallback, which is the value the
- *  lookup would have produced anyway. Either way the next live response corrects
- *  it. */
-for (const m of readCachedModels() ?? []) learnWindow(m.name, m.contextWindow ?? 0)
+function cacheKey(harness?: string) {
+  return harness ? `${MODELS_CACHE_KEY}:${harness}` : MODELS_CACHE_KEY
+}
 
 /** Persist a live model list with a timestamp. Best-effort — storage errors
  *  (quota, disabled, SSR) are swallowed so caching never breaks the picker. */
-function writeCachedModels(models: ModelInfo[]): void {
+function writeCachedModels(key: string, models: ModelInfo[]): void {
   try {
     if (typeof localStorage === 'undefined') return
     const payload: CachedModels = { ts: Date.now(), models }
-    localStorage.setItem(MODELS_CACHE_KEY, JSON.stringify(payload))
+    localStorage.setItem(key, JSON.stringify(payload))
   } catch {
     /* quota exceeded / storage disabled — non-fatal */
   }
@@ -350,69 +326,56 @@ export class AcpAdapter implements ProviderAdapter {
     return { ok: false as const, error: 'plugin update is not supported' }
   }
 
-  async fetchAvailableModels(): Promise<ModelInfo[]> {
+  async fetchAvailableModels(harness?: string): Promise<ModelList> {
+    // Never offer another agent's ids during a transient failure.
+    const key = cacheKey(harness)
+    const fallback = (error?: unknown): ModelList => ({
+      models: readCachedModels(key) ?? [
+        { name: 'auto', description: '', contextWindow: this.getContextWindow('auto', harness) },
+      ],
+      degraded: true,
+      signIn: authRequiredFromError(error),
+    })
+    let rows: RawModel[]
     try {
-      const models = await api.models()
-      if (!Array.isArray(models) || models.length === 0) {
-        // Empty/non-array success: NOT a live list — keep polling, serve the
-        // last-good live list if we have one, else auto-only.
-        markModelsDegraded(this.id, true)
-        return readCachedModels() ?? this._defaultModels()
-      }
-      const result = models.map((m: RawModel) => {
-        // Prefer the backend's resolved window over the bundled snapshot: the
-        // gateway reads kiro's own --list-models output, so it is right for
-        // models this bundle does not list. Learn only the reported value — never
-        // the fallback, or a row with no window would record 200K as fact and
-        // clobber a window learned from an earlier, better-informed response.
-        const reported = rowWindow(m)
-        learnWindow(m.model_name, reported)
-        return {
-          name: m.model_name,
-          description: m.description || '',
-          contextWindow: reported || MODEL_TOKENS[m.model_name] || DEFAULT_CONTEXT,
-          rateMultiplier: rowMultiplier(m),
-        }
-      })
-      writeCachedModels(result) // remember this good live list for next hiccup
-      markModelsDegraded(this.id, false) // live success → self-heal can stop polling
-      markModelsAuthRequired(this.id, null)
-      return result
-    } catch (e) {
-      // Transient backend failure (503 / network): NOT live — keep polling.
-      // Serve the last-good live list if we have one, else auto-only. Never
-      // surface canonical registry keys — the ACP CLI rejects them (-32603).
-      markModelsDegraded(this.id, true)
-      // The agent refused its last start for want of a sign-in: still degraded
-      // (the poll heals it once a check or a session produces a list), but the
-      // picker can say what to do instead of offering Auto alone in silence.
-      markModelsAuthRequired(this.id, authRequiredFromError(e))
-      return readCachedModels() ?? this._defaultModels()
+      rows = await api.models(harness)
+    } catch (error) {
+      return fallback(error)
     }
+    if (!Array.isArray(rows) || !rows.length || rows.some(row => !row || typeof row.model_name !== 'string' || !row.model_name.trim())) {
+      return fallback()
+    }
+    const windows = this.windowsFor(key)
+    const models = rows.map(m => {
+      const reported = rowWindow(m)
+      if (reported) windows.set(m.model_name, reported)
+      return {
+        name: m.model_name,
+        description: m.description || '',
+        contextWindow: this.getContextWindow(m.model_name, harness),
+        rateMultiplier: rowMultiplier(m),
+      }
+    })
+    writeCachedModels(key, models)
+    return { models, degraded: false, signIn: null }
   }
 
-  /** Fallback when the backend model list is unavailable (gateway restart /
-   *  kiro-cli cold-start timeout / auth race on /api/models). Exposes ONLY the
-   *  "auto" sentinel — never the canonical registry keys (opus-4.8-1m,
-   *  fable-5-1m, …). Those keys are DISPLAY identifiers the ACP CLI rejects as
-   *  model ids: selecting one during the cold-start window writes it verbatim
-   *  into slot.model and kiro-cli fails the turn with -32603 "model not
-   *  available". "auto" always resolves server-side, so it is the only safe
-   *  offering until the real list loads. */
-  private _defaultModels(): ModelInfo[] {
-    return [{
-      name: 'auto',
-      description: 'Models chosen by task for optimal usage and consistent quality',
-      contextWindow: this.getContextWindow('auto'),
-    }]
+  private readonly windows = new Map<string, Map<string, number>>()
+
+  private windowsFor(key: string) {
+    let windows = this.windows.get(key)
+    if (!windows) {
+      windows = new Map<string, number>()
+      for (const { name, contextWindow } of readCachedModels(key) ?? []) {
+        if (contextWindow && Number.isFinite(contextWindow) && contextWindow > 0) windows.set(name, contextWindow)
+      }
+      this.windows.set(key, windows)
+    }
+    return windows
   }
 
-  getContextWindow(model: string): number {
-    // Learned-from-backend first, bundled snapshot second, reference default
-    // last. This is the value the composer's context meter shows between a model
-    // switch and the next turn's live usage_update, so a miss here is what made
-    // a 1M model read as 200K until a message was sent.
-    return LIVE_WINDOWS[model] ?? MODEL_TOKENS[model] ?? DEFAULT_CONTEXT
+  getContextWindow(model: string, harness?: string): number {
+    return this.windowsFor(cacheKey(harness)).get(model) ?? MODEL_TOKENS[model] ?? DEFAULT_CONTEXT
   }
 
   getDefaultModel(): string {
