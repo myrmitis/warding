@@ -19,7 +19,7 @@ export function cachedChatModels(client: QueryClient, provider: string, running?
 }
 
 /** A chat keeps its running agent. Only unbound pickers follow the new-chat default. */
-export function useModelList(running?: string, enabled = true): ModelList {
+export function useModelList(running?: string, enabled = true) {
   const provider = useProvider()
   const routing = useRoutingHarnesses({ enabled: enabled && !running })
   const queryKey = modelKey(provider.id, running, routing.data)
@@ -32,7 +32,7 @@ export function useModelList(running?: string, enabled = true): ModelList {
     },
     refetchInterval: query => query.state.data?.degraded ? 8_000 : false,
   })
-  return data ?? pending
+  return { ...(data ?? pending), harness: queryKey[2] }
 }
 
 export function useAvailableModels({ enabled }: { enabled?: boolean } = {}) {

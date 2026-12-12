@@ -194,7 +194,7 @@ export default function ChatPane({
       .catch(() => setDefaultAgentFailed(true))
   }, [dispatch])
   const agentDD = useFilteredDropdown(installedAgents)
-  const { models: availableModels, degraded } = useModelList(paneSlot?.harness?.id)
+  const { harness: modelHarness, models: availableModels, degraded } = useModelList(paneSlot?.harness?.id)
   const modelDD = useFilteredDropdown(availableModels)
   const shownModel = displayModel(paneSlot?.model || '', availableModels, degraded)
 
@@ -716,7 +716,7 @@ export default function ChatPane({
           modelName={shownModel}
           contextPct={contextPct}
           contextUsedTokens={contextTokens?.used}
-          contextWindowTokens={contextTokens?.window || provider.getContextWindow(shownModel)}
+          contextWindowTokens={contextTokens?.window || provider.getContextWindow(shownModel, modelHarness)}
           onAgentClick={provider.capabilities.agentTemplates ? (rect) => { setAgentBtnRect(rect); agentDD.setOpen(!agentDD.open) } : undefined}
           onModelClick={(rect) => { setModelBtnRect(rect); modelDD.setOpen(!modelDD.open) }}
           approvalMode={displayMode}

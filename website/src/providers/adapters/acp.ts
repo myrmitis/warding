@@ -20,25 +20,6 @@ const MODEL_TOKENS: Record<string, number> = Object.fromEntries(
 )
 const DEFAULT_CONTEXT = 200_000
 
-// Windows learned from GET /api/models, which enriches every row with the
-// backend's centrally-resolved `context_window` (kiro `--list-models` cache >
-// static registry > supplementary map > [1m] heuristic). That resolver knows
-// every model kiro actually serves; the bundled static map above is a 21-entry
-// snapshot that does NOT (claude-opus-5, gpt-5.6-sol, glm-5, kimi-k3, grok-4.3,
-// …). Without this cache, `getContextWindow` fell through to DEFAULT_CONTEXT for
-// those, so the composer's context meter read "0% of 200K" right after a model
-// switch and only became correct once the first turn's live usage_update landed.
-// Keyed by the same model id the picker sends and slot.model stores.
-const LIVE_WINDOWS: Record<string, number> = {}
-
-/** Record an authoritative per-model window so the window lookup no longer
- *  depends on the bundled snapshot. Non-positive values are ignored: a row that
- *  reports no window must not overwrite a previously-learned good one, and it
- *  must not record the caller's own default as if the backend had said it. */
-function learnWindow(name: string, window: number): void {
-  if (name && Number.isFinite(window) && window > 0) LIVE_WINDOWS[name] = window
-}
-
 /** Narrow view of GET /api/config/warding — only the fields the composer needs
  *  to resolve what a new session will actually run on. */
 interface WardingAgentConfig {
@@ -66,7 +47,7 @@ interface CachedModels {
  *  expired (older than the TTL), or unusable. Fully guarded: SSR (no
  *  localStorage), disabled storage, quota, and corrupt JSON all degrade to null
  *  so the caller falls through to auto-only. */
-function readCachedModels(key = MODELS_CACHE_KEY): ModelInfo[] | null {
+function readCachedModels(key: string): ModelInfo[] | null {
   try {
     if (typeof localStorage === 'undefined') return null
     const raw = localStorage.getItem(key)
@@ -82,16 +63,15 @@ function readCachedModels(key = MODELS_CACHE_KEY): ModelInfo[] | null {
       (m): m is ModelInfo =>
         !!m && typeof m.name === 'string' && m.name.length > 0
     )
-    for (const m of clean) {
-      if (!LIVE_WINDOWS[m.name]) learnWindow(m.name, m.contextWindow ?? 0)
-    }
     return clean.length > 0 ? clean : null
   } catch {
     return null
   }
 }
 
-readCachedModels()
+function cacheKey(harness?: string) {
+  return harness ? `${MODELS_CACHE_KEY}:${harness}` : MODELS_CACHE_KEY
+}
 
 /** Persist a live model list with a timestamp. Best-effort — storage errors
  *  (quota, disabled, SSR) are swallowed so caching never breaks the picker. */
@@ -348,10 +328,10 @@ export class AcpAdapter implements ProviderAdapter {
 
   async fetchAvailableModels(harness?: string): Promise<ModelList> {
     // Never offer another agent's ids during a transient failure.
-    const key = harness ? `${MODELS_CACHE_KEY}:${harness}` : MODELS_CACHE_KEY
+    const key = cacheKey(harness)
     const fallback = (error?: unknown): ModelList => ({
       models: readCachedModels(key) ?? [
-        { name: 'auto', description: '', contextWindow: this.getContextWindow('auto') },
+        { name: 'auto', description: '', contextWindow: this.getContextWindow('auto', harness) },
       ],
       degraded: true,
       signIn: authRequiredFromError(error),
@@ -365,13 +345,14 @@ export class AcpAdapter implements ProviderAdapter {
     if (!Array.isArray(rows) || !rows.length || rows.some(row => !row || typeof row.model_name !== 'string' || !row.model_name.trim())) {
       return fallback()
     }
+    const windows = this.windowsFor(key)
     const models = rows.map(m => {
       const reported = rowWindow(m)
-      learnWindow(m.model_name, reported)
+      if (reported) windows.set(m.model_name, reported)
       return {
         name: m.model_name,
         description: m.description || '',
-        contextWindow: this.getContextWindow(m.model_name),
+        contextWindow: this.getContextWindow(m.model_name, harness),
         rateMultiplier: rowMultiplier(m),
       }
     })
@@ -379,12 +360,22 @@ export class AcpAdapter implements ProviderAdapter {
     return { models, degraded: false, signIn: null }
   }
 
-  getContextWindow(model: string): number {
-    // Learned-from-backend first, bundled snapshot second, reference default
-    // last. This is the value the composer's context meter shows between a model
-    // switch and the next turn's live usage_update, so a miss here is what made
-    // a 1M model read as 200K until a message was sent.
-    return LIVE_WINDOWS[model] ?? MODEL_TOKENS[model] ?? DEFAULT_CONTEXT
+  private readonly windows = new Map<string, Map<string, number>>()
+
+  private windowsFor(key: string) {
+    let windows = this.windows.get(key)
+    if (!windows) {
+      windows = new Map<string, number>()
+      for (const { name, contextWindow } of readCachedModels(key) ?? []) {
+        if (contextWindow && Number.isFinite(contextWindow) && contextWindow > 0) windows.set(name, contextWindow)
+      }
+      this.windows.set(key, windows)
+    }
+    return windows
+  }
+
+  getContextWindow(model: string, harness?: string): number {
+    return this.windowsFor(cacheKey(harness)).get(model) ?? MODEL_TOKENS[model] ?? DEFAULT_CONTEXT
   }
 
   getDefaultModel(): string {

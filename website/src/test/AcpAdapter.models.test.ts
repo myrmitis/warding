@@ -90,16 +90,23 @@ describe('AcpAdapter.fetchAvailableModels', () => {
     expect(models.map(m => m.name)).toContain('claude-fable-5')
   })
 
-  it('restores a cached agent model’s context window when offline after a reload', async () => {
-    localStorage.setItem('kc.acp.models.v1:codex', JSON.stringify({
-      ts: Date.now(), models: [{ name: 'offline-test', contextWindow: 512_000 }],
-    }))
-    vi.mocked(api.models).mockRejectedValue(new Error('offline'))
+  it('keeps model capacity with its agent before the first fetch, offline and after reconnect', async () => {
+    for (const [suffix, contextWindow] of [['', 200_000], [':codex', 512_000], [':claude', 800_000]]) {
+      localStorage.setItem('kc.acp.models.v1' + suffix, JSON.stringify({
+        ts: Date.now(), models: [{ name: 'auto', contextWindow }],
+      }))
+    }
     const adapter = new AcpAdapter()
-    await adapter.fetchAvailableModels('claude')
-    expect(adapter.getContextWindow('offline-test')).toBe(200_000)
+    expect(adapter.getContextWindow('auto')).toBe(200_000)
+    expect(adapter.getContextWindow('auto', 'codex')).toBe(512_000)
+    vi.mocked(api.models).mockRejectedValueOnce(new Error('offline'))
+    const offline = await adapter.fetchAvailableModels('codex')
+    expect(offline.models[0].contextWindow).toBe(512_000)
+    expect(adapter.getContextWindow('auto', 'codex')).toBe(512_000)
+    vi.mocked(api.models).mockResolvedValueOnce([{ model_name: 'auto', context_window: 384_000 }])
     await adapter.fetchAvailableModels('codex')
-    expect(adapter.getContextWindow('offline-test')).toBe(512_000)
+    expect(adapter.getContextWindow('auto', 'codex')).toBe(384_000)
+    expect(adapter.getContextWindow('auto', 'claude')).toBe(800_000)
   })
 
   it('falls back to auto-only when the API throws and there is no cache', async () => {

@@ -164,7 +164,7 @@ export interface ProviderAdapter {
   updatePlugins(type: 'agent' | 'skill' | 'mcp'): Promise<{ ok: boolean; output?: string; error?: string }>
 
   fetchAvailableModels(harness?: string): Promise<ModelList>
-  getContextWindow(model: string): number
+  getContextWindow(model: string, harness?: string): number
   getDefaultModel(): string
   getPermissionModes(): PermissionMode[]
 }
