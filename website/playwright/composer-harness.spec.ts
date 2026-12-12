@@ -69,7 +69,7 @@ test.describe('Composer harness picker', () => {
   })
 })
 
-test('changing the default keeps an open chat’s model menu on its own agent', async ({ page }) => {
+test('changing the default keeps an open chat’s model menu on its own agent', async ({ page, request }) => {
   // The offline gateway has no signed-in Codex or Claude. Supply their advertised
   // rows and the existing chat identity, leaving the picker and its caches live.
   let selected = 'codex'
@@ -77,21 +77,19 @@ test('changing the default keeps an open chat’s model menu on its own agent', 
     { id: 'codex', label: 'Codex (ChatGPT)', installed: true, status: 'connected' },
     { id: 'claude', label: 'Claude Code', installed: true, status: 'connected' },
   ]
-  await page.route('**/api/routing/harnesses', async route => {
-    const response = await route.fetch()
-    await route.fulfill({ response, json: { ...await response.json(), chat: { configured: selected, selected, choices } } })
-  })
+  const view = await (await request.get('/api/routing/harnesses')).json()
+  await page.route('**/api/routing/harnesses', route =>
+    route.fulfill({ json: { ...view, chat: { configured: selected, selected, choices } } }))
   await page.route('**/api/config/warding', async route => {
     const req = route.request()
     if (req.method() !== 'PATCH' || req.postDataJSON().path !== 'agent.acp_backend') return route.continue()
     selected = req.postDataJSON().value
     await route.fulfill({ json: { ok: true } })
   })
-  await page.route('**/api/chat/slots', async route => {
-    const response = await route.fetch()
-    const slots = await response.json()
-    await route.fulfill({ response, json: slots.map((slot: object) => ({ ...slot, harness: choices[0] })) })
-  })
+  const slots = await (await request.get('/api/chat/slots')).json()
+  await page.route('**/api/chat/slots', route => route.fulfill({
+    json: slots.map((slot: object) => ({ ...slot, harness: choices[0] })),
+  }))
   await page.route('**/api/models*', async route => {
     const harness = new URL(route.request().url()).searchParams.get('harness') || selected
     await route.fulfill({ json: [{ model_name: harness === 'codex' ? 'gpt-test' : 'opus-test' }] })
@@ -105,7 +103,9 @@ test('changing the default keeps an open chat’s model menu on its own agent', 
   await page.keyboard.press('Escape')
   await chip.click()
   const pick = page.getByTestId('composer-harness-claude')
+  const refreshed = page.waitForResponse(response => selected === 'claude' && new URL(response.url()).pathname === '/api/models')
   await pick.click()
+  await refreshed
   await expect(pick).toHaveAttribute('aria-checked', 'true')
   await page.keyboard.press('Escape')
   await expect(chip).toHaveAccessibleName(/Running on Codex/)
