@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "source_tree": "cf24e5210f5794ebfeabe29e511320b76ddbf0ad",
-  "mode": "Reviewed static export with narrow-phone header spacing and policy-guide inline wrapping; retained authoring is provenance and is not recompiled by publisher.",
+  "mode": "Reviewed static export with narrow-phone header spacing and policy-guide inline wrapping; retained authoring is provenance and is not recompiled by publisher. Added a decorative key beside the local beta notes in the source and export.",
   "authoring_inputs": [
     {
       "file": "src/assets/cli-junction-planes.txt",
@@ -353,7 +353,7 @@
     },
     {
       "file": "src/pages/index.astro",
-      "sha256": "5b17cbf3dc4ca87ea6245f25af2cd35e5dd3894f53de553f6eb6f2bc12a7192a"
+      "sha256": "77ea40f837cc9cd8b8bf40c771ec5e0cd989c9c9e71b0b5d340c7d7115c1c509"
     },
     {
       "file": "src/pages/license.txt.ts",
@@ -466,6 +466,10 @@
     {
       "file": "authoring-tsconfig.json",
       "sha256": "916ceb9f04bc01acca67e1b60917dbc46f5644d116b14f1f8e5e78b0597682fe"
+    },
+    {
+      "file": "public/charter-key.webp",
+      "sha256": "074d9865c48f8a0db7150b1f6ea08b294de320fbb51103c6c5bf43aabdee71a1"
     }
   ],
   "outputs": [
@@ -881,8 +885,8 @@
     },
     {
       "file": "index.html",
-      "size": 33478,
-      "sha256": "0ef2bbe9007876087d9cba8de5619b4b8d26ae97a49c9ef2acfa96df5e87ff03"
+      "size": 33582,
+      "sha256": "2993f7eb9b7432126de81b4d7f655ca0fc14bd9401699181d678943009d2e973"
     },
     {
       "file": "license.txt",
@@ -1158,6 +1162,11 @@
       "file": "verified/index.html",
       "size": 90157,
       "sha256": "5a02dbf8f0bdce6015af05a6e2477daedb93881cbcddc1422ecd01119b768f8c"
+    },
+    {
+      "file": "charter-key.webp",
+      "size": 10402,
+      "sha256": "074d9865c48f8a0db7150b1f6ea08b294de320fbb51103c6c5bf43aabdee71a1"
     }
   ],
   "export_base_tree": "c7c0b208ca73588256affda08cd1c9d15dc03cbe",
