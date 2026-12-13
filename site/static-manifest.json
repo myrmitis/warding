@@ -353,7 +353,7 @@
     },
     {
       "file": "src/pages/index.astro",
-      "sha256": "77ea40f837cc9cd8b8bf40c771ec5e0cd989c9c9e71b0b5d340c7d7115c1c509"
+      "sha256": "8431996c5bd4aa8016d12ac6044a52ba2bb36bc9307b6c7c53ddee765bce4053"
     },
     {
       "file": "src/pages/license.txt.ts",
@@ -885,8 +885,8 @@
     },
     {
       "file": "index.html",
-      "size": 33582,
-      "sha256": "2993f7eb9b7432126de81b4d7f655ca0fc14bd9401699181d678943009d2e973"
+      "size": 33626,
+      "sha256": "1225076a4b4de557046d5878f0f95ce2d6494acb4ba95bc638c591dc2e6603ca"
     },
     {
       "file": "license.txt",
