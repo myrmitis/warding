@@ -8,14 +8,21 @@ import Tour from "../components/Tour.astro";
 import FaqItem from "../components/FaqItem.astro";
 import { beta, site } from "../data/site";
 import { harnesses } from "../data/harnesses";
-import { organization, softwareApplication, webSite } from "../lib/seo";
+import { faqPage, organization, softwareApplication, webSite } from "../lib/seo";
 import lookout from "../assets/lookout.png";
 
 const title = "Warding — One Mac app for your coding agents";
 const description = "Run Codex, Claude Code and other installed coding agents in one Mac app. Each chat keeps its agent. Download the free, open-source macOS beta.";
 const featured = ["codex", "claude", "cursor", "goose", "opencode"];
+const faqs = [
+  { q: "What do I need on my Mac?", html: `Install and sign in to a coding agent’s command-line tool first. Codex and Claude Code use adapters that may need Node.js and <code>npx</code>. Warding includes its own local service and Python runtime. <a href="/quickstart/">Check the setup steps</a>.` },
+  { q: "Does Warding cost anything?", html: `Warding is free and open source under the <a href="/license.txt">Apache 2.0 license</a>. There’s no Warding account or card to enter. Your agent provider’s fees and usage limits still apply.` },
+  { q: "Where do my chats go?", html: `The Mac app stores its workspace locally, separate from the CLI. Your agent still talks to its provider, and connected chat services receive the messages you send through them. <a href="/privacy/">Read about data use</a>.` },
+  { q: "Can I leave it running unattended?", html: `Stay with the beta during tasks. Approvals default to automatic. Interactive mode asks about gated actions, but coverage varies by agent and launch path. Overnight runs are unverified. Read the <a href="/security/#scope">security limits</a> and <a href="/verified/">verification log</a>.` },
+  { q: "What if I don’t use a Mac?", html: `The packaged beta is for macOS. You can <a href="/source/">build from source</a> for a browser dashboard on other platforms.` },
+];
 ---
-<BaseLayout title={title} description={description} register="night" footerRegister="paper" ogSlug="home" jsonLd={[softwareApplication(), organization(), webSite()]} bodyClass="home">
+<BaseLayout title={title} description={description} register="night" footerRegister="paper" ogSlug="home" jsonLd={[softwareApplication(), organization(), webSite(), faqPage(faqs)]} bodyClass="home">
   <section class="hero" aria-labelledby="headline">
     <Image class="landscape" src={lookout} format="webp" quality={89} loading="eager" fetchpriority="high"
       alt="An illuminated lookout above the pines at dusk, with a crescent moon over the mountains." />
@@ -48,21 +55,11 @@ const featured = ["codex", "claude", "cursor", "goose", "opencode"];
     <section class="answers wrap" id="dont-claim" aria-labelledby="answers-heading">
       <h2 id="answers-heading">Before you install</h2>
       <div>
-        <FaqItem q="What do I need on my Mac?" open>
-          <p>Install and sign in to a coding agent’s command-line tool first. Codex and Claude Code use adapters that may need Node.js and <code>npx</code>. Warding includes its own local service and Python runtime. <a href="/quickstart/">Check the setup steps</a>.</p>
-        </FaqItem>
-        <FaqItem q="Does Warding cost anything?">
-          <p>Warding is free and open source under the <a href="/license.txt">Apache 2.0 license</a>. There’s no Warding account or card to enter. Your agent provider’s fees and usage limits still apply.</p>
-        </FaqItem>
-        <FaqItem q="Where do my chats go?">
-          <p>The Mac app stores its workspace locally, separate from the CLI. Your agent still talks to its provider, and connected chat services receive the messages you send through them. <a href="/privacy/">Read about data use</a>.</p>
-        </FaqItem>
-        <FaqItem q="Can I leave it running unattended?">
-          <p>Stay with the beta during tasks. Approvals default to automatic. Interactive mode asks about gated actions, but coverage varies by agent and launch path. Overnight runs are unverified. Read the <a href="/security/#scope">security limits</a> and <a href="/verified/">verification log</a>.</p>
-        </FaqItem>
-        <FaqItem q="What if I don’t use a Mac?">
-          <p>The packaged beta is for macOS. You can <a href="/source/">build from source</a> for a browser dashboard on other platforms.</p>
-        </FaqItem>
+        {faqs.map((item, i) => (
+          <FaqItem q={item.q} open={i === 0}>
+            <p set:html={item.html} />
+          </FaqItem>
+        ))}
       </div>
     </section>
   </div>
