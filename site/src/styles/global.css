@@ -236,6 +236,7 @@ a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 0
 a:hover { text-decoration-thickness: 2px; }
 code, kbd, pre { font-family: var(--font-mono); font-size: 0.9375rem; }
 :not(pre) > code {
+  overflow-wrap: anywhere;
   background: color-mix(in srgb, var(--fg) 7%, transparent);
   border-radius: 4px;
   padding: 0.05em 0.35em;

@@ -21,7 +21,7 @@ const groups = import.meta.glob<{ pages: OgPage[] }>("./og-pages/*.ts", { eager:
 
 export const staticOgPages: OgPage[] = [
   { slug: "home", h1: site.tagline, qualifier: "Your coding agents in one free Mac app.", register: "night" },
-  { slug: "404", h1: "That page is not on this floor.", qualifier: "The lamp is on. The page is not.", register: "night" },
+  { slug: "404", h1: "Page not found.", qualifier: "Get the Mac beta at warding.dev", register: "night" },
   { slug: "compare", h1: "Compare", qualifier: "Fair comparisons, the other tool's strengths first", register: "paper" },
   { slug: "guides", h1: "Guides", qualifier: "Step by step, with the harness and date named", register: "paper" },
   { slug: "channels", h1: "Reach it from the chat you already use.", qualifier: "Five with buttons · one typed · four chat-only", register: "paper" },

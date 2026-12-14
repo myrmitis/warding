@@ -49,3 +49,15 @@ it("never sends beta visitors to a paid tier or a dead waitlist", () => {
     expect(page.html, page.name).not.toMatch(/buy\.stripe\.com|checkout\.stripe\.com|polar\.sh\/checkout/i);
   }
 });
+
+it("takes each featured agent to its launch details and feature evidence", () => {
+  const home = read("index.html");
+  const registry = read("registry/index.html");
+  const log = read("verified/index.html");
+  for (const id of ["codex", "claude", "cursor", "goose", "opencode"]) {
+    expect(home).toContain(`href="/registry/#${id}"`);
+    expect(registry).toContain(`id="${id}"`);
+    expect(registry).toContain(`href="/verified/#${id}-chat"`);
+    expect(log).toContain(`id="${id}-chat"`);
+  }
+});

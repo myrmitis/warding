@@ -12,7 +12,6 @@ import WandSparkles from "@lucide/astro/icons/wand-sparkles";
 import Waves from "@lucide/astro/icons/waves-horizontal";
 import Rocket from "@lucide/astro/icons/rocket";
 import TreePine from "@lucide/astro/icons/tree-pine";
-import Vault from "@lucide/astro/icons/vault";
 import officeShot from "../assets/shots/default-worlds-office.png";
 
 /**
@@ -87,22 +86,15 @@ const scenes = [
       <p class="measure">The button under the frame above saves a PNG of this page's simulated frame at twice its size, stamped with your local time. It is a feature of this website, drawn from the scripted scene, not an export of your own sessions.</p>
       <p class="measure">In the dashboard, the same export from your live world is in development. <StatusChip kind="coming" /></p>
     </section>
-
-    <section class="block" aria-labelledby="vault-h">
-      <WardBars align="left" />
-      <h2 id="vault-h" class="vault-h"><Vault class="lucide h-icon" aria-hidden="true" /> The Vault</h2>
-      <p class="measure">An eighth scene, drawn from scratch for the people who fund this work, with a written provenance line for every sprite and tile. It does not exist yet, and nothing is sold on the promise of it. <StatusChip kind="coming" /></p>
-      <p class="measure"><a href="/pricing/">Pricing</a> explains what’s included in the free beta.</p>
-    </section>
   </div>
 </PageLayout>
 
 <style>
   .worlds { display: grid; gap: 64px; }
   .block { display: grid; gap: 16px; }
-  .live { display: grid; gap: 12px; min-width: 0; }
+  .live { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  :global(.world) { display: grid; gap: 12px; justify-items: start; max-width: 100%; min-width: 0; }
+  :global(.world) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; max-width: 100%; min-width: 0; }
   :global(.world-frame) { position: relative; overflow: hidden; border: 1px solid var(--line); background: #0b0e14; box-shadow: var(--shadow); max-width: 100%; }
   :global(.world-canvas) { image-rendering: pixelated; display: block; max-width: none; }
   :global(.world-chip) { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; pointer-events: none; }
@@ -115,14 +107,12 @@ const scenes = [
     background-size: 11px 2.5px; background-repeat: no-repeat; background-position: 4px 4px, 16.5px 4px, 29px 4px;
   }
   :global(.world-btn .lucide) { width: 20px; height: 20px; stroke-width: 2; margin-top: 4px; }
-  :global(.world-tools) { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  :global(.world-controls) { display: grid; gap: 4px; }
   .scenes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
   .scenes li { display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: start; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
   .scenes h3 { font-family: var(--font-sans); font-size: 1rem; font-weight: 600; margin: 0 0 4px; }
   .scenes p { color: var(--fg-2); font-size: 0.9375rem; margin: 0; }
   .scene-icon { width: 22px; height: 22px; stroke-width: 1.75; color: var(--lamp); margin-top: 2px; }
-  .vault-h { display: flex; align-items: center; gap: 12px; }
-  .h-icon { width: 26px; height: 26px; stroke-width: 1.75; color: var(--lamp); flex: none; }
   .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 40px; align-items: start; }
   .copy { display: grid; gap: 14px; color: var(--fg-2); }
   .copy h2 { color: var(--fg); }

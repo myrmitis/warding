@@ -21,7 +21,7 @@ import securityShot from "../assets/shots/default-settings-security.png";
  * PreToolUse gate in hooks.py, sandbox.py's per-OS backends, sel.py's chain.
  * The denied-command rule count is deliberately never written in prose.
  */
-const title = "A sandboxed coding agent with a policy it cannot edit";
+const title = "Warding security — tool checks and their limits";
 const description = "OS sandbox, built-in deny rules, blocked ~/.ssh and ~/.aws paths, credential redaction and a hash-chained audit log, with what holds where, per OS.";
 const lead = `${site.name} checks gated tool calls against policy and deny rules. Native agent operations can bypass those checks. Coverage depends on the launch path and OS. Unaudited by a third party. Supervise beta tasks.`;
 
@@ -93,12 +93,12 @@ const selLine = `{"event_id":"6c1d0e9a7f3b2a54","timestamp":"2026-09-27T03:05:41
 
       <article class="article sheet">
         <div class="article-text">
-          <h3><span class="art">Article 1.</span> The agent cannot read or write its own policy.</h3>
-          <p id="keystone" class="keystone-gloss"><strong>The keystone</strong> is our word for one deny list: the secret and policy paths the agent is refused, at read and at write. It is <code>security._SENSITIVE_HOME_DIRS</code> in the source. The policy, its profiles, and the admission and computer-use files sit on it, so no setting the agent can reach turns the ceiling off.</p>
+          <h3><span class="art">Article 1.</span> Warding blocks gated calls to protected paths.</h3>
+          <p id="keystone" class="keystone-gloss"><strong>The keystone</strong> is our word for one deny list: the secret and policy paths Warding checks for reads and writes. Native agent operations can bypass the gate. It is <code>security._SENSITIVE_HOME_DIRS</code> in the source. The policy, its profiles, and the admission and computer-use files sit on it, so no setting the agent can reach turns the ceiling off.</p>
           <p>{site.name}'s PreToolUse gate checks every file tool call against that list, and the shell-command matchers cover the read verbs (<code>cat</code>, <code>head</code>, <code>base64</code>, a <code>python</code> <code>open()</code>), the write verbs (redirection, <code>cp</code>, <code>mv</code>) and the extract verbs (<code>tar -C</code>, <code>unzip -d</code>) aimed at those paths. The audit log and its signing key are on the list too.</p>
         </div>
         <div class="article-proof">
-          <p class="caption proof-label">Under the data home</p>
+          <p class="caption proof-label">Under the CLI data home (the Mac app uses <code>~/.warding-desktop</code>)</p>
           <ul class="keystone-list">{keystoneHome.map((k) => <li>{k}</li>)}</ul>
           <p class="caption proof-label">Under your home directory</p>
           <ul class="keystone-list">{keystoneUser.map((k) => <li>{k}</li>)}<li>… and the kiro-cli auth stores</li></ul>

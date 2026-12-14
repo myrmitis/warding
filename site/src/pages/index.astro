@@ -37,7 +37,7 @@ const featured = ["codex", "claude", "cursor", "goose", "opencode"];
     <div class="wrap">
       <span class="byo">Bring your own CLI</span>
       <div class="names">
-        {featured.map((id) => <a href={`/verified/#${id}-chat`}>{harnesses.find(h => h.id === id)?.name}</a>)}
+        {featured.map((id) => <a href={`/registry/#${id}`}>{harnesses.find(h => h.id === id)?.name}</a>)}
         <a href="/registry/" class="all">All {harnesses.length} agents <ArrowRight size={17} aria-hidden="true" /></a>
       </div>
     </div>
