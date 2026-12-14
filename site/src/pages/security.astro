@@ -23,7 +23,7 @@ import securityShot from "../assets/shots/default-settings-security.png";
  */
 const title = "A sandboxed coding agent with a policy it cannot edit";
 const description = "OS sandbox, built-in deny rules, blocked ~/.ssh and ~/.aws paths, credential redaction and a hash-chained audit log, with what holds where, per OS.";
-const lead = `A policy file the agent cannot read or write, built-in deny rules for secrets and destructive commands, credential redaction, an OS sandbox where one is available, and a hash-chained audit log. Enforced at ${site.name}'s own gate. Unaudited by a third party. Here is exactly what is covered, what isn't, and what is still in development.`;
+const lead = `${site.name} checks gated tool calls against policy and deny rules. Native agent operations can bypass those checks. Coverage depends on the launch path and OS. Unaudited by a third party. Supervise beta tasks.`;
 
 const home = "~/.warding";
 const keystoneHome = [
@@ -70,7 +70,7 @@ const sandboxRows: { os: string; kind: "approved" | "refused" | "pending"; label
 
 const selLine = `{"event_id":"6c1d0e9a7f3b2a54","timestamp":"2026-09-27T03:05:41.208113+00:00","event_type":"tool_invocation","caller_identity":"acp:3f2a9c…","agent":"warding","source":"acp","operation":"execute_bash","tool_kind":"execute","outcome":"denied","resources":"git push origin main","error":"denied command (git-publish)","prev_hash":"b71e42…","entry_hash":"9f2c8d…"}`;
 ---
-<PageLayout title={title} description={description} h1="Some things it is not allowed to do, and we show you where that holds." lead={lead} breadcrumbs={[{ label: "Security", href: "/security/" }]} ogSlug="security" jsonLd={[softwareApplication()]}>
+<PageLayout title={title} description={description} h1="What Warding checks and where it stops" lead={lead} breadcrumbs={[{ label: "Security", href: "/security/" }]} ogSlug="security" jsonLd={[softwareApplication()]}>
   <div class="sec">
     <div class="sec-stamp" aria-hidden="true"><WardSeal size={72} class="stamp" /></div>
 
@@ -238,7 +238,7 @@ prev_hash <Link2 class="lucide lucide-inline" aria-hidden="true" /> entry_hash</
       <h2 id="report-h">Report a vulnerability</h2>
       <div class="measure prose">
         <p>Please don't open a public issue. Use GitHub's <a href={`${site.githubRepo}/security/advisories/new`} rel="noopener">private vulnerability report</a> with a description, steps to reproduce, the impact and a fix if you have one.</p>
-        <p>We acknowledge reports within 48 hours and aim to fix or mitigate critical issues within 7 days. Only the latest release gets security patches. Third-party services the product connects to, such as model providers, are out of scope.</p>
+        <p>The project policy sets a five-business-day acknowledgement window. Third-party services the product connects to, such as model providers, are out of scope.</p>
         <p class="caption">The full policy: <a href={site.links.securityMd} rel="noopener">SECURITY.md</a>.</p>
       </div>
     </section>

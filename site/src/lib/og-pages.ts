@@ -5,6 +5,8 @@
  *
  * Slug rule: "/" -> "home"; "/compare/paseo/" -> "compare-paseo"; "/404" -> "404".
  */
+import { site } from "../data/site";
+
 export interface OgPage {
   slug: string;
   h1: string;
@@ -18,7 +20,7 @@ export interface OgPage {
 const groups = import.meta.glob<{ pages: OgPage[] }>("./og-pages/*.ts", { eager: true });
 
 export const staticOgPages: OgPage[] = [
-  { slug: "home", h1: "One agent, all night, on your own box.", qualifier: "Claude Code, Codex, Goose, OpenCode or kiro-cli · the one you choose", register: "night" },
+  { slug: "home", h1: site.tagline, qualifier: "Your coding agents in one free Mac app.", register: "night" },
   { slug: "404", h1: "That page is not on this floor.", qualifier: "The lamp is on. The page is not.", register: "night" },
   { slug: "compare", h1: "Compare", qualifier: "Fair comparisons, the other tool's strengths first", register: "paper" },
   { slug: "guides", h1: "Guides", qualifier: "Step by step, with the harness and date named", register: "paper" },

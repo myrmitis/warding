@@ -33,8 +33,8 @@ function loadFonts() {
   return fonts;
 }
 
-const PAPER = { bg: "#F3EEE3", ink: "#1A1814", ink2: "#5E584D", line: "#D9D0BF", seal: "#B3301A", foil: "#C98A00" };
-const NIGHT = { bg: "#0B0E14", fg: "#ECE8E1", fg2: "#9AA3B5", line: "#2A3244", lamp: "#FFB547" };
+const PAPER = { bg: "#FAF7F0", ink: "#17243C", ink2: "#5E584D", line: "#D9D0BF", seal: "#B3301A", foil: "#C98A00" };
+const NIGHT = { bg: "#0B172F", fg: "#ECE8E1", fg2: "#9AA3B5", line: "#2A3244", lamp: "#FFB547" };
 
 // Plain object trees instead of JSX so this stays a .ts module.
 const el = (type: string, style: Record<string, unknown>, children?: unknown) => ({ type, props: { style, children } });
@@ -68,6 +68,21 @@ function officeFrameSvg(scale: number): string {
 
 export async function renderOg(spec: OgSpec): Promise<Uint8Array> {
   const fontList = await loadFonts();
+  if (spec.h1 === site.tagline) {
+    const image = await readFile(resolve(process.cwd(), "src/assets/lookout.png"));
+    const card = el("div", { width: "100%", height: "100%", display: "flex", background: NIGHT.bg, color: "#fff9ee", fontFamily: "Fraunces", position: "relative" }, [
+      { type: "img", props: { src: `data:image/png;base64,${image.toString("base64")}`, width: 1385, height: 630, style: { position: "absolute", right: 0, top: 0 } } },
+      el("div", { background: "linear-gradient(90deg, rgba(11,23,47,0.8), rgba(11,23,47,0))", position: "absolute", inset: 0, width: 880, height: 630 }),
+      el("div", { display: "flex", alignItems: "center", gap: 12, position: "absolute", left: 68, top: 54, fontSize: 38 }, [
+        { type: "img", props: { src: sealSvg("#fff9ee", "#ffc38b", NIGHT.bg, 48), width: 48, height: 48 } }, "Warding",
+      ]),
+      el("div", { position: "absolute", top: 192, left: 68, fontSize: 71, letterSpacing: -2 }, "Switch agents."),
+      el("div", { position: "absolute", top: 268, left: 68, fontSize: 71, letterSpacing: -2, color: "#ffcf9d" }, "Keep your place."),
+      el("div", { position: "absolute", top: 398, left: 70, fontFamily: "IBM Plex Sans", fontSize: 28 }, spec.qualifier),
+    ]);
+    const svg = await satori(card as never, { width: 1200, height: 630, fonts: fontList });
+    return new Resvg(svg).render().asPng();
+  }
   const paper = spec.register === "paper";
   const size = titleSize(spec.h1);
   const tree = paper

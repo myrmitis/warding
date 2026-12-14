@@ -23,8 +23,9 @@ other work, and the advisory names the release that carries it.
 
 ## Supported versions
 
-There is no tagged release yet. Until one exists, `main` is the supported
-line; once releases exist, only the latest release receives security patches.
+The current Mac prerelease is [0.5.0 beta 1](https://github.com/myrmitis/warding/releases/tag/macos-0.5.0-beta.1).
+Please include your release tag or source revision when reporting a problem.
+Only the latest release receives security patches.
 
 ## Scope
 

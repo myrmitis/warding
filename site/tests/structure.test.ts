@@ -111,7 +111,7 @@ describe("structure (site-spec §11)", () => {
         // The register fixes the page's scheme (the day/night split is the
         // brand), so the browser chrome matches it rather than the OS setting.
         const night = /<html[^>]*data-register="night"/.test(html);
-        expect(html).toMatch(new RegExp(`<meta name="theme-color" content="${night ? "#0B0E14" : "#F3EEE3"}"`, "i"));
+        expect(html).toMatch(new RegExp(`<meta name="theme-color" content="${night ? "#0B172F" : "#FAF7F0"}"`, "i"));
         expect(html).toMatch(new RegExp(`<html[^>]*data-theme="${night ? "dark" : "light"}"`));
       });
       it("gives every element a unique id", () => {

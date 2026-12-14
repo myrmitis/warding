@@ -1,0 +1,28 @@
+---
+import PageLayout from "../layouts/PageLayout.astro";
+import CopyText from "../components/CopyText.astro";
+import { beta, site } from "../data/site";
+const commands = [
+  `git clone ${site.githubRepo}.git && cd warding`,
+  "bash minimal_install.sh",
+  "source .venv/bin/activate",
+  "warding setup && warding up",
+].join("\n");
+---
+<PageLayout title="Warding source code and installation" description="Get Warding’s Apache-2.0 source, run the browser dashboard on your machine, or download the packaged Mac beta." h1="Build from source"
+  lead="Use the source installation for the command-line tools and local browser dashboard. On macOS, you can also download the beta without building anything."
+  breadcrumbs={[{ label: "Source", href: "/source/" }]}>
+  <div class="reading">
+    <p><a href={site.githubRepo}>GitHub repository</a> · <a href={`${site.githubRepo}/tree/${beta.tag}`}>Mac beta source</a> · <a href="/quickstart/">Mac download and setup</a></p>
+    <h2>macOS and Linux</h2>
+    <p>Start with Git, Python 3.10+, Node.js 22.12+ and an installed, signed-in coding agent. Check the <a href={`${site.githubRepo}/blob/main/docs/guides/install.md`}>install guide</a> for system requirements. This builds the current main branch, not the tagged Mac beta.</p>
+    <div>
+      <pre class="terminal" tabindex="0" aria-label="Install commands"><code id="commands">{commands}</code></pre>
+      <CopyText target="commands" label="Copy the quickstart" success="Commands copied." />
+    </div>
+    <p>The CLI uses <code>~/.warding</code> by default. The Mac app uses <code>~/.warding-desktop</code> and doesn’t import your CLI history. Clean-machine setup and unattended workflows are not qualified across platforms. <a href="/verified/">See verification status</a>.</p>
+    <h2>Windows</h2>
+    <p>Follow the <a href={`${site.githubRepo}/blob/main/docs/guides/windows-install.md`}>Windows source guide</a>. The sandbox and process controls differ by platform.</p>
+    <p><a href="/lineage/">Project lineage</a> · <a href="/notice.txt">NOTICE</a> · <a href="/license.txt">LICENSE</a></p>
+  </div>
+</PageLayout>

@@ -18,6 +18,7 @@ const chip = (r: (typeof verifiedRowsSorted)[number]) =>
 ---
 <PageLayout title={title} description={description} h1="The verification log" lead="A capability counts as verified only with a dated row on this page. A checkmark anywhere on the site links to its row; a row with no run says so." breadcrumbs={[{ label: "Verified", href: "/verified/" }]}>
   <div class="vlog">
+    <p class="measure">This log tracks individual agent capabilities, not package availability. The <a href="/quickstart/">Mac beta</a> is for supervised use. Scheduled jobs, chat integrations and overnight runs remain unverified.</p>
     <dl class="tally" aria-label="Row counts">
       <div><dt>Verified</dt><dd class="clock clock-44">{verifiedCount}</dd></div>
       <div><dt>Registered, unverified</dt><dd class="clock clock-44">{unverifiedCount}</dd></div>
@@ -27,7 +28,7 @@ const chip = (r: (typeof verifiedRowsSorted)[number]) =>
     <section class="block" aria-labelledby="rows-h">
       <WardBars align="left" />
       <h2 id="rows-h">Rows</h2>
-      <p class="caption">Verified rows first, then the registry order. Each row's anchor is <code>#&lt;harness&gt;-&lt;feature&gt;</code>; the homepage matrix and <a href="/registry/">the registry</a> link here.</p>
+      <p class="caption">Verified rows first, then the registry order. Each row's anchor is <code>#&lt;harness&gt;-&lt;feature&gt;</code>; <a href="/registry/">the compatibility table</a> links here.</p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Verification log">
         <table class="matrix vtable">
           <thead>

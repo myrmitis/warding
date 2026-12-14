@@ -1,0 +1,67 @@
+---
+import PageLayout from "../layouts/PageLayout.astro";
+import Download from "../components/Download.astro";
+import CopyText from "../components/CopyText.astro";
+import { site, beta } from "../data/site";
+---
+<PageLayout title="Warding for Mac — Download and start your first chat"
+  description="Download Warding for Apple silicon or Intel. Connect an installed coding agent, start a supervised chat and check the Mac beta’s SHA-256 checksum."
+  h1="Your first chat on Mac" lead="Bring a coding agent you’ve already installed and signed in to. The free beta includes its own local service. You don’t need a separate Python install."
+  breadcrumbs={[{ label: "Quickstart", href: "/quickstart/" }]} endBand={false}>
+  <div class="start">
+    <div class="download">
+      <Download />
+      <p>v{beta.version} beta · Apple silicon &amp; Intel · 525 MB<br /><a href={beta.release}>Release notes</a> · <a href="#verify">Verify the download</a></p>
+    </div>
+    <ol>
+      <li>
+        <h2>Install Warding</h2>
+        <p>Open <code>{beta.filename}</code>. Drag Warding to Applications and open it from there. Your Mac keeps the app’s workspace in <code>~/.warding-desktop</code>, separate from the command-line version’s history.</p>
+      </li>
+      <li>
+        <h2>Choose your agent</h2>
+        <p>In <strong>Settings → Agents &amp; plans</strong>, check which agents are available. Pick one beside the message box and start a new chat. An existing chat keeps the agent it started with.</p>
+        <p>Missing an agent? Check that its CLI is installed and signed in. Codex and Claude Code use ACP adapters that may be fetched via <code>npx</code> on first use. Check <a href="/registry/">agent compatibility</a> and the <a href={`${site.githubRepo}#quickstart`}>CLI prerequisites</a>.</p>
+      </li>
+      <li>
+        <h2>Try a small review</h2>
+        <p>Use a throwaway project without secrets. Stay with the task and review each action. The default approval mode is automatic. Choose Interactive for prompts on gated calls; <a href="/security/#scope">coverage varies</a>.</p>
+        <div class="sample">
+          <p id="prompt">Read the README and list the commands for running tests. Flag any missing setup steps. Don’t run commands or change files.</p>
+          <CopyText target="prompt" label="Copy prompt" success="Copied. Paste into a new chat." />
+        </div>
+        <p>Compare the answer with the README. To try a second agent, change the default and open a new chat. Return to the first conversation to see its original model menu.</p>
+      </li>
+    </ol>
+    <details id="verify">
+      <summary>Verify your download</summary>
+      <p>Save <a href={beta.sums}>SHA256SUMS</a> beside the disk image. In Terminal, from that folder, run <code>shasum -a 256 -c SHA256SUMS</code>. Expect <code>{beta.filename}: OK</code>. Don’t install if the check fails.</p>
+      <p>Expected SHA-256: <code>{beta.sha256}</code></p>
+    </details>
+    <p>This beta is for supervised tasks, not unattended jobs. Your provider’s terms, plan limits and charges apply. <a href="/verified/">What’s verified?</a></p>
+    <p><a href="/source/">Build from source</a> · <a href={`${site.githubRepo}/issues/new/choose`}>Report a beta issue</a> · <a href="/security/#report">Security reports</a></p>
+  </div>
+</PageLayout>
+<script>
+  const showChecksum = () => {
+    if (location.hash === "#verify") document.querySelector<HTMLDetailsElement>("#verify")!.open = true;
+  };
+  window.addEventListener("hashchange", showChecksum);
+  showChecksum();
+</script>
+<style>
+  .start { max-width: 76ch; display: grid; gap: 24px; overflow-wrap: anywhere; }
+  .download { display: flex; align-items: center; gap: 16px 24px; flex-wrap: wrap; margin-bottom: 12px; }
+  .download p, .sample span { font-size: .95rem; }
+  ol { counter-reset: step; }
+  li { border-top: 1px solid var(--line); padding: 30px 0 30px clamp(36px, 6vw, 70px); position: relative; counter-increment: step; }
+  li::before { content: counter(step, decimal-leading-zero); position: absolute; left: 0; color: var(--seal); font-size: 1.125rem; font-weight: 550; top: 33px; }
+  h2 { font-size: clamp(1.65rem, 3vw, 2rem); font-weight: 530; }
+  p { color: var(--fg-2); }
+  strong { color: var(--fg); }
+  li p, details p { margin-top: 13px; }
+  .sample { background: var(--surface); padding: 18px 22px; border-radius: 10px; margin-block: 22px; }
+  .sample p { color: var(--fg); margin-top: 0; }
+  summary { cursor: pointer; font-weight: 600; padding-block: 10px; }
+  details { border-block: 1px solid var(--line); padding-block: 12px; }
+</style>

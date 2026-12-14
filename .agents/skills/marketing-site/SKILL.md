@@ -12,16 +12,13 @@ NO-SAY list: [`../../../WARDING.md`](../../../WARDING.md). Preview:
 
 ## Rules
 
-- Name: Warding. Tagline: The lamp stays on. The rules stay shut. Hero
-  headline until three recorded nights exist: One agent, all night, on your
-  own box. CLI `warding`; slug `myrmitis/warding`.
+- Name: Warding. Tagline: Switch agents. Keep your place. Lead with the
+  supervised Mac beta and a direct download. Use the release facts in
+  `site/src/data/site.ts`. CLI `warding`; slug `myrmitis/warding`.
 - Never a Kiro or other company's mark in an image asset.
-- Two registers, one system: paper (bg `#F3EEE3`, ink `#1A1814`, seal
-  `#B3301A`) for what you read; night (bg `#0B0E14`, warm white `#ECE8E1`,
-  lamp `#FFB547`) for what runs. The Ward Seal is the only mark: no gradient,
-  no glow, no rotation, no photo behind it. Ward bars (three short vermillion
-  rules) are the only divider. Fraunces display, IBM Plex Sans body, IBM Plex
-  Mono code, self-hosted (no Google Fonts).
+- Two registers: dusk lookout and warm paper. See `site/src/styles/global.css`
+  for tokens. Keep the Ward Seal, self-hosted Fraunces display, IBM Plex Sans
+  body and IBM Plex Mono code.
 - Lucide icons only; no emoji anywhere, including quoted bot copy.
 - Every claim true today or labelled in development. Every screenshot and
   GIF frame carries its harness and date; the Agent Worlds hero is the real

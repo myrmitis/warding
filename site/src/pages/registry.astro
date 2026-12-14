@@ -19,7 +19,7 @@ const planesLines = planesText.trim().split("\n").filter((l) => !l.trim().starts
 const notDockedLine = `No ${notDocked.join(", no ")} yet`;
 const verifiedCells = harnesses.reduce((n, h) => n + Object.keys(h.verified).length, 0);
 ---
-<PageLayout title={title} description={description} h1="The dock registry" lead={`${harnesses.length} runtimes. Chat runs the one you choose in one setting; the harness router can send a spawned subagent to another installed one. A check appears only where a dated row exists on the verification log; today that is ${verifiedCells} cell.`} breadcrumbs={[{ label: "Registry", href: "/registry/" }]}>
+<PageLayout title={title} description={description} h1="Coding agent compatibility" lead={`${harnesses.length} runtimes. Pick a default for new chats. Each existing chat keeps its agent. Registration means an adapter is available, not that every feature has been tested. Verified combinations: ${verifiedCells}.`} breadcrumbs={[{ label: "Registry", href: "/registry/" }]}>
   <div class="reg">
     <section class="block" aria-labelledby="matrix-h">
       <WardBars align="left" />

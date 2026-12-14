@@ -1,4 +1,4 @@
-import { site, siteHost } from "./site";
+import { site } from "./site";
 
 export interface NavLink {
   label: string;
@@ -6,56 +6,54 @@ export interface NavLink {
   external?: boolean;
 }
 
-/** Centre nav (site-spec §2.0). Docs is the repo's docs tree; there is no /docs/ page. */
 export const primaryNav: NavLink[] = [
+  { label: "Product tour", href: "/#product" },
+  { label: "Agents", href: "/registry/" },
   { label: "Security", href: "/security/" },
-  { label: "Channels", href: "/channels/" },
-  { label: "Schedule", href: "/schedule/" },
-  { label: "Agent Worlds", href: "/agent-worlds/" },
-  { label: "Compare", href: "/compare/" },
-  { label: "Pricing", href: "/pricing/" },
-  { label: "Docs", href: `${site.githubRepo}/tree/main/docs`, external: true },
+  { label: "Quickstart", href: "/quickstart/" },
 ];
 
 export const footerColumns: { title: string; links: NavLink[] }[] = [
   {
     title: "Product",
     links: [
-      { label: "Security", href: "/security/" },
+      { label: "Mac beta", href: "/quickstart/" },
+      { label: "Supported agents", href: "/registry/" },
       { label: "Approvals", href: "/approvals/" },
       { label: "Channels", href: "/channels/" },
       { label: "Schedule", href: "/schedule/" },
       { label: "Agent Worlds", href: "/agent-worlds/" },
-      { label: "Registry", href: "/registry/" },
-      { label: "Verified", href: "/verified/" },
     ],
   },
   {
-    title: "Compare",
-    links: [
-      { label: "OpenClaw", href: "/compare/openclaw/" },
-      { label: "Claude Code Routines", href: "/compare/claude-code-routines/" },
-      { label: "Paseo", href: "/compare/paseo/" },
-    ],
-  },
-  {
-    title: "Learn",
+    title: "Resources",
     links: [
       { label: "Guides", href: "/guides/" },
       { label: "Docs", href: `${site.githubRepo}/tree/main/docs`, external: true },
+      { label: "Install from source", href: "/source/" },
+      { label: "Verification log", href: "/verified/" },
       { label: "Changelog", href: "/changelog/" },
-      { label: "About", href: "/about/" },
+      { label: "Compare", href: "/compare/" },
     ],
   },
   {
-    title: "Company",
+    title: "Project",
     links: [
+      { label: "About", href: "/about/" },
       { label: "Pricing", href: "/pricing/" },
-      { label: "Supporters", href: "/supporters/" },
-      { label: "SECURITY.md", href: site.links.securityMd, external: true },
+      { label: "Lineage", href: "/lineage/" },
+      { label: "License", href: "/license.txt" },
+      { label: "Notices", href: "/notice.txt" },
+    ],
+  },
+  {
+    title: "Help",
+    links: [
+      { label: "Beta feedback", href: `${site.githubRepo}/issues/new/choose`, external: true },
+      { label: "Security", href: "/security/" },
+      { label: "Report a vulnerability", href: "/security/#report" },
       { label: "Privacy", href: "/privacy/" },
       { label: "Terms", href: "/terms/" },
-      { label: "Contact", href: `mailto:hello@${siteHost}` },
     ],
   },
 ];
