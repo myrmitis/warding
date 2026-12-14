@@ -3,7 +3,6 @@ import PageLayout from "../layouts/PageLayout.astro";
 import StatusChip from "../components/StatusChip.astro";
 import WardBars from "../components/WardBars.astro";
 import ApproveFromChatDemo from "../islands/ApproveFromChatDemo";
-import WaitlistForm from "../islands/WaitlistForm";
 import { site } from "../data/site";
 import { channels, channelCounts, APPROVAL_LABEL, type Channel } from "../data/channels";
 import ArrowRight from "@lucide/astro/icons/arrow-right";
@@ -12,11 +11,11 @@ import Ban from "@lucide/astro/icons/ban";
 /**
  * /approvals/ (site-spec §1): the gated-call flow, the Approve / Deny demo
  * island, the honest per-channel matrix read from src/data/channels.ts, and a
- * waitlist on each chat-only app. Counts come from channelCounts, never prose.
+ * status for each chat-only app. Counts come from channelCounts, never prose.
  */
 const title = "Approve your coding agent's next step from chat";
 const description = "When your agent wants to run a command, get Approve / Deny in Slack, Telegram, Discord, Teams or Webex. Built-in deny rules never ask. Honest matrix.";
-const lead = "When the agent wants to run a gated tool call, it stops and the message lands in your chat with Approve and Deny. Your tap is recorded in the hash-chained log. Calls that hit a built-in deny rule or a keystone path are refused before anyone is asked.";
+const lead = "Approvals are opt-in. Choose Interactive instead of the default automatic mode to request confirmation on gated calls. Coverage depends on the agent, launch path and channel. In-chat approvals are not yet runtime-verified. Calls that hit a built-in deny rule or a keystone path are refused before anyone is asked.";
 
 const words = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const w = (n: number) => words[n] ?? String(n);
@@ -28,7 +27,7 @@ const how: Record<Channel["approval"], string> = {
   "chat-only": "Chat works. A gated call cannot be approved from this app today.",
 };
 const planned = (c: Channel) =>
-  c.approval !== "chat-only" ? "" : c.planned === "buttons" ? "Planned, not started: buttons." : c.planned === "typed" ? "Planned, not started: typed replies." : "Nothing scheduled; the list decides.";
+  c.approval !== "chat-only" ? "" : c.planned === "buttons" ? "Planned, not started: buttons." : c.planned === "typed" ? "Planned, not started: typed replies." : "No approval method scheduled.";
 const chatOnly = channels.filter((c) => c.approval === "chat-only");
 
 const steps = [
@@ -97,14 +96,13 @@ const steps = [
 
     <section class="block" aria-labelledby="chatonly-h">
       <WardBars align="left" />
-      <h2 id="chatonly-h">Want approvals in a chat-only app?</h2>
-      <p class="measure">None of this is built yet. Each list tells us which app to do first.</p>
+      <h2 id="chatonly-h">Chat-only apps</h2>
+      <p class="measure">These apps cannot handle approval requests today.</p>
       <div class="wl-grid">
         {chatOnly.map((c) => (
           <div class="tile wl-card">
             <div class="wl-head"><h3>{c.name}</h3><StatusChip kind="info" label="Chat only" /></div>
             <p class="caption">{planned(c)}</p>
-            <WaitlistForm client:visible list={`approvals-${c.slug}`} label={`Tell me when ${c.name} can approve`} compact />
           </div>
         ))}
       </div>
@@ -146,15 +144,6 @@ const steps = [
   :global(.approve-demo) { max-width: 440px; }
   :global(.approve-actions) { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
   :global(.approve-demo .bubble p) { margin: 0; }
-  :global(.waitlist) { display: grid; gap: 8px; }
-  :global(.waitlist-row) { display: flex; gap: 8px; flex-wrap: wrap; }
-  :global(.waitlist input[type="email"]), :global(.waitlist input[type="text"]) {
-    flex: 1; min-width: 200px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px;
-    background: var(--surface); color: var(--fg); font: inherit;
-  }
-  :global(.waitlist-error) { color: var(--seal); font-weight: 500; }
-  :global(.copybox) { display: grid; gap: 8px; }
-  :global(.copybox pre) { background: var(--raised); padding: 12px; font-size: 0.875rem; }
   @media (max-width: 900px) { .two { grid-template-columns: 1fr; } .wl-grid { grid-template-columns: 1fr; } }
   @media (max-width: 720px) {
     .appr-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

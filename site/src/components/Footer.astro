@@ -1,6 +1,5 @@
 ---
 import WardSeal from "./WardSeal.astro";
-import WardBars from "./WardBars.astro";
 import Rss from "@lucide/astro/icons/rss";
 import { footerColumns } from "../data/nav";
 import { site, siteHost } from "../data/site";
@@ -10,10 +9,9 @@ const year = 2026;
   <div class="wrap">
     <div class="foot-grid">
       <div class="foot-brand">
-        <WardBars align="left" />
         <a class="brand" href="/" aria-label={`${site.name} home`}>
           <WardSeal size={32} />
-          <span class="wordmark">warding</span>
+          <span class="wordmark">Warding</span>
         </a>
         <a class="publisher" href={site.publisher.url} rel="noopener">by {site.publisher.name}</a>
         <p class="tagline">{site.tagline}</p>
@@ -32,7 +30,7 @@ const year = 2026;
     </div>
     <div class="foot-bottom">
       <p class="caption">
-        Apache-2.0 · © {year} {site.company} · No tracking cookies; analytics are cookieless
+        Apache-2.0 · © {year} {site.company} · No tracking cookies
       </p>
       <ul class="foot-links" aria-label="Elsewhere">
         <li><a href={site.githubRepo} rel="noopener">GitHub</a></li>
@@ -50,7 +48,6 @@ const year = 2026;
   .publisher { display: flex; align-items: center; width: fit-content; min-height: 44px; color: var(--fg-2); font-size: 0.875rem; text-decoration: none; }
   .publisher:hover { color: var(--fg); text-decoration: underline; }
   .wordmark { font-family: var(--font-display); font-weight: 600; font-size: 1.5rem; letter-spacing: -0.015em; font-variation-settings: "SOFT" 0, "WONK" 0, "opsz" 144; }
-  .foot-brand :global(.ward-bars) { margin-bottom: 10px; }
   .tagline { margin-top: 14px; font-family: var(--font-display); font-weight: 500; font-size: 1.5rem; line-height: 1.2; color: var(--fg); max-width: 14ch; }
   .foot-title { font-family: var(--font-sans); font-size: 0.875rem; font-weight: 600; color: var(--fg); margin-bottom: 8px; }
   .site-footer ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
@@ -74,5 +71,5 @@ const year = 2026;
   .foot-links a { display: inline-flex; align-items: center; gap: 4px; color: var(--fg-2); font-size: 0.875rem; min-height: 44px; }
   .foot-links :global(.lucide) { width: 14px; height: 14px; }
   @media (max-width: 960px) { .foot-grid { grid-template-columns: 1fr 1fr; } .foot-brand { grid-column: 1 / -1; } }
-  @media (max-width: 480px) { .foot-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 480px) { .foot-grid { gap: 30px 16px; } .site-footer { padding-block: 48px 30px; } }
 </style>

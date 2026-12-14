@@ -1,7 +1,7 @@
 {
   "name": "Warding",
   "short_name": "Warding",
-  "description": "The lamp stays on. The rules stay shut.",
+  "description": "Switch agents. Keep your place.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0b0e13",

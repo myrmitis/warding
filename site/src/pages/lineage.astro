@@ -1,0 +1,16 @@
+---
+import PageLayout from "../layouts/PageLayout.astro";
+import { site } from "../data/site";
+---
+<PageLayout title="Warding project lineage and notices" description="The open-source workspace Warding builds on, what changed, and where to find upstream credits and license terms." h1="Where Warding comes from"
+  lead="Warding builds on an open-source agent workspace. The original authors and required attribution are in the project’s NOTICE."
+  breadcrumbs={[{ label: "Lineage", href: "/lineage/" }]}>
+  <div class="reading">
+    <p><a href="/notice.txt">Read NOTICE</a> · <a href="/license.txt">Apache License 2.0</a> · <a href={`${site.githubRepo}/blob/main/THIRD-PARTY-NOTICES`}>Third-party notices</a></p>
+    <h2>What we inherited</h2>
+    <p>The local gateway, dashboard, task runner, schedules, memory and messaging tools build on the original project. See <a href="/compare/upstream/">how the two projects differ</a>.</p>
+    <h2>What Warding adds</h2>
+    <p>Warding adds a <a href="/registry/">registry of coding agents</a>, a choice of agent for new conversations and an optional way to select a different installed agent for a delegated task. Delegation across agents is not runtime-verified.</p>
+    <p>The Mac beta bundles a separate local service and workspace. The model catalog lists names only and forwards no provider traffic. See the <a href="/source/">source</a> and <a href={`${site.githubRepo}/tree/main/docs/provenance`}>provenance records</a>.</p>
+  </div>
+</PageLayout>

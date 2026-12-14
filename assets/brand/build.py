@@ -61,7 +61,7 @@ FONTS = ROOT / "website" / "public" / "fonts"
 
 PRODUCT = "Warding"
 WORDMARK = "warding"
-TAGLINE = "The lamp stays on. The rules stay shut."
+TAGLINE = "Switch agents. Keep your place."
 
 # Paper: the light theme, the default on marketing surfaces and the app icon.
 PAPER = {

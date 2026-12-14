@@ -7,12 +7,12 @@ working in this checkout.
 
 | Field | Value |
 |---|---|
-| Product | **Warding** (company: Warding Labs) |
+| Product | **Warding** by Myrmitis |
 | CLI | `warding` |
-| Tagline | The lamp stays on. The rules stay shut. |
-| Promise | Warding runs the coding agent you already pay for, all night, on your own box, and can ask you in chat before it acts when you enable approvals — under a policy it cannot read or rewrite. Approvals are opt-in: `agent.approval_mode` defaults to `auto`; set it to `interactive` or choose Interactive in the dashboard. Chat sessions run the one harness you choose in one setting; spawned subagents can be routed to another installed harness, which the router picks without forwarding provider traffic. No run cap from us; your model plan's limits still apply. Unaudited by a third party. |
+| Tagline | Switch agents. Keep your place. |
+| Promise | Warding brings your coding agents together in one Mac app. A new default affects new chats, not existing conversations. Free supervised beta. Approvals are opt-in; provider terms and charges apply. |
 | Voice | The night watchman who is also a good notary: calm, dry, exact about time and mechanism. Clock times as nouns. The limit in the same sentence as the feature. The mechanism in every security claim. No owned phrases, no numbers we did not measure, no universal quantifiers about security, no emoji, no exclamation marks. |
-| Visual | Paper and the Ward Seal by day (bg `#F3EEE3`, ink `#1A1814`, seal `#B3301A`); the night office by night (bg `#0B0E14`, warm white `#ECE8E1`, lamp `#FFB547`, refusal `#FF7A5C`); factory theme slug `warding`. Mark: the Ward Seal, a keyhole crossed by three ward bars with one drop of wax; the seal is the only mark. Type: Fraunces (wordmark, display) + IBM Plex Sans (body, UI), bundled. Lucide icons only. Motifs: the seal and the refusal, the lit window, the three ward bars; no mascot. Brand kit: `assets/brand/build.py`. |
+| Visual | Dusk lookout, warm paper, Ward Seal. Fraunces for display and IBM Plex Sans for body. Site tokens: `site/src/styles/global.css`. Dashboard and app brand kit: `assets/brand/build.py`. |
 | Site | https://warding.dev (`www` redirects there). |
 | GitHub slug | `myrmitis/warding` |
 | Package / data home | `warding`, `WARDING_HOME`, `~/.warding`, Electron package name `warding-desktop`. |
@@ -24,7 +24,7 @@ it builds on). Agent overlay: [`WARDING.md`](WARDING.md). Product:
 
 ## Thesis
 
-Warding is a governed late desk for the coding agents you already use. It has a
+Warding runs your installed coding agents on your machine. It has a
 dashboard, CLI, ten chat apps, cron, task runner, subagents, memory, OS sandbox,
 deny rules, keystone policy, HMAC-chained audit log, `POLICY ∩ PROFILE` at the
 gate, Agent Worlds, the harness registry with kiro-cli optional and last, a
@@ -44,7 +44,7 @@ Operator
 
 - **Chat runs the harness you choose; subagents can be routed.**
   `agent.acp_backend` defaults to `auto` via `src/warding/acp/runtimes.py`,
-  and chat sessions run that one harness. Spawned subagents can be routed to
+  and each chat keeps the harness it started with. Spawned subagents can be routed to
   another installed harness by the harness router (flat-rate quota before
   metered, task kind, cooldown after a usage limit or failed login); it picks
   a harness and never forwards provider traffic. The router and OpenCode are
@@ -56,8 +56,8 @@ Operator
   runs (degraded, documented). Warding never mints a provider URL and never
   pastes provider keys into chat. Contract:
   [ADR 0007](docs/adr/0007-builtin-model-catalog.md).
-- **Governance is the trust beat, not the headline.** The night is the story;
-  the paper-and-seal system is the look; the name is the lock.
+- **Governance is the trust beat, not the headline.** Show a concrete
+  agent switch, not a promise of overnight results.
 - **Every public claim is true today or labelled in development.** Overnight
   runs are unverified on every harness; Claude Code is verified for chat only;
   OpenCode and the harness router are registered · unverified.

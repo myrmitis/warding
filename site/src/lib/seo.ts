@@ -1,4 +1,4 @@
-import { site } from "../data/site";
+import { beta, site } from "../data/site";
 
 const publisher = {
   "@type": "Organization",
@@ -11,18 +11,20 @@ const publisher = {
  * `softwareVersion` is set only from a real release tag; while none exists the
  * key is omitted rather than filled with the untagged pyproject version.
  */
-export function softwareApplication(releaseTag = "") {
+export function softwareApplication() {
   return {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     name: site.name,
     applicationCategory: "DeveloperApplication",
-    operatingSystem: "macOS, Linux",
+    operatingSystem: "macOS",
+    description: site.claim,
     isAccessibleForFree: true,
-    ...(releaseTag ? { softwareVersion: releaseTag.replace(/^v/, "") } : {}),
+    softwareVersion: beta.tag.slice("macos-".length),
+    releaseNotes: beta.release,
     license: "https://www.apache.org/licenses/LICENSE-2.0",
     url: site.domain + "/",
-    downloadUrl: site.githubRepo,
+    downloadUrl: beta.download,
     publisher,
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
   };

@@ -75,7 +75,7 @@ def _readme() -> str:
 def test_constants_are_warding() -> None:
     assert PRODUCT_NAME == "Warding"
     assert CLI_BIN == "warding"
-    assert TAGLINE == "The lamp stays on. The rules stay shut."
+    assert TAGLINE == "Switch agents. Keep your place."
     assert SITE_URL == "https://warding.dev"
 
 
@@ -85,6 +85,10 @@ def test_the_site_publishes_under_site_url() -> None:
     site_ts = (_REPO_ROOT / "site" / "src" / "data" / "site.ts").read_text(encoding="utf-8")
     [domain] = re.findall(r'^\s*domain:\s*"([^"]+)"', site_ts, flags=re.MULTILINE)
     assert domain == SITE_URL
+    [tagline] = re.findall(r'^\s*tagline:\s*"([^"]+)"', site_ts, flags=re.MULTILINE)
+    assert tagline == TAGLINE
+    manifest = _REPO_ROOT / "website" / "public" / "manifest.json"
+    assert json.loads(manifest.read_text(encoding="utf-8"))["description"] == TAGLINE
 
 
 def test_the_public_links_name_site_url() -> None:
@@ -110,13 +114,15 @@ def test_readme_leads_with_warding() -> None:
     assert "Warding" in head
     assert "Built on" not in head
     assert 'src="assets/banner.svg"' in readme
-    assert "The lamp stays on. The rules stay shut." in readme
-    # Chat runs the one harness chosen in one setting; the harness router may
-    # send a spawned subagent elsewhere, and says it forwards no provider traffic.
-    assert "your chat sessions run the one harness" in " ".join(readme.lower().split())
+    assert TAGLINE in head
+    assert "each chat keeps its original agent" in " ".join(readme.lower().split())
+    assert "changing the default affects new chats" in " ".join(readme.lower().split())
     assert "never forwards provider traffic" in " ".join(readme.lower().split())
     assert "one harness at a time" not in readme.lower()
-    # The quickstart is the source install; the CLI is warding.
+    assert "[Download for Mac](https://github.com/myrmitis/warding/releases/download/" in head
+    assert "[First chat](https://warding.dev/quickstart/)" in head
+    assert "source-only local beta" not in readme.lower()
+    # Source installation remains available alongside the signed Mac beta.
     assert "git clone https://github.com/myrmitis/warding.git" in readme
     assert "bash minimal_install.sh" in readme
     assert "warding setup" in readme
@@ -171,7 +177,7 @@ def test_readme_obeys_the_forbidden_claims_list() -> None:
 def test_product_docs_are_warding() -> None:
     product = (_REPO_ROOT / "PRODUCT.md").read_text(encoding="utf-8")
     assert product.startswith("# Warding")
-    assert "The lamp stays on. The rules stay shut." in product
+    assert TAGLINE in product
     assert "Built on" not in product
     assert "this checkout forks" not in product.lower()
     assert "Apache-2.0 fork" not in product
@@ -404,8 +410,8 @@ def test_ownership_banner_and_wrappers_are_warding() -> None:
     assert _RETIRED_SLUG not in maintainers
     assert "*                                   @laqaer" in codeowners
     assert f"{_RETIRED_CLI}-team" not in codeowners
-    assert 'aria-label="Warding: The lamp stays on. The rules stay shut."' in banner
-    assert "<title>Warding: The lamp stays on. The rules stay shut.</title>" in banner
+    assert f'aria-label="Warding: {TAGLINE}"' in banner
+    assert f"<title>Warding: {TAGLINE}</title>" in banner
     assert "Kiro" not in banner
     assert _RETIRED_PROSE not in banner
     assert 'aria-label="Warding"' in seal

@@ -23,18 +23,15 @@ interface Props {
   register?: "paper" | "night";
   /** The footer's register when a page ends in the other one (the homepage ends on paper). */
   footerRegister?: "paper" | "night";
-  /** The header spans the wide container; only pages whose content does (the homepage stage). */
-  navWide?: boolean;
   ogSlug?: string;
   ogAlt?: string;
   jsonLd?: Record<string, unknown>[];
-  installHref?: string;
   noindex?: boolean;
   bodyClass?: string;
 }
 const {
-  title, description, register = "paper", footerRegister, navWide = false, ogSlug = ogSlugForPath(Astro.url.pathname),
-  ogAlt, jsonLd = [], installHref = "/#install", noindex = false, bodyClass = "",
+  title, description, register = "paper", footerRegister, ogSlug = ogSlugForPath(Astro.url.pathname),
+  ogAlt, jsonLd = [], noindex = false, bodyClass = "",
 } = Astro.props;
 const scheme = register === "night" ? "dark" : "light";
 const footerWrap = footerRegister && footerRegister !== register ? (footerRegister === "night" ? "vault" : "paper") : "";
@@ -54,7 +51,7 @@ const analytics = site.analytics.provider !== "" && site.analytics.scriptSrc !==
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     {noindex && <meta name="robots" content="noindex" />}
-    <meta name="theme-color" content={register === "night" ? "#0B0E14" : "#F3EEE3"} />
+    <meta name="theme-color" content={register === "night" ? "#0B172F" : "#FAF7F0"} />
     <meta name="color-scheme" content={scheme} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" as="font" type="font/woff2" href={frauncesWoff2} crossorigin />
@@ -81,12 +78,16 @@ const analytics = site.analytics.provider !== "" && site.analytics.scriptSrc !==
   </head>
   <body class={bodyClass}>
     <a class="skip-link" href="#main">Skip to content</a>
-    <Nav installHref={installHref} wide={navWide} />
+    <Nav />
     <main id="main" tabindex="-1">
       <slot />
     </main>
     {footerWrap ? <div class={footerWrap}><Footer /></div> : <Footer />}
     <script>
+      import { track } from "../lib/analytics";
+      document.querySelectorAll("[data-download]").forEach(link =>
+        link.addEventListener("click", () => track("beta_download", { page: location.pathname }))
+      );
       // Reveals arm only once JS is here, and anything already in view is
       // marked visible in the same tick so nothing flashes.
       const root = document.documentElement;

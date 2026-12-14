@@ -5,6 +5,7 @@ This is the stable index for this owner-controlled repository. Existing source d
 | Topic | Canonical reference |
 | --- | --- |
 | README.md | [README.md](../README.md) |
+| Free Mac beta and warding.dev | [Site guide](../site/README.md) · [release](https://github.com/myrmitis/warding/releases/tag/macos-0.5.0-beta.1) · [qualification](https://github.com/myrmitis/warding/issues/27) |
 | PRODUCT.md | [PRODUCT.md](../PRODUCT.md) |
 | WORKING_BRIEF.md | [WORKING_BRIEF.md](../WORKING_BRIEF.md) |
 | ARCHITECTURE.md | [ARCHITECTURE.md](../ARCHITECTURE.md) |
