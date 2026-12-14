@@ -105,3 +105,20 @@ export function breadcrumbList(crumbs: { label: string; href: string }[], id?: s
     })),
   };
 }
+
+export type FaqPart =
+  | { kind: "text"; text: string }
+  | { kind: "code"; text: string }
+  | { kind: "link"; href: string; text: string };
+
+export function faqPage(items: readonly { q: string; parts: readonly FaqPart[] }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map((item) => ({
+      "@type": "Question",
+      name: item.q,
+      acceptedAnswer: { "@type": "Answer", text: item.parts.map((part) => part.text).join("") },
+    })),
+  };
+}

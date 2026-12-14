@@ -152,6 +152,32 @@ describe("structure (site-spec §11)", () => {
       expect(types).toEqual(expect.arrayContaining(["SoftwareApplication", "Organization", "WebSite"]));
       expect(types).not.toContain("WebPage");
     });
+    it("gives the home FAQ a FAQPage whose questions match the visible items", () => {
+      const html = htmlAt("/");
+      const text = (inner: string) => {
+        const nodes = [...inner.matchAll(/>([^<]*)</g)].map((m) => decode(m[1]));
+        const raw = nodes.length > 0 ? nodes.join("") : decode(inner);
+        return raw.replace(/\s+/g, " ").trim();
+      };
+      const visible = [...html.matchAll(/<details\b[^>]*\bclass="faq"[^>]*>([\s\S]*?)<\/details>/gi)].map((m) => {
+        const summary = m[1].match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i);
+        const body = m[1].match(/<div\b[^>]*\bclass="faq-body"[^>]*>([\s\S]*?)<\/div>/i);
+        expect(summary, "visible FAQ question").toBeTruthy();
+        expect(body, "visible FAQ answer").toBeTruthy();
+        return { name: text(summary![1]), answer: text(body![1]) };
+      });
+      expect(visible.length).toBeGreaterThan(0);
+      const faq = jsonLd(html).find((n) => n["@type"] === "FAQPage");
+      const main = faq?.["mainEntity"];
+      expect(Array.isArray(main)).toBe(true);
+      const questions = main as { name: string; acceptedAnswer: { text: string } }[];
+      expect(questions).toHaveLength(visible.length);
+      expect(questions.map((q) => q.name)).toEqual(visible.map((item) => item.name));
+      expect(questions.map((q) => q.acceptedAnswer.text.replace(/\s+/g, " ").trim())).toEqual(visible.map((item) => item.answer));
+      for (const page of pages) {
+        if (page.name !== "index.html") expect(ldTypes(page.html), page.name).not.toContain("FAQPage");
+      }
+    });
     it("gives the 404 page no WebPage", () => {
       expect(ldTypes(pages.find((p) => p.name === "404.html")!.html)).not.toContain("WebPage");
     });
