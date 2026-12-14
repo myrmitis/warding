@@ -1,0 +1,12 @@
+---
+import Download from "@lucide/astro/icons/download";
+import { beta } from "../data/site";
+---
+<a class="btn btn-primary mac-download" href={beta.download} data-download>
+  <Download size={19} stroke-width={2} aria-hidden="true" /> Download for Mac
+</a>
+<style>
+  .mac-download { font-size: 1.025rem; font-weight: 600; padding: 15px 22px; gap: 10px; border-radius: 9px; }
+  .mac-download:hover { transform: translateY(-2px); }
+  @media (prefers-reduced-motion: reduce) { .mac-download:hover { transform: none; } }
+</style>

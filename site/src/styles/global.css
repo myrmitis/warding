@@ -2,6 +2,7 @@
 
 /* Self-hosted type (brand-book §8). No fonts.googleapis, ever. */
 @import "@fontsource-variable/fraunces/opsz.css";
+@import "@fontsource-variable/fraunces/opsz-italic.css";
 @import "@fontsource-variable/ibm-plex-sans/wght.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
@@ -53,14 +54,14 @@
    --------------------------------------------------------------------------- */
 :root {
   color-scheme: light;
-  --bg: #f3eee3;
+  --bg: #faf7f0;
   --surface: #fbf8f1;
   --raised: #fbf8f1;
-  --fg: #1a1814;
-  --fg-2: #5e584d;
-  --fg-3: #6f685b;
-  --line: #d9d0bf;
-  --seal: #b3301a;
+  --fg: #17243c;
+  --fg-2: #465166;
+  --fg-3: #5a6372;
+  --line: #dadad5;
+  --seal: #a63821;
   --granted: #2e6b45;
   --held: #8a5a00;
   --lamp: #b86a00;
@@ -72,29 +73,29 @@
   --btn-primary-fg: var(--surface);
   --shadow: none;
   --grain-opacity: 0.045;
-  --dawn-0: #0b0e14;
-  --dawn-1: #141a26;
+  --dawn-0: #0b172f;
+  --dawn-1: #13233e;
   --dawn-2: #1c2333;
   --dawn-3: #b86a00;
-  --dawn-4: #5e584d;
-  --dawn-5: #d9d0bf;
-  --dawn-6: #f3eee3;
+  --dawn-4: #465166;
+  --dawn-5: #dadad5;
+  --dawn-6: #faf7f0;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0b0e14;
-    --surface: #141a26;
+    --bg: #0b172f;
+    --surface: #13233e;
     --raised: #1c2333;
-    --fg: #ece8e1;
-    --fg-2: #9aa3b5;
-    --fg-3: #8b93a7;
+    --fg: #fff9ee;
+    --fg-2: #c0cbe1;
+    --fg-3: #afbcd3;
     --line: #2a3244;
     --seal: #ff7a5c;
     --granted: #5ee6a0;
     --held: #f5c542;
-    --lamp: #ffb547;
+    --lamp: #ffc38b;
     --lamp-glow: rgba(255, 181, 71, 0.15);
     --link: #8ea8ff;
     --foil: #c98a00;
@@ -109,17 +110,17 @@
 :root[data-theme="dark"],
 .vault {
   color-scheme: dark;
-  --bg: #0b0e14;
-  --surface: #141a26;
+  --bg: #0b172f;
+  --surface: #13233e;
   --raised: #1c2333;
-  --fg: #ece8e1;
-  --fg-2: #9aa3b5;
-  --fg-3: #8b93a7;
+  --fg: #fff9ee;
+  --fg-2: #c0cbe1;
+  --fg-3: #afbcd3;
   --line: #2a3244;
   --seal: #ff7a5c;
   --granted: #5ee6a0;
   --held: #f5c542;
-  --lamp: #ffb547;
+  --lamp: #ffc38b;
   --lamp-glow: rgba(255, 181, 71, 0.15);
   --link: #8ea8ff;
   --foil: #c98a00;
@@ -135,14 +136,14 @@
    verbatim, re-declared locally the way `.vault` re-declares Night. */
 .paper {
   color-scheme: light;
-  --bg: #f3eee3;
+  --bg: #faf7f0;
   --surface: #fbf8f1;
   --raised: #fbf8f1;
-  --fg: #1a1814;
-  --fg-2: #5e584d;
-  --fg-3: #6f685b;
-  --line: #d9d0bf;
-  --seal: #b3301a;
+  --fg: #17243c;
+  --fg-2: #465166;
+  --fg-3: #5a6372;
+  --line: #dadad5;
+  --seal: #a63821;
   --granted: #2e6b45;
   --held: #8a5a00;
   --lamp: #b86a00;
@@ -183,6 +184,7 @@
    Base
    --------------------------------------------------------------------------- */
 html {
+  --gutter: clamp(22px, 6.25vw, 96px);
   background: var(--bg);
   scroll-behavior: auto;
   -webkit-text-size-adjust: 100%;
@@ -234,6 +236,7 @@ a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 0
 a:hover { text-decoration-thickness: 2px; }
 code, kbd, pre { font-family: var(--font-mono); font-size: 0.9375rem; }
 :not(pre) > code {
+  overflow-wrap: anywhere;
   background: color-mix(in srgb, var(--fg) 7%, transparent);
   border-radius: 4px;
   padding: 0.05em 0.35em;
@@ -291,7 +294,9 @@ button { font: inherit; color: inherit; }
 /* ---------------------------------------------------------------------------
    Layout
    --------------------------------------------------------------------------- */
-.wrap { width: 100%; max-width: 1200px; margin-inline: auto; padding-inline: 24px; box-sizing: border-box; }
+.wrap { width: 100%; max-width: 1392px; margin-inline: auto; padding-inline: var(--gutter); box-sizing: border-box; }
+.reading { grid-template-columns: minmax(0, 1fr); max-width: 70ch; display: grid; gap: 16px; color: var(--fg-2); overflow-wrap: anywhere; }
+.reading h2 { font-size: clamp(1.65rem, 3vw, 2.25rem); font-weight: 520; margin-top: 22px; letter-spacing: -.025em; }
 .wrap-wide { width: 100%; max-width: 1360px; margin-inline: auto; padding-inline: 24px; box-sizing: border-box; }
 .section { padding-block: 96px; position: relative; }
 /* A grid column sized to its widest item lets one long <pre> push every line of
@@ -303,7 +308,7 @@ button { font: inherit; color: inherit; }
 .table-scroll { position: relative; }
 .section-tight { padding-block: 64px; }
 @media (max-width: 720px) {
-  .wrap, .wrap-wide { padding-inline: 16px; }
+  .wrap-wide { padding-inline: var(--gutter); }
   .section { padding-block: 64px; }
   .section-tight { padding-block: 48px; }
 }
@@ -477,30 +482,8 @@ details.faq .faq-body { padding: 0 0 18px; color: var(--fg-2); max-width: 68ch; 
 }
 @keyframes lamp-wash { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
 
-.install { display: grid; gap: 12px; padding: 0; border: 0; background: transparent; }
-.install-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.tabs { display: flex; gap: 4px; }
-.tab { min-height: 44px; padding: 6px 12px; border-radius: 4px; border: 1px solid transparent; background: transparent; cursor: pointer; font-family: var(--font-mono); font-size: 0.875rem; color: var(--fg-2); }
-.tab.on { background: var(--raised); color: var(--fg); border-color: var(--line); }
-.install-pre { background: var(--raised); padding: 14px 16px; font-size: 0.9375rem; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
-.install-pre .line { display: block; }
-.install-pre .prompt { color: var(--fg-3); user-select: none; }
-.panel { display: grid; gap: 10px; }
-.panel-note { margin: 0; }
-.install-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.copied { color: var(--granted); }
 .approve-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
 .approve-demo .bubble p { margin: 0; }
-.waitlist { display: grid; gap: 8px; }
-.waitlist-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.waitlist input[type="email"], .waitlist input[type="text"] {
-  flex: 1; min-width: 200px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px;
-  background: var(--surface); color: var(--fg); font: inherit;
-}
-.waitlist-error { color: var(--seal); font-weight: 500; }
-.waitlist-q { display: grid; gap: 4px; }
-.copybox { display: grid; gap: 8px; }
-.copybox pre { background: var(--raised); padding: 12px; font-size: 0.875rem; }
 
 /* ---------------------------------------------------------------------------
    Motion (brand-book §10). Nothing is at opacity 0 before JS: reveals only

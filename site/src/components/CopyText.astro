@@ -1,0 +1,30 @@
+---
+import Copy from "@lucide/astro/icons/copy";
+interface Props { target: string; label: string; success: string }
+const { target, label, success } = Astro.props;
+---
+<span class="copy-block">
+  <button type="button" class="btn btn-quiet" data-copy={target} data-success={success} hidden>
+    <Copy size={16} aria-hidden="true" /> {label}
+  </button>
+  <span role="status"></span>
+</span>
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    const status = button.nextElementSibling!;
+    const source = document.getElementById(button.dataset.copy!)!;
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(source.textContent!.trim());
+        status.textContent = button.dataset.success!;
+      } catch {
+        status.textContent = "Select the text above and copy it manually.";
+      }
+    });
+    button.hidden = false;
+  }
+</script>
+<style>
+  .copy-block { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: .94rem; margin-top: 14px; }
+  button[hidden] { display: none; }
+</style>

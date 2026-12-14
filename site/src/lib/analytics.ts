@@ -4,8 +4,8 @@
  * set). Never the email, never anything the provider does not strip.
  */
 export type EventName =
-  | "install_copy" | "approve_tap" | "github_click" | "waitlist_submit" | "waitlist_fallback"
-  | "supporter_click" | "setup_click" | "pilot_call_click" | "wallpaper_save" | "pause_toggle";
+  | "install_copy" | "approve_tap" | "github_click" | "beta_download"
+  | "wallpaper_save" | "pause_toggle";
 
 declare global {
   interface Window {

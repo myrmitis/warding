@@ -1,6 +1,6 @@
 ---
 import BaseLayout from "./BaseLayout.astro";
-import InstallTabs from "../islands/InstallTabs";
+import Download from "../components/Download.astro";
 import { site } from "../data/site";
 import { breadcrumbList, hasDocumentType, innerPageType, webPage } from "../lib/seo";
 
@@ -21,7 +21,6 @@ interface Props {
   jsonLd?: Record<string, unknown>[];
   /**
    * The closing install band; off for pages that are not about trying it (terms, privacy) or already end on it.
-   * Its block carries no #install: the nav's Install goes to the home page's, and a page body may have its own.
    */
   endBand?: boolean;
 }
@@ -58,22 +57,22 @@ const ld = [
   {endBand && (
     <div class="vault page-end-band">
       <section class="wrap page-end" aria-labelledby="page-end-h">
-        <h2 id="page-end-h">Try it on your own box.</h2>
-        <p class="lead measure">Free and Apache-2.0: a clone, a script, and the agent you already use.</p>
-        <div class="page-end-install"><InstallTabs client:visible star anchor="" /></div>
+        <h2 id="page-end-h">Try Warding for Mac.</h2>
+        <p class="lead measure">Free beta for Apple silicon and Intel. Bring an installed agent and stay with it during tasks.</p>
+        <div class="page-end-install"><Download /><a href="/quickstart/">First chat guide</a><a href="/source/">Build from source</a></div>
       </section>
     </div>
   )}
 </BaseLayout>
 <style>
   .page-head { padding-block: 72px 8px; display: grid; gap: 18px; }
-  .page-head h1 { font-size: clamp(2.85rem, 1.5rem + 3.4vw, 4.5rem); line-height: 0.98; letter-spacing: -0.015em; }
+  .page-head h1 { max-width: 23ch; font-weight: 500; font-size: clamp(2.85rem, 1.5rem + 3.4vw, 4.5rem); line-height: 0.98; letter-spacing: -.019em; word-spacing: .035em; }
   .page-head .lead { font-size: 1.3125rem; line-height: 1.45; }
   .page-body { padding-block: 28px 96px; }
   .page-end-band { border-top: 1px solid var(--line); }
   .page-end { display: grid; gap: 18px; padding-block: 88px 104px; }
   .page-end h2 { font-size: clamp(2.25rem, 1.4rem + 2vw, 3.25rem); }
-  .page-end-install { max-width: 720px; }
+  .page-end-install { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; }
   .crumbs { letter-spacing: 0; }
   .crumbs ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
   .crumbs li + li::before { content: "/"; margin-right: 6px; color: var(--fg-3); }
