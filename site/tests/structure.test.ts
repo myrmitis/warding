@@ -154,7 +154,11 @@ describe("structure (site-spec §11)", () => {
     });
     it("gives the home FAQ a FAQPage whose questions match the visible items", () => {
       const html = htmlAt("/");
-      const text = (inner: string) => decode(inner.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+      const text = (inner: string) => {
+        const nodes = [...inner.matchAll(/>([^<]*)</g)].map((m) => decode(m[1]));
+        const raw = nodes.length > 0 ? nodes.join("") : decode(inner);
+        return raw.replace(/\s+/g, " ").trim();
+      };
       const visible = [...html.matchAll(/<details\b[^>]*\bclass="faq"[^>]*>([\s\S]*?)<\/details>/gi)].map((m) => {
         const summary = m[1].match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i);
         const body = m[1].match(/<div\b[^>]*\bclass="faq-body"[^>]*>([\s\S]*?)<\/div>/i);
