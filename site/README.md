@@ -13,10 +13,14 @@ npm ci
 npm run dev
 npm run build
 npm exec -- vitest run
+npx playwright install --only-shell chromium
+npm run test:e2e
 ```
 
 The build type-checks, prerenders HTML and social previews, and derives
 sitemap dates from Git history. Run the tests on the resulting `dist/`.
+Playwright serves the build on loopback, edits both example chats with and
+without JavaScript, then checks the phone clipboard and setup link.
 Never copy the repository itself into a web root.
 
 ## Keep the beta accurate

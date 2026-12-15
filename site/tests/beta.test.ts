@@ -61,25 +61,3 @@ it("takes each featured agent to its launch details and feature evidence", () =>
     expect(log).toContain(`id="${id}-chat"`);
   }
 });
-
-it("keeps two independent, unsent drafts in the homepage example", () => {
-  const home = read("index.html");
-  const demo = home.match(/<fieldset\b[^>]*class="sample"[^>]*>([\s\S]*?)<\/fieldset>/)?.[1] ?? "";
-  expect(demo).toContain("Example chats");
-  expect(demo).toContain("Nothing is sent");
-  expect(demo.match(/type="radio"/g)).toHaveLength(2);
-  for (const [id, agent] of [["codex", "Codex"], ["claude", "Claude Code"]]) {
-    expect(demo).toContain(`aria-controls="chat-${id}"`);
-    const panel = demo.split(`id="chat-${id}"`)[1].split("</section>")[0];
-    expect(panel).toContain(`aria-label="${agent} example draft"`);
-    expect(panel).toContain('autocomplete="off"');
-    expect(panel).not.toMatch(/\bname=|<form\b|type="submit"/);
-  }
-});
-
-it("passes only the public Mac setup URL to the mobile copy control", () => {
-  expect(read("index.html")).toContain(`data-url="${site.domain}/quickstart/"`);
-  const start = visibleText(read("quickstart/index.html"));
-  expect(start).toContain("signed by Myrmitis LLC and notarized by Apple");
-  expect(start).toContain("Your draft and original agent should still be there");
-});
