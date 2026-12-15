@@ -1,0 +1,55 @@
+import { expect, test } from "@playwright/test";
+import { beta, site } from "../src/data/site";
+
+for (const javaScriptEnabled of [true, false]) {
+  test.describe(javaScriptEnabled ? "Desktop" : "Without JavaScript", () => {
+    test.use({ javaScriptEnabled });
+
+    test("switching chats preserves each unsent draft", async ({ page }) => {
+      await page.goto("/");
+      const download = page.getByRole("link", { name: "Download for Mac" }).first();
+      await expect(download).toBeInViewport();
+      await expect(download).toHaveAttribute("href", beta.download);
+
+      const codex = page.getByLabel("Codex example draft");
+      const claude = page.getByLabel("Claude Code example draft");
+      const submissions: string[] = [];
+      page.on("request", request => {
+        if (request.method() !== "GET" || request.url().includes("draft-")) {
+          submissions.push(request.url());
+        }
+      });
+      await expect(page.getByText("Nothing is sent").first()).toBeVisible();
+      await expect(claude).toBeHidden();
+      await codex.fill("draft-cart");
+      await codex.press("Enter");
+      await page.getByText("Review the API").click();
+      await expect(codex).toBeHidden();
+      await claude.fill("draft-filter");
+      await page.getByText("Fix the cart total").click();
+      await expect(codex).toHaveValue("draft-cart");
+      await page.getByRole("radio", { name: /Codex/ }).press("ArrowRight");
+      await expect(claude).toBeVisible();
+      await expect(claude).toHaveValue("draft-filter");
+      expect(submissions).toEqual([]);
+    });
+  });
+}
+
+test.describe("Phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("copies the public Mac guide, not draft text", async ({ page }) => {
+    await page.goto("/");
+    const copy = page.getByRole("button", { name: "Copy Mac link" });
+    await expect(copy).toBeInViewport();
+    await page.getByLabel("Codex example draft").fill("personal note");
+    await copy.click();
+    await expect(page.getByText(/Link copied/)).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(site.domain + "/quickstart/");
+
+    await page.getByRole("link", { name: "Signed & notarized" }).click();
+    await expect(page.getByText(/signed by Myrmitis LLC and notarized by Apple/)).toBeVisible();
+    await expect(page.getByText(/Your draft and original agent should still be there/)).toBeVisible();
+  });
+});
