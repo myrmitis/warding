@@ -27,6 +27,11 @@ Never copy the repository itself into a web root.
   SHA256SUMS, its Mac signature and notarization before changing the pin.
 - `src/pages/index.astro` shows a specific switch between chats. The lookout
   illustration is original generated artwork, not product evidence.
+  `ChatSample.astro` is a local example, not a live provider. Each chat keeps
+  its own unsent text while switching, matching the Mac beta's per-session
+  drafts (`website/src/pages/ChatPage.tsx`). The example has no send action
+  or storage. On narrow screens a separate copy button shares only the public
+  setup URL, never a draft.
   `src/components/Tour.astro` uses real dashboard captures with example
   data, dates and captions. Update the images when the workflow changes.
 - `src/styles/global.css` sets the warm paper and dusk colours. Fraunces,
