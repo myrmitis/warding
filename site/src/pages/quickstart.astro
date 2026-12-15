@@ -30,11 +30,12 @@ import { site, beta } from "../data/site";
           <p id="prompt">Read the README and list the commands for running tests. Flag any missing setup steps. Don’t run commands or change files.</p>
           <CopyText target="prompt" label="Copy prompt" success="Copied. Paste into a new chat." />
         </div>
-        <p>Compare the answer with the README. To try a second agent, change the default and open a new chat. Return to the first conversation to see its original model menu.</p>
+        <p>Compare the answer with the README. To try the switch, leave a follow-up in the message box without sending it. Choose a second installed agent for a new chat, then reopen the first one. Your draft and original agent should still be there.</p>
       </li>
     </ol>
     <details id="verify">
       <summary>Verify your download</summary>
+      <p>The Mac beta is signed by Myrmitis LLC and notarized by Apple.</p>
       <p>Save <a href={beta.sums}>SHA256SUMS</a> beside the disk image. In Terminal, from that folder, run <code>shasum -a 256 -c SHA256SUMS</code>. Expect <code>{beta.filename}: OK</code>. Don’t install if the check fails.</p>
       <p>Expected SHA-256: <code>{beta.sha256}</code></p>
     </details>

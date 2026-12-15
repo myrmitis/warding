@@ -1,18 +1,20 @@
 ---
 import { Image } from "astro:assets";
+import Copy from "@lucide/astro/icons/copy";
 import ArrowDown from "@lucide/astro/icons/arrow-down";
 import ArrowRight from "@lucide/astro/icons/arrow-right";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Download from "../components/Download.astro";
+import ChatSample from "../components/ChatSample.astro";
 import Tour from "../components/Tour.astro";
 import FaqItem from "../components/FaqItem.astro";
-import { beta, site } from "../data/site";
+import { site } from "../data/site";
 import { harnesses } from "../data/harnesses";
 import { faqPage, organization, softwareApplication, webSite, type FaqPart } from "../lib/seo";
 import lookout from "../assets/lookout.png";
 
 const title = "Warding — One Mac app for your coding agents";
-const description = "Run Codex, Claude Code and other installed coding agents in one Mac app. Each chat keeps its agent. Download the free, open-source macOS beta.";
+const description = "Switch between Codex and Claude Code without losing your chat or draft. Try two example chats, then download the free, open-source Mac beta.";
 const featured = ["codex", "claude", "cursor", "goose", "opencode"];
 const words = (text: string): FaqPart => ({ kind: "text", text });
 const code = (text: string): FaqPart => ({ kind: "code", text });
@@ -66,20 +68,27 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
 ---
 <BaseLayout title={title} description={description} register="night" footerRegister="paper" ogSlug="home" jsonLd={[softwareApplication(), organization(), webSite(), faqPage(faqs)]} bodyClass="home">
   <section class="hero" aria-labelledby="headline">
-    <Image class="landscape" src={lookout} format="webp" quality={89} loading="eager" fetchpriority="high"
-      alt="An illuminated lookout above the pines at dusk, with a crescent moon over the mountains." />
-    <div class="wrap">
-      <div class="intro">
-        <h1 id="headline">Switch agents.<br /><em>Keep your place.</em></h1>
-        <p class="promise">{site.claim} Start a new chat with Claude Code and come back to Codex right where you left off.</p>
-        <div class="actions">
-          <Download />
-          <a class="tour-link" href="#product">Take the tour <ArrowDown size={18} aria-hidden="true" /></a>
+    <div class="vista">
+      <Image class="landscape" src={lookout} format="webp" quality={89} loading="eager" fetchpriority="high"
+        alt="An illuminated lookout above the pines at dusk, with a crescent moon over the mountains." />
+      <div class="wrap">
+        <div class="intro">
+          <h1 id="headline">Switch agents.<br /><em>Keep your place.</em></h1>
+          <p class="promise">Use Codex and Claude Code in one Mac app. Each chat keeps its agent, its history and your unfinished draft.</p>
+          <div class="actions">
+            <Download />
+            <button class="handoff" type="button" hidden data-url={`${site.domain}/quickstart/`}>
+              <Copy size={16} aria-hidden="true" /> Copy Mac link
+            </button>
+            <a class="tour-link" href="#product">Take the tour <ArrowDown size={18} aria-hidden="true" /></a>
+          </div>
+          <p class="release-line">Free beta <span>·</span> Apple silicon &amp; Intel <span>·</span> <a href="/quickstart/#verify">Signed &amp; notarized</a></p>
+          <p role="status" class="copy-status"></p>
+          <p class="after" role="status" hidden>Open the DMG and drag Warding to Applications. <a href="/quickstart/">First chat guide</a></p>
         </div>
-        <p class="release-line">Free beta <span>·</span> Apple silicon &amp; Intel <span>·</span> <a href={beta.release}>v{beta.version}</a></p>
-        <p class="after" role="status" hidden>Open the DMG and drag Warding to Applications. <a href="/quickstart/">First chat guide</a></p>
       </div>
     </div>
+    <div class="wrap"><ChatSample /></div>
   </section>
 
   <section class="agent-strip" aria-label="Coding agent compatibility">
@@ -111,8 +120,8 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
   </div>
   <section class="finish" id="install" aria-labelledby="install-heading">
     <div class="wrap">
-      <div><h2 id="install-heading">Bring your first agent.</h2>
-        <p>Free, open source and built for supervised work on your Mac.</p>
+      <div><h2 id="install-heading">Start your first chat.</h2>
+        <p>{site.claim} Start with one you’ve already installed and supervise your first task.</p>
       </div>
       <div class="actions"><Download /><a href="/quickstart/">Setup guide <ArrowRight size={18} aria-hidden="true" /></a></div>
     </div>
@@ -120,30 +129,48 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
 </BaseLayout>
 <script>
   const start = document.querySelector<HTMLAnchorElement>(".intro [data-download]");
+  const handoff = document.querySelector<HTMLButtonElement>(".handoff")!;
+  const status = document.querySelector<HTMLElement>(".copy-status")!;
+  if (navigator.clipboard?.writeText) {
+    handoff.hidden = false;
+    handoff.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(handoff.dataset.url!);
+        status.textContent = "Link copied. Open it on your Mac to install Warding.";
+      } catch {
+        status.textContent = `On your Mac, open ${handoff.dataset.url}`;
+      }
+    });
+  }
+
   start?.addEventListener("click", () => {
+    status.textContent = "";
     document.querySelector<HTMLElement>(".after")!.hidden = false;
     document.querySelector<HTMLElement>(".release-line")!.hidden = true;
   });
 </script>
 <style>
-  .hero {
-    position: relative; isolation: isolate; display: grid; align-items: center;
-    min-height: clamp(645px, 51.5vw, 880px); background: #12203f;
+  .hero { position: relative; isolation: isolate; background: #0b172f; }
+  .landscape, .vista::before { position: absolute; inset: 0; width: 100%; height: clamp(540px, 43vw, 690px); }
+  .landscape {
+    z-index: -2; object-fit: cover; object-position: 62% 65%;
+    mask-image: linear-gradient(#000 78%, transparent);
   }
-  .landscape, .hero::before { position: absolute; inset: 0; height: 100%; width: 100%; }
-  .landscape { z-index: -2; object-fit: cover; object-position: 68% 45%; }
-  .hero::before {
+  .vista::before {
     content: ""; z-index: -1;
-    background: linear-gradient(90deg, rgba(9,21,47,.68) 0%, rgba(11,24,50,.53) 34%, transparent 66%);
+    background: linear-gradient(90deg, rgba(9,21,47,.75), rgba(11,24,50,.56) 35%, transparent 69%);
   }
-  .intro { padding-block: 120px 74px; }
-  h1 { font-size: clamp(4.5rem, 6.65vw, 6rem); line-height: 1; font-weight: 500; letter-spacing: -.026em; word-spacing: .035em; text-wrap: initial; }
+  .vista .wrap { padding-top: clamp(128px, 9.3vw, 157px); }
+  .intro { max-width: 57%; }
+  .hero :global(.sample) { margin-top: 40px; }
+  h1 { font-size: min(6.05vw, 5.45rem); line-height: 1; font-weight: 500; letter-spacing: -.026em; word-spacing: .035em; text-wrap: initial; }
   em { color: #ffcf9d; font-style: italic; font-weight: 450; }
-  .promise { margin-top: 26px; font-size: clamp(1.14rem, 1.44vw, 1.36rem); line-height: 1.5; max-width: 45ch; color: #f3f2f5; }
+  .promise { margin-top: 24px; font-size: clamp(1.14rem, 1.44vw, 1.36rem); line-height: 1.5; max-width: 47ch; color: #f3f2f5; }
   .actions, .actions a, .all { display: inline-flex; align-items: center; gap: 9px; }
-  .actions { display: flex; flex-wrap: wrap; gap: 26px; margin-top: 34px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 26px; margin-top: 26px; }
   .actions a:not(.btn) { font-size: 1.02rem; color: var(--fg); text-decoration: none; font-weight: 550; min-height: 46px; }
   .actions a:not(.btn):hover, .names a:hover { text-decoration: underline; text-underline-offset: 5px; }
+  .handoff, .copy-status { display: none; }
   .release-line, .after { font-size: .915rem; margin-top: 16px; color: #e4e5ee; }
   .release-line span { margin-inline: 5px; }
   .release-line a, .after a { color: inherit; }
@@ -161,38 +188,51 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
   .answers :global(.faq summary) { font-size: 1.16rem; padding-block: 20px; }
   .finish { background: #11203f; }
   .finish .wrap { display: flex; justify-content: space-between; align-items: center; gap: 36px; padding-block: 84px; }
-  .finish p { margin-top: 15px; color: #d4dced; }
+  .finish p { margin-top: 15px; max-width: 52ch; color: #d4dced; }
   .finish .actions { margin: 0; }
-  @media (min-width: 1900px) { .landscape { object-fit: fill; } }
+  @media (min-width: 1550px) {
+    .landscape { object-position: 55% 45%; }
+  }
+  @media (min-width: 1850px) {
+    .landscape { object-position: 55% 30%; }
+  }
   @media (max-width: 1050px) {
-    .intro { padding-block: 118px 70px; }
-    h1 { font-size: 6.8vw; }
-    .promise { max-width: 49%; }
+    h1 { font-size: 6.65vw; }
+    .actions { gap: 18px; }
     .agent-strip .wrap, .names { gap: 18px; }
     .names a { font-size: 1rem; }
     .byo, .names .all { font-size: .9rem; }
     .agent-strip .wrap { min-height: 88px; }
   }
   @media (max-width: 880px) {
-    .hero { min-height: 590px; }
-    .hero::before { background: linear-gradient(90deg, rgba(9,21,47,.78) 0%, rgba(11,24,50,.62) 43%, transparent 69%); }
-    .landscape { object-position: 73% 50%; }
-    .actions { gap: 18px; }
+    .vista .wrap { padding-top: 116px; }
+    .hero :global(.sample) { margin-top: 40px; }
+    .intro { max-width: 55%; }
+    .landscape { object-position: 74% 50%; }
+    h1 { font-size: 7vw; }
+    .promise { max-width: 35ch; }
     .agent-strip .wrap { flex-direction: column; align-items: start; gap: 8px; padding-block: 24px; }
     .names { width: 100%; flex-wrap: wrap; gap: 12px 24px; justify-content: flex-start; }
     .answers { grid-template-columns: 1fr; gap: 24px; padding-block: 54px 70px; }
     .finish .wrap { flex-direction: column; align-items: flex-start; padding-block: 60px; gap: 24px; }
   }
-  @media (max-width: 700px) {
-    .hero { display: block; min-height: 0; background: #112040; }
-    .landscape { inset: auto 0 0; height: clamp(325px, 78vw, 410px); object-position: 85% bottom; }
-    .hero::before { inset: auto 0 0; height: clamp(326px, 78vw, 411px); background: linear-gradient(#112040, transparent 32%); }
-    .intro { padding-block: 112px clamp(266px, 63vw, 340px); }
+  @media (max-width: 740px) {
+    .hero { background: linear-gradient(#112040 0 48%, #0b172f 72%); }
+    .vista .wrap { padding-top: 104px; }
+    .vista { position: relative; padding-bottom: 160px; }
+    .landscape, .vista::before { inset: auto 0 -55px; height: 270px; }
+    .landscape { object-position: 85% bottom; mask-image: linear-gradient(#000 76%, transparent); }
+    .vista::before { background: linear-gradient(#112040, transparent 32%); }
+    .intro { max-width: none; }
+    .hero :global(.sample) { margin-top: 0; }
     h1 { font-size: clamp(2.8rem, 13.7vw, 4.45rem); line-height: 1.03; }
     .promise { margin-top: 20px; font-size: 1.075rem; max-width: 40ch; }
-    .actions { margin-top: 25px; gap: 19px; }
+    .actions { margin-top: 25px; gap: 15px; }
     .hero .actions :global(.btn) { font-size: .965rem; padding: 14px 16px; }
-    .actions a:not(.btn) { font-size: .94rem; gap: 6px; }
+    .actions a:not(.btn), .handoff { font-size: .94rem; gap: 6px; font-weight: 550; }
+    .handoff:not([hidden]) { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; }
+    .handoff:not([hidden]) + .tour-link { display: none; }
+    .copy-status:not(:empty) { display: block; margin-top: 8px; font-size: .9rem; overflow-wrap: anywhere; }
     .release-line, .after { margin-top: 13px; font-size: .84rem; }
     .agent-strip .wrap { gap: 10px; }
     .names { gap: 9px 21px; }
@@ -200,10 +240,12 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
   }
   @media (max-width: 382px) {
     h1 { font-size: 13.5vw; }
-    .hero .actions { gap: 14px; }
-    .hero .tour-link :global(svg) { display: none; }
+    .hero .actions { gap: 12px; }
+    .hero .tour-link :global(svg), .handoff :global(svg) { display: none; }
+    .hero .release-line { font-size: clamp(.7rem, 3.42vw, .81rem); }
+    .release-line span { margin-inline: 1px; }
     .hero .actions :global(.btn) { padding-inline: 12px; font-size: .89rem; }
-    .hero .actions a.tour-link { font-size: .875rem; text-decoration: underline; }
+    .hero .actions a.tour-link, .handoff { font-size: .875rem; text-decoration: underline; }
   }
   @media (prefers-reduced-motion: no-preference) {
     .intro { animation: arrive .74s cubic-bezier(.2,.75,.22,1) both; }
