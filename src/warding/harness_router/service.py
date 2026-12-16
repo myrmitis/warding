@@ -603,8 +603,10 @@ async def refresh_models(harness: str, router: HarnessRouter) -> ProbeResult:
         ):
             return last
 
-        # Discover the account's current choices even if a lane pins a retired id.
-        result = await probe_harness(harness, installed=True)
+        # An empty override inherits agent.model, which may itself be retired.
+        from warding.acp.client import DEFAULT_MODEL
+
+        result = await probe_harness(harness, installed=True, model=DEFAULT_MODEL)
         if result.status == STATUS_NEEDS_LOGIN or (
             result.status == STATUS_CONNECTED and result.advertised
         ):
