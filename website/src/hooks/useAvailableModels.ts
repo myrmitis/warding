@@ -1,6 +1,6 @@
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
-import type { RoutingHarnessesView } from '../api/client'
+import { api, type RoutingHarnessesView } from '../api/client'
 import { useProvider } from '../providers'
 import { withAutoFirst } from '../providers/modelList'
 import type { ModelList } from '../providers/types'
@@ -18,11 +18,39 @@ export function cachedChatModels(client: QueryClient, provider: string, running?
   return client.getQueryData<ModelList>(key)?.models
 }
 
+// Keep cached rows visible while the active agent checks for new models.
+// The gateway sets the due time and rechecks it under its per-agent lock.
+function useModelRefresh(key: ReturnType<typeof modelKey>, due: number | null | undefined) {
+  const harness = key[2]
+  const client = useQueryClient()
+  const hour = 60 * 60 * 1_000
+  useQuery({
+    queryKey: ['refresh-models', harness],
+    enabled: !!harness && !!due,
+    staleTime: hour,
+    gcTime: hour,
+    refetchInterval: hour,
+    refetchOnWindowFocus: true,
+    retry: false,
+    queryFn: async () => {
+      if (!harness || !due || Date.now() < due * 1_000) return null
+      const { probe } = await api.checkRoutingHarness(harness, 'models')
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ROUTING_HARNESSES_QUERY_KEY }),
+        client.invalidateQueries({ queryKey: key }),
+      ])
+      return probe.checked_at
+    },
+  })
+}
+
 /** A chat keeps its running agent. Only unbound pickers follow the new-chat default. */
 export function useModelList(running?: string, enabled = true) {
   const provider = useProvider()
-  const routing = useRoutingHarnesses({ enabled: enabled && !running })
+  const routing = useRoutingHarnesses({ enabled })
   const queryKey = modelKey(provider.id, running, routing.data)
+  const row = routing.data?.harnesses?.find(r => r.harness === queryKey[2])
+  useModelRefresh(queryKey, enabled ? row?.model_refresh_at : null)
   const { data } = useQuery({
     queryKey,
     enabled: enabled && (!!running || !routing.isPending),

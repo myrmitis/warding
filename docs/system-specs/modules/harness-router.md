@@ -471,7 +471,7 @@ assume kiro-cli reads it:
 | Surface | kiro-cli / KAS | Any other agent |
 |---|---|---|
 | Regenerate, edit-resend, rewind, `/v1/chat/completions` | Kiro prerequisite gate | `verified_connection` (5 min, 45 s budget); 503 `harness_not_connected` unless `connected` |
-| `/api/models` | `kiro-cli --list-models` | that agent's advertised models: newest live session, else last probe; `auto` first; 503 `harness_models_pending` while neither exists; 503 `auth_required` (with `harness`, `agent`, `login`) when no current list exists and the last start was refused for want of a sign-in (a resident session's list counts only if the session started after that refusal) |
+| `/api/models` | `kiro-cli --list-models` | that agent's advertised models: session or probe; `auto` first; 503 `harness_models_pending` while neither exists; 503 `auth_required` (with `harness`, `agent`, `login`) when no current list exists and the last start was refused for want of a sign-in (a resident session's list counts only if the session started after that refusal) |
 | `/api/sessions/usage` | Kiro credit scrape | `{"available": false, "reason": "harness_not_kiro"}` (pill hidden) |
 | Task runner steps | shared `AcpRuntime` | one dedicated provider per step on the configured agent |
 | Background one-liners | `_bg` runtime session | provider-backed `_ProviderBgSession` |

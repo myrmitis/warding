@@ -496,6 +496,7 @@ export function AgentsPanel({ compact = false }: { compact?: boolean } = {}) {
     } finally {
       setChecking(prev => { const next = new Set(prev); next.delete(harness); return next })
       qc.invalidateQueries({ queryKey: QUERY_KEY })
+      qc.invalidateQueries({ queryKey: ['available-models'] })
     }
   }
 

@@ -52,6 +52,20 @@ test.describe('Chat Page E2E Tests', { tag: '@needs-agent' }, () => {
     await expect(messageInput).toHaveValue('', { timeout: 2000 })
   })
 
+  test('shows, restores and clears an agent’s native plan', async ({ page }) => {
+    const input = page.getByPlaceholder(/message/i)
+    await input.fill('[[PLAN]]')
+    await input.press('Enter')
+    await expect(page.getByTestId('todo-count')).toHaveText('1 of 2', { timeout: 15000 })
+    await expect(page.getByTestId('todo-current')).toHaveText('Run the checks')
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.getByTestId('todo-pill').click()
+    await expect(page.getByText('Read the changes', { exact: true })).toBeVisible()
+    await input.fill('[[CLEAR_PLAN]]')
+    await input.press('Enter')
+    await expect(page.getByTestId('todo-pill')).toHaveCount(0)
+  })
+
   test('displays streaming response', async ({ page }) => {
     // Send a message first
     const messageInput = page.getByPlaceholder(/message/i)

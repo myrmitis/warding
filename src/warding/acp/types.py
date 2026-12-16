@@ -21,8 +21,7 @@ EVENT_COMPACTION_STATUS = "compaction_status"
 EVENT_CLEAR_STATUS = "clear_status"
 EVENT_AGENT_SWITCHED = "agent_switched"
 EVENT_MCP_OAUTH_REQUEST = "mcp_oauth_request"
-# Agent's own task/TODO list snapshot, recovered from the `todo_list` tool's
-# rawOutput. Not an ACP-native update kind — see KIRO_TOOL_TODO_LIST.
+# Agent-authored snapshot from an ACP plan or the Kiro todo_list tool.
 EVENT_TODO_UPDATE = "todo_update"
 EVENT_MCP_SERVER_INITIALIZED = "mcp_server_initialized"
 EVENT_MCP_SERVER_INIT_FAILURE = "mcp_server_init_failure"
@@ -96,7 +95,7 @@ AUTH_REQUIRED_CODE = "auth_required"
 # arrives in `_meta.kiro.toolName` (the visible `title` is a prose sentence like
 # "Creating task list: …", so it is NOT a reliable discriminator). Note this is
 # NOT the ACP `plan` session update: kiro-cli 2.14.0 never emits `plan`, so
-# UPDATE_PLAN below stays inert and the TODO list is recovered from this tool's
+# its TODO list is recovered from this tool's
 # rawOutput instead.
 KIRO_TOOL_TODO_LIST = "todo_list"
 # Hard cap on tasks retained per slot. The list is agent-authored and reaches

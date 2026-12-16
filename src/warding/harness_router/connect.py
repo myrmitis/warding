@@ -256,7 +256,7 @@ class ProbeStore:
             return {}
         return {str(k): ProbeResult.from_dict(str(k), v) for k, v in raw.items()}
 
-    def save(self, result: ProbeResult) -> None:
+    def save(self, result: ProbeResult, *, expected: ProbeResult | None = None) -> None:
         from warding.atomic_write import atomic_write
         from warding.platform_compat import file_lock
 
@@ -267,6 +267,10 @@ class ProbeStore:
         try:
             with file_lock(fd, exclusive=True):
                 current = self.load()
+                # A background refresh must not undo a sign-in refusal or
+                # a manual check recorded while the adapter was starting.
+                if expected is not None and current.get(result.harness) != expected:
+                    return
                 current[result.harness] = result
                 payload = {k: v.to_dict() for k, v in sorted(current.items())}
                 atomic_write(self._path, json.dumps(payload, separators=(",", ":")), mode=0o600)

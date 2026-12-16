@@ -1767,6 +1767,7 @@ export interface RoutingHarnessRow {
   cooldown_until: number
   cooldown_reason: string
   probe: RoutingProbe
+  model_refresh_at?: number | null
 }
 
 /** One entry of the chat-harness picker: `auto`, or a harness the backend advertises
@@ -2538,8 +2539,8 @@ export const api = {
   // Harness router (Settings > Agents & plans). Setup commands and probe
   // statuses are machine data; every displayed word is a catalog key.
   routingHarnesses: () => fetch('/api/routing/harnesses').then(j) as Promise<RoutingHarnessesView>,
-  checkRoutingHarness: (harness: string) =>
-    post(`/api/routing/harnesses/${encodeURIComponent(harness)}/check`, {}).then(j) as Promise<{
+  checkRoutingHarness: (harness: string, refresh?: 'models') =>
+    post(`/api/routing/harnesses/${encodeURIComponent(harness)}/check${refresh ? '?refresh=models' : ''}`, {}).then(j) as Promise<{
       code: string
       harness: string
       probe: RoutingProbe

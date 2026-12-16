@@ -50,6 +50,7 @@ from warding.acp.types import (
     TOOL_PURPOSE_KEYS,
     UPDATE_AGENT_MESSAGE_CHUNK,
     UPDATE_AGENT_THOUGHT_CHUNK,
+    UPDATE_PLAN,
     UPDATE_TOOL_CALL,
     UPDATE_TOOL_CALL_UPDATE,
     AcpEvent,
@@ -1092,6 +1093,29 @@ def _todo_payload(raw_output: Any) -> dict[str, Any] | None:
     return None
 
 
+def _plan_snapshot(entries: Any) -> dict[str, Any] | None:
+    """ACP plans replace the whole checklist. Only an explicit [] clears it."""
+    if not isinstance(entries, list):
+        return None
+    tasks = []
+    for index, entry in enumerate(entries[:TODO_TASKS_MAX], start=1):
+        if not isinstance(entry, dict):
+            return None
+        text, status = entry.get("content"), entry.get("status")
+        if not isinstance(text, str) or not text.strip():
+            return None
+        if status not in ("pending", "in_progress", "completed"):
+            return None
+        tasks.append(
+            {
+                "id": str(index),
+                "text": _redact(text)[:TODO_TEXT_MAX],
+                "completed": status == "completed",
+            }
+        )
+    return {"description": "", "tasks": tasks}
+
+
 def parse_todo_snapshot(update: dict[str, Any]) -> dict[str, Any] | None:
     """Normalise a ``todo_list`` tool result into a UI-ready snapshot.
 
@@ -1284,6 +1308,11 @@ def parse_session_update(
                     text=text,
                 )
             )
+        return events
+    if kind == UPDATE_PLAN:
+        plan = _plan_snapshot(update.get("entries"))
+        if plan is not None:
+            events.append(AcpEvent(kind=EVENT_TODO_UPDATE, todo=plan))
         return events
     if kind == UPDATE_TOOL_CALL:
         events.append(
