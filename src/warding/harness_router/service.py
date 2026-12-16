@@ -19,10 +19,17 @@ from pathlib import Path
 from typing import Any
 
 from warding.acp.runtimes import AUTO_PREFERENCE, RuntimeNotFoundError, select_runtime
-from warding.acp.types import ACP_BACKEND_AUTO, ACP_BACKEND_KIRO_NAME
+from warding.acp.types import (
+    ACP_BACKEND_AUTO,
+    ACP_BACKEND_CLAUDE,
+    ACP_BACKEND_CODEX,
+    ACP_BACKEND_KIRO_NAME,
+)
 from warding.harness_router.connect import (
     FEATURED_HARNESSES,
     PROBE_TIMEOUT_SECS,
+    STATUS_CONNECTED,
+    STATUS_NEEDS_LOGIN,
     STATUS_NOT_INSTALLED,
     STATUS_UNKNOWN,
     ProbeResult,
@@ -60,6 +67,9 @@ from warding.harness_router.profiles import profile_for
 from warding.harness_router.router import DECISION_OK, Decision, decide
 
 logger = logging.getLogger(__name__)
+
+MODEL_REFRESH_HARNESSES = frozenset({ACP_BACKEND_CLAUDE, ACP_BACKEND_CODEX})
+_MODEL_REFRESH_SECS = 24 * 60 * 60
 
 # Targets that ask the router to choose.
 ROUTE_TARGETS: frozenset[str] = frozenset({"route", "routed", "best"})
@@ -368,6 +378,13 @@ class HarnessRouter:
                     "cooldown_until": used.cooldown_until if used and used.cooling(now) else 0.0,
                     "cooldown_reason": used.cooldown_reason if used and used.cooling(now) else "",
                     "probe": probe.to_dict(),
+                    "model_refresh_at": (
+                        probe.checked_at + _MODEL_REFRESH_SECS
+                        if name in MODEL_REFRESH_HARNESSES
+                        and name in installed
+                        and probe.status == STATUS_CONNECTED
+                        else None
+                    ),
                 }
             )
         preview = {kind: self.decide(kind).to_dict()["lane"] for kind in TASK_KINDS}
@@ -571,6 +588,31 @@ async def check_harness(
         return await _probe_and_record(router, harness, timeout)
 
 
+async def refresh_models(harness: str, router: HarnessRouter) -> ProbeResult:
+    """Refresh a previously connected agent without changing a user's model pin."""
+    async with _probe_locks.setdefault(harness, asyncio.Lock()):
+        store = router.probes
+        last = (await asyncio.to_thread(store.load)).get(harness)
+        if last is None:
+            return ProbeResult(harness=harness, status=STATUS_UNKNOWN)
+        if (
+            harness not in MODEL_REFRESH_HARNESSES
+            or last.status != STATUS_CONNECTED
+            or last.connected_within(_MODEL_REFRESH_SECS, now=time.time())
+            or harness not in await asyncio.to_thread(router.installed, refresh=True)
+        ):
+            return last
+
+        # Discover the account's current choices even if a lane pins a retired id.
+        result = await probe_harness(harness, installed=True)
+        if result.status == STATUS_NEEDS_LOGIN or (
+            result.status == STATUS_CONNECTED and result.advertised
+        ):
+            await asyncio.to_thread(store.save, result, expected=last)
+        # A timeout or an empty response is not evidence that models went away.
+        return (await asyncio.to_thread(store.load)).get(harness, last)
+
+
 async def verified_connection(
     harness: str,
     *,
@@ -600,6 +642,8 @@ __all__ = [
     "check_harness",
     "get_router",
     "harness_name",
+    "MODEL_REFRESH_HARNESSES",
+    "refresh_models",
     "reset_router",
     "verified_connection",
 ]

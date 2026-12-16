@@ -44,6 +44,7 @@ from warding.acp._dispatch import (
     extract_tool_purpose,
     make_unified_diff,
     parse_session_modes,
+    parse_session_update,
     parse_usage_update,
 )
 from warding.acp.liveness import (
@@ -109,6 +110,7 @@ from warding.acp.types import (
     UPDATE_AGENT_MESSAGE_CHUNK,
     UPDATE_AGENT_THOUGHT_CHUNK,
     UPDATE_CONFIG_OPTION,
+    UPDATE_PLAN,
     UPDATE_TOOL_CALL,
     UPDATE_USAGE,
     AcpEvent,
@@ -173,8 +175,8 @@ CLAUDE_ACP_BIN = "claude-agent-acp"
 # session/new with "Claude native binary not found for <platform>".  The SDK
 # does NOT auto-discover a `claude` on PATH — it only looks for that bundled
 # native package — so having it installed on the host is not enough; we point
-# the adapter at it explicitly via CLAUDE_CODE_EXECUTABLE (the env var the
-# adapter forwards to the SDK as pathToClaudeCodeExecutable).
+# installed standalone adapters at it via CLAUDE_CODE_EXECUTABLE. The npx
+# fallback uses its own matched SDK and CLI unless explicitly overridden.
 # ``augmented_path()`` includes the common Node install locations
 # (mise/nvm/fnm/volta shims, npm global bin), so this resolves with no user
 # action when the binary is on PATH; otherwise the adapter surfaces its own
@@ -3104,6 +3106,7 @@ class AcpClient:
                 raise AcpError(str(exc)) from exc
             self._acp_backend = selected.id
 
+        bundled_claude = False
         if self._is_claude:
             # Dormant seam — see method docstring. Binary resolution only; the
             # ~/.claude registration glue (settings.local.json, the MCP-registry
@@ -3137,6 +3140,9 @@ class AcpClient:
                     f"entry script."
                 )
             argv: list[str] = claude_argv
+            # The npx adapter bundles a matched SDK and CLI. Forcing an older
+            # PATH installation breaks its session handshake before models load.
+            bundled_claude = any(arg.startswith(CLAUDE_ACP_NPM_PKG + "@") for arg in argv)
         elif self._is_spec:
             from warding.acp.runtimes import RuntimeNotFoundError, resolve_spawn_argv
 
@@ -3191,7 +3197,7 @@ class AcpClient:
         if self._extra_env:
             env.update(self._extra_env)
         env["PATH"] = augmented_path(env.get("PATH", ""))
-        if self._is_claude and not env.get("CLAUDE_CODE_EXECUTABLE"):
+        if self._is_claude and not bundled_claude and not env.get("CLAUDE_CODE_EXECUTABLE"):
             # Dormant seam (see _spawn docstring): the adapter's SDK needs a
             # native Claude binary we don't vendor and does NOT search PATH for
             # `claude` itself, so point it at one explicitly when the seam is
@@ -5104,6 +5110,13 @@ class AcpClient:
                 await self._reject_unknown_server_request(msg)
             elif action == "update":
                 self._track_usage_update(msg)
+                params = msg.params or {}
+                update = params.get("update")
+                if isinstance(update, dict) and update.get("sessionUpdate") == UPDATE_PLAN:
+                    if params.get("sessionId", self._session_id) == self._session_id:
+                        for event in parse_session_update(update):
+                            yield event
+                    continue
                 chunk, is_thinking = self._extract_text_chunk(msg)
                 if chunk:
                     # Before yielding text, check for tool results from JSONL

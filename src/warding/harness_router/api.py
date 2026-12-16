@@ -19,7 +19,7 @@ from warding.harness_router.lanes import (
     save_lane_edit,
     save_settings_edit,
 )
-from warding.harness_router.service import check_harness, get_router
+from warding.harness_router.service import check_harness, get_router, refresh_models
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +115,10 @@ async def api_check_harness(request: web.Request) -> web.Response:
         return web.json_response(
             {"error": "unknown harness", "code": "unknown_harness"}, status=404
         )
-    result = await check_harness(harness, router=get_router())
+    if request.query.get("refresh") == "models":
+        result = await refresh_models(harness, get_router())
+    else:
+        result = await check_harness(harness, router=get_router())
     return web.json_response({"code": "ok", "harness": harness, "probe": result.to_dict()})
 
 

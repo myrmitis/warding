@@ -102,13 +102,13 @@ def builtin_specs(
         claude_argv = (
             "npx",
             "-y",
-            "@agentclientprotocol/claude-agent-acp@^0.60.0",
+            "@agentclientprotocol/claude-agent-acp@^0.118.0",
         )
 
     codex_argv = (
         "npx",
         "-y",
-        "@agentclientprotocol/codex-acp@^1.1.5",
+        "@agentclientprotocol/codex-acp@^2.16.0",
     )
     pi_argv = ("npx", "-y", "pi-acp@^0.0.31")
 

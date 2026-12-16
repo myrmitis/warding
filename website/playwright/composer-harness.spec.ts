@@ -78,8 +78,24 @@ test('changing the default keeps an open chat’s model menu on its own agent', 
     { id: 'claude', label: 'Claude Code', installed: true, status: 'connected' },
   ]
   const view = await (await request.get('/api/routing/harnesses')).json()
-  await page.route('**/api/routing/harnesses', route =>
-    route.fulfill({ json: { ...view, chat: { configured: selected, selected, choices } } }))
+  let refreshedModels = false
+  let finishRefresh!: () => void
+  const pending = new Promise<void>(resolve => { finishRefresh = resolve })
+  const checks: string[] = []
+  await page.route('**/api/routing/harnesses/*/check*', async route => {
+    const { pathname, search } = new URL(route.request().url())
+    checks.push(route.request().method() + ' ' + pathname + search)
+    await pending
+    refreshedModels = true
+    await route.fulfill({ json: { probe: { status: 'connected', checked_at: Date.now() / 1000 } } })
+  })
+  await page.route('**/api/routing/harnesses', route => {
+    const harnesses = view.harnesses.map((row: { harness: string }) => ({
+      ...row,
+      model_refresh_at: row.harness === 'codex' && !refreshedModels ? 1 : null,
+    }))
+    return route.fulfill({ json: { ...view, harnesses, chat: { configured: selected, selected, choices } } })
+  })
   await page.route('**/api/config/warding', async route => {
     const req = route.request()
     if (req.method() !== 'PATCH' || req.postDataJSON().path !== 'agent.acp_backend') return route.continue()
@@ -99,14 +115,20 @@ test('changing the default keeps an open chat’s model menu on its own agent', 
   })
   await page.route('**/api/models*', async route => {
     const harness = new URL(route.request().url()).searchParams.get('harness') || selected
-    await route.fulfill({ json: [{ model_name: harness === 'codex' ? 'gpt-test' : 'opus-test' }] })
+    const codexModel = refreshedModels ? 'gpt-new' : 'gpt-test'
+    await route.fulfill({ json: [{ model_name: harness === 'codex' ? codexModel : 'opus-test' }] })
   })
   await page.goto('/chat', { waitUntil: 'domcontentloaded' })
   const chip = page.getByTestId('composer-harness')
   await expect(chip).toHaveAccessibleName(/Running on Codex/)
   const models = page.getByTitle(/^Model: /)
   await models.click()
+  // Opening the menu never waits on a stale catalog's background check.
   await expect(page.getByText('gpt-test', { exact: true })).toBeVisible()
+  await expect.poll(() => checks.length).toBe(1)
+  finishRefresh()
+  await expect(page.getByText('gpt-new', { exact: true })).toBeVisible()
+  await expect(page.getByText('gpt-test', { exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await chip.click()
   const pick = page.getByTestId('composer-harness-claude')
@@ -117,6 +139,7 @@ test('changing the default keeps an open chat’s model menu on its own agent', 
   await page.keyboard.press('Escape')
   await expect(chip).toHaveAccessibleName(/Running on Codex/)
   await models.click()
-  await expect(page.getByText('gpt-test', { exact: true })).toBeVisible()
+  expect(checks).toEqual(['POST /api/routing/harnesses/codex/check?refresh=models'])
+  await expect(page.getByText('gpt-new', { exact: true })).toBeVisible()
   await expect(page.getByText('opus-test', { exact: true })).toHaveCount(0)
 })

@@ -349,6 +349,15 @@ agent means running that agent's own login command, then probing it.
   `connected` probe younger than `max_age_secs`, else probe) hold one lock per
   harness, so a double-clicked Check or a burst of gated requests starts one
   process. The dashboard's readiness gate uses the latter; see below.
+- For installed, connected Codex and Claude Code, `model_refresh_at` is the
+  last check plus 24 hours (epoch seconds). An active picker checks the due
+  time on mount and hourly, keeping the cached list visible. When due it posts
+  `?refresh=models` to the check endpoint. The gateway rechecks eligibility
+  under the same per-agent lock. This prompt-free check has no model override,
+  leaves pins alone and cannot replace a concurrent manual check or refusal.
+  A fresh nonempty list supersedes older sessions; a sign-in refusal supersedes
+  the old list. Empty results and transient failures keep the previous record.
+  Passive reads never launch an agent. Manual Check is still immediate.
 - Settings ▸ **Agents & plans** (`website/src/pages/settings/AgentsPanel.tsx`)
   renders one card per agent: status, Install / Sign in (typed into the
   dashboard's dock terminal, or copied when the terminal is off), Check, and the
@@ -471,7 +480,7 @@ assume kiro-cli reads it:
 | Surface | kiro-cli / KAS | Any other agent |
 |---|---|---|
 | Regenerate, edit-resend, rewind, `/v1/chat/completions` | Kiro prerequisite gate | `verified_connection` (5 min, 45 s budget); 503 `harness_not_connected` unless `connected` |
-| `/api/models` | `kiro-cli --list-models` | that agent's advertised models: newest live session, else last probe; `auto` first; 503 `harness_models_pending` while neither exists; 503 `auth_required` (with `harness`, `agent`, `login`) when no current list exists and the last start was refused for want of a sign-in (a resident session's list counts only if the session started after that refusal) |
+| `/api/models` | `kiro-cli --list-models` | that agent's advertised models: newest live session (or newer successful, nonempty Codex/Claude Code check), else last probe; `auto` first; 503 `harness_models_pending` while neither exists; 503 `auth_required` (with `harness`, `agent`, `login`) when no current list exists and the last start was refused for want of a sign-in (a resident session's list counts only if the session started after that refusal) |
 | `/api/sessions/usage` | Kiro credit scrape | `{"available": false, "reason": "harness_not_kiro"}` (pill hidden) |
 | Task runner steps | shared `AcpRuntime` | one dedicated provider per step on the configured agent |
 | Background one-liners | `_bg` runtime session | provider-backed `_ProviderBgSession` |

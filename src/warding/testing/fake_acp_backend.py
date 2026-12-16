@@ -78,6 +78,8 @@ FAKE_VERSION = "kiro-cli fake-e2e"
 FAKE_IDENTITY = "fake-e2e-user"
 
 # Prompt sentinels. Absent by default so a plain prompt stays text-only.
+PLAN_TRIGGER = "[[PLAN]]"
+CLEAR_PLAN_TRIGGER = "[[CLEAR_PLAN]]"
 TOOL_TRIGGER = "[[TOOL]]"
 PERMISSION_TRIGGER = "[[PERMISSION]]"
 # Permission that actually GATES: the fake waits for the host's answer and
@@ -397,6 +399,19 @@ def _handle(msg: dict[str, Any]) -> None:
             # A JSON-RPC error instead of a result: the turn fails, not stops.
             _error(req_id)
             return
+        if PLAN_TRIGGER in text:
+            _update(
+                session_id,
+                {
+                    "sessionUpdate": "plan",
+                    "entries": [
+                        {"content": "Read the changes", "status": "completed", "priority": "medium"},
+                        {"content": "Run the checks", "status": "in_progress", "priority": "medium"},
+                    ],
+                },
+            )
+        elif CLEAR_PLAN_TRIGGER in text:
+            _update(session_id, {"sessionUpdate": "plan", "entries": []})
         if GATED_PERMISSION_TRIGGER in text:
             _emit_tool_call(session_id, with_permission=True, gated=True)
         elif PERMISSION_TRIGGER in text:
