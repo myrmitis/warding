@@ -13222,6 +13222,27 @@
       "truncated": "…(troncato)"
     }
   },
+  "studio": {
+    "all": "Tutti",
+    "capacity": "{{value}} GiB",
+    "clean": "Serve un progetto Git inattivo senza modifiche ai file tracciati. Attività non inviata.",
+    "disk": "Volume dati: {{free}} su {{total}} GiB liberi",
+    "filter": "Filtra chat per attività",
+    "handoff": "Al termine, {{agent}} riceve tutte le modifiche ai file tracciati della cartella, non la chat. Usa un progetto pulito ed evita altre modifiche. Il fornitore potrebbe applicare costi.",
+    "load": "Carico",
+    "loadHint": "Carico medio di 1 minuto, non percentuale CPU",
+    "memory": "Memoria: {{used}} su {{total}} GiB in uso",
+    "needsPreview": "Revisione o ambito cambiato. Seleziona i file in Secondo parere.",
+    "open": "Vedi revisione",
+    "pair": "Lavora in coppia",
+    "ready": "Revisione pronta",
+    "reviewing": "Revisione…",
+    "skipped": "Revisione saltata",
+    "unchanged": "Nessuna modifica ai file tracciati.",
+    "waiting": "In attesa",
+    "working": "In corso",
+    "writing": "Scrittura…"
+  },
   "utils": {
     "agentSwitchFeedback": {
       "turn_in_flight": "Un turno è in corso — riprova quando sarà terminato."

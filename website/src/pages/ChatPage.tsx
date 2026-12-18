@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } fr
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query'
-import ReviewDesk from '../components/ReviewDesk'
+import ReviewDesk, { PairBar } from '../components/ReviewDesk'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useImeGuard } from '../hooks/useImeGuard'
 import { useRailWidth } from '../hooks/useRailWidth'
@@ -1070,6 +1070,9 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
   // Project is part of the roster's identity: re-pointing this slot at another
   // project changes which project-scoped agents exist.
   const currentSlot = slots.find(s => s.key === activeSlot)
+  const [pairFor, setPairFor] = useState('')
+  const [pairRefusal, setPairRefusal] = useState('')
+  const [reviewFor, setReviewFor] = useState('')
   const activeSlotProject = currentSlot?.project || undefined
   const { agents: installedAgents, defaultAgent } = useAgents(refreshTrigger, activeSlot ?? undefined, activeSlotProject)
   const [defaultAgentFailed, setDefaultAgentFailed] = useState(false)
@@ -3885,7 +3888,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
   const planActionMutationRef = useRef(planActionMutation)
   planActionMutationRef.current = planActionMutation
 
-  const send = useCallback(async (optionText?: string, targetSlot?: string, steerNow?: boolean) => {
+  const send = useCallback(async (optionText?: string, targetSlot?: string, steerNow?: boolean, pair?: { slot: string; project: string; author: string }) => {
     // Defense-in-depth: ChatInput already gates Send/Optimize buttons and
     // the keyboard Enter shortcut on `connected`, but a future caller (a
     // programmatic dispatch from a hotkey, a follow-up option click, an
@@ -3894,6 +3897,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     // message with no recovery path is the offline-UX regression we're
     // guarding against. Cheap belt-and-braces.
     if (!connected) return
+    setPairRefusal('')
     const raw = (optionText || inputRef.current).trim()
  // Capture + clear the widget-origin tag: attribute this
     // turn to a widget only if the composer still carries the exact text a
@@ -4241,7 +4245,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     // bubble is appended from the response instead (see below), because only
     // the server knows whether this particular send got queued after all.
     const _busy = selectComposerBusy(store.getState(), slot ?? null)
-    if (!_busy || forceNew) {
+    if (!pair && (!_busy || forceNew)) {
       dispatch(appendMessage({ role: 'user', content: displayTxt, cls: '', ts: new Date().toISOString(), meta: metaPayload }))
     }
     window.dispatchEvent(new Event('voice-stop'))
@@ -4314,7 +4318,9 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
       }
     }
     try {
-      const r = await api.sendChat(llmTxt, slot ?? undefined, colorThemeRef.current, controller.signal, metaPayload, steerNow)
+      const r = pair && slot === pair.slot
+        ? await api.sendChat(llmTxt, slot, colorThemeRef.current, controller.signal, metaPayload, false, { author: pair.author, project: pair.project })
+        : await api.sendChat(llmTxt, slot ?? undefined, colorThemeRef.current, controller.signal, metaPayload, steerNow)
       clearTimeout(timeout)
       const { body, outcome } = await readSendReceipt(r)
       // An UNKNOWN outcome — a 2xx whose body would not parse — reaches neither
@@ -4326,6 +4332,13 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
       // takes no action rather than asserting a refusal it cannot prove.
       if (outcome === 'refused') {
         dispatch(setSlotRunning(false))
+        if (pair && body.error === 'review_unavailable') {
+          if (activeSlotRef.current === pair.slot) {
+            setPairRefusal(body.reason === 'busy' ? i18nT('reviewDesk.busy') : i18nT('studio.clean'))
+          }
+          restoreComposerAfterFailedSend()
+          return
+        }
         const reason = typeof body.error === 'string' ? body.error : ''
         dispatch(appendMessage({ role: 'error', content: reason || i18nT('pages.chatPage.send_failed'), cls: '' }))
         // The server explicitly accepted neither (`ok` nor `queued`), so nothing
@@ -5095,10 +5108,21 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     ? ''
     : projectGit?.branch || (projectGit?.detached ? projectGit.head || '' : '')
 
-  const reviewAuthor = !projectGitError && projectGit?.repo && _slotProject && !embedMode &&
+  const deskAuthor = currentSlot?.harness?.id || modelHarness
+  const pairAuthor = !projectGitError && projectGit?.repo && _slotProject && !embedMode &&
     (!effectiveMode || effectiveMode === 'chat') &&
-    (currentSlot?.harness?.id === 'codex' || currentSlot?.harness?.id === 'claude')
-    ? currentSlot.harness.id : null
+    (deskAuthor === 'codex' || deskAuthor === 'claude') ? deskAuthor : null
+  const reviewAuthor = currentSlot?.harness?.id ? pairAuthor : null
+  const deskKey = JSON.stringify([activeSlot, _slotProject, pairAuthor])
+  const pairing = pairFor === deskKey && !composerBusy && !currentSlot?.review_status
+  useEffect(() => {
+    setPairFor('')
+    setReviewFor('')
+    setPairRefusal('')
+  }, [deskKey])
+  useEffect(() => {
+    if (composerBusy || currentSlot?.review_status) setPairFor('')
+  }, [composerBusy, currentSlot?.review_status])
 
   // Auto-open the Git panel when the slot has a project dir that is a git repo.
   // OPT-IN (dashboard.auto_open_git_panel, default off) because the marker below
@@ -6884,7 +6908,8 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
               <div className="ml-auto flex shrink-0 items-center gap-1.5 pointer-events-none">
               {activeSlot && currentSlot && reviewAuthor ? (
                 <>
-                  <ReviewDesk key={JSON.stringify([activeSlot, _slotProject, reviewAuthor])}
+                  <ReviewDesk key={deskKey} visible={reviewFor === deskKey}
+                    onVisible={(open) => setReviewFor(open ? deskKey : '')}
                     slot={activeSlot} project={_slotProject} author={reviewAuthor}
                     busy={currentSlot.running || !!currentSlot.stopping || !connected} compact={isMobile} />
                   <DropdownMenu>
@@ -7360,6 +7385,13 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                    tipSuppressed). ChatInput renders this slot LAST in the
                    above-composer stack, so the card stays flush against the
                    input box and an options row sits above it. */
+                <>
+                {pairRefusal && <div role="alert" className="mb-2 text-[13px] text-warn">{pairRefusal}</div>}
+                {activeSlot && currentSlot && pairAuthor && (
+                  <PairBar key={deskKey} slot={activeSlot} author={pairAuthor} project={_slotProject}
+                    busy={composerBusy || !connected} enabled={pairing} status={currentSlot.review_status}
+                    toggle={() => { setPairRefusal(''); setPairFor(pairing ? '' : deskKey) }} read={() => setReviewFor(deskKey)} />
+                )}
                 <AnimatePresence>
                   {folderSuggestion && activeSlot ? (
                     <div className="pt-1.5" key="folder-suggestion">
@@ -7376,10 +7408,15 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                     </div>
                   )}
                 </AnimatePresence>
+                </>
               }
               value={input}
               onChange={setInput}
-              onSend={() => send()}
+              onSend={() => {
+                if (!pairing || !pairAuthor || !activeSlot) return send()
+                setPairFor('')
+                return send(undefined, undefined, false, { slot: activeSlot, project: _slotProject, author: pairAuthor })
+              }}
               canSteer={composerBusy}
               onSteer={steer}
               onFollowUpSend={(text?: string) => send(text)}

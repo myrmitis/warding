@@ -13223,6 +13223,27 @@
       "truncated": "…(truncado)"
     }
   },
+  "studio": {
+    "all": "Todo",
+    "capacity": "{{value}} GiB",
+    "clean": "Se necesita un proyecto Git inactivo sin cambios en archivos con seguimiento. No se envió la tarea.",
+    "disk": "Volumen de datos: {{free}} de {{total}} GiB libres",
+    "filter": "Filtrar chats por actividad",
+    "handoff": "Al terminar, {{agent}} recibirá todos los cambios en archivos con seguimiento de esta carpeta, sin el chat. Empieza con un proyecto limpio y evita otros cambios. El proveedor podría cobrar.",
+    "load": "Carga",
+    "loadHint": "Carga media de 1 minuto, no porcentaje de CPU",
+    "memory": "Memoria: {{used}} de {{total}} GiB en uso",
+    "needsPreview": "Cambió la revisión o su alcance. Elige archivos en Segunda opinión.",
+    "open": "Ver revisión",
+    "pair": "Trabajar en pareja",
+    "ready": "Revisión lista",
+    "reviewing": "Revisando…",
+    "skipped": "Revisión omitida",
+    "unchanged": "No hay cambios en archivos con seguimiento.",
+    "waiting": "Pendiente",
+    "working": "En curso",
+    "writing": "Escribiendo…"
+  },
   "utils": {
     "agentSwitchFeedback": {
       "turn_in_flight": "Hay un turno en curso — inténtalo de nuevo cuando termine."

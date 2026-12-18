@@ -20,7 +20,10 @@ def _run_collect() -> dict:
     """
     from warding.dashboard import handlers_system
 
-    with patch.object(handlers_system, "_get_static_system_info", return_value={}):
+    with (
+        patch.object(handlers_system, "_get_static_system_info", return_value={}),
+        patch.object(handlers_system, "_mac_process_snapshot"),
+    ):
         handlers_system._metrics_cache.clear()
         handlers_system._metrics_cache_ts = 0.0
         handlers_system._proc_scan_cache = {}

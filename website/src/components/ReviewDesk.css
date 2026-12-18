@@ -26,3 +26,67 @@
 .review-desk [data-review-hit] {
   box-shadow: inset 3px 0 var(--accent);
 }
+
+.pair-bar {
+  margin: 0 4px 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.pair-line, .pair-line > *, .pair-route {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.pair-line { column-gap: 14px; }
+.pair-bar button {
+  cursor: pointer;
+  color: inherit;
+  background: none;
+  border: 0;
+  font: inherit;
+  padding: 3px 0;
+  border-radius: 5px;
+}
+.pair-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pair-switch {
+  height: 15px;
+  width: 26px;
+  padding: 2px;
+  background: var(--border-strong);
+  border-radius: 10px;
+}
+.pair-switch::before {
+  content: "";
+  display: block;
+  height: 11px;
+  width: 11px;
+  background: var(--text-strong);
+  border-radius: 50%;
+}
+.pair-toggle[aria-pressed="true"] .pair-switch { background: var(--accent); }
+.pair-toggle[aria-pressed="true"] .pair-switch::before { background: var(--accent-fg); margin-inline-start: auto; }
+.pair-bar[data-active], .pair-bar button:hover { color: var(--text-strong); }
+.pair-bar .pair-toggle, .pair-phase { font-weight: 550; }
+.pair-route { font-size: 12px; min-width: 0; color: var(--muted); }
+.pair-bar .pair-read, .pair-bar .pair-dismiss { margin-inline-start: auto; }
+.pair-bar .pair-read, .pair-phase svg, .pair-route [data-live] { color: var(--accent); }
+.pair-bar p { margin: 4px 0; color: var(--muted); max-width: 82ch; }
+.pair-bar .pair-summary {
+  display: block;
+  text-align: start;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-height: 65px;
+  overflow-y: auto;
+  width: 100%;
+}
+.pair-bar .pair-summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 560px) {
+  .pair-bar { font-size: 14px; }
+  .pair-line { column-gap: 9px; }
+  .pair-bar button { min-height: 34px; }
+  .pair-bar .pair-dismiss { justify-content: center; min-width: 34px; }
+  .pair-line:has(.pair-phase) .pair-route { display: none; }
+}

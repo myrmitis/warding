@@ -72,8 +72,11 @@ def fixture(tmp_path, monkeypatch):
         _review_desk=None,
     )
     author = SimpleNamespace(backend="codex")
-    sessions = SimpleNamespace(get_provider=lambda _: author, get_mirror_link=lambda _: None)
+    sessions = SimpleNamespace(
+        get_provider=lambda _: author, get_mirror_link=lambda _: None
+    )
     state = SimpleNamespace(_slots={"alpha": slot}, sessions=sessions, subagents=None)
+    state.push_slots_update = Mock()
     state.get_or_create_slot = Mock(return_value=slot)
     patch = [PATCH]
 
@@ -81,14 +84,18 @@ def fixture(tmp_path, monkeypatch):
         if "rev-parse" in args:
             return 0, str(tmp_path), False
         assert (
-            args[-2:] == ["--", NAME] and "--no-ext-diff" in args and "--literal-pathspecs" in args
+            args[-2:] == ["--", NAME]
+            and "--no-ext-diff" in args
+            and "--literal-pathspecs" in args
         )
         return 0, patch[0], False
 
     monkeypatch.setattr(review, "_run_git_bounded", git)
     monkeypatch.setattr(review, "_repo_declares_filter_driver", lambda *_: False)
     monkeypatch.setattr(review, "sel", Mock())
-    monkeypatch.setattr(review, "provider_backend", lambda p: getattr(p, "backend", None))
+    monkeypatch.setattr(
+        review, "provider_backend", lambda p: getattr(p, "backend", None)
+    )
     reviewer = Reviewer("claude")
     factory = Mock(return_value=reviewer)
     monkeypatch.setattr(review, "_make_reviewer", factory)
@@ -119,7 +126,9 @@ async def review_request(client, f):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("author", "other"), [("codex", "claude"), ("claude", "codex")])
+@pytest.mark.parametrize(
+    ("author", "other"), [("codex", "claude"), ("claude", "codex")]
+)
 async def test_end_to_end(fixture, author, other):
     f = fixture
     f.author.backend = f.slot._harness_backend = author
@@ -130,11 +139,17 @@ async def test_end_to_end(fixture, author, other):
         res = await client.post(URL, json=data)
         assert res.status == 200, await res.text()
         record = (await res.json())["history"][0]
+        assert f.slot._review_desk.status(f.slot.project, author) == "ready"
+        assert f.slot._review_desk.status(f.slot.project, other) == ""
+        assert f.slot._review_desk.status("/elsewhere", author) == ""
         assert record["reviewer"] == other and record["findings"] == ANSWER["findings"]
         assert (
-            f.factory.call_args.args[0] == other and f.factory.call_args.args[1] != f.slot.project
+            f.factory.call_args.args[0] == other
+            and f.factory.call_args.args[1] != f.slot.project
         )
-        assert "Preserve drafts" in f.reviewer.prompts[0] and "not in the result" not in str(record)
+        assert "Preserve drafts" in f.reviewer.prompts[
+            0
+        ] and "not in the result" not in str(record)
         f.reviewer.shutdown.assert_awaited_once()
         req = SimpleNamespace(app=f.app, headers={}, get=lambda name, default: default)
         action = {"id": record["id"], "picks": [0]}
@@ -143,6 +158,7 @@ async def test_end_to_end(fixture, author, other):
         assert not pending.record["decision"]
         pending.dispatched()
         assert pending.record["decision"] == "requested"
+        assert f.slot._review_desk.status(f.slot.project, author) == ""
         with pytest.raises(review.ReviewError, match="changed"):
             await review.fix_message(req, f.slot, action)
         assert f.slot._harness_backend == author
@@ -168,7 +184,9 @@ async def test_stale_never_sent_or_accepted(fixture):
         )
         assert res.status == 409 and (await res.json())["reason"] == "changed"
         f.patch[0] = PATCH
-        assert (await client.post(URL, json={"action": "accept", "id": record["id"]})).status == 200
+        assert (
+            await client.post(URL, json={"action": "accept", "id": record["id"]})
+        ).status == 200
 
 
 @pytest.mark.asyncio
@@ -179,6 +197,7 @@ async def test_cancel_and_no_second_dispatch(fixture):
         data = await review_request(client, f)
         running = asyncio.ensure_future(client.post(URL, json=data))
         await asyncio.wait_for(f.reviewer.started.wait(), 5)
+        assert f.slot._review_desk.status(f.slot.project, "codex") == "running"
         assert (await client.post(URL, json=data)).status == 409
         assert (await client.post(URL, json={"action": "stop"})).status == 200
         assert (await (await running).json())["reason"] == "stopped"
@@ -218,4 +237,161 @@ def test_no_private_or_escaped_files(fixture, path):
 )
 def test_only_real_anchors(issue):
     with pytest.raises(review.ReviewError, match="invalid"):
-        review._parse(json.dumps({**ANSWER, "findings": [{**NOTE, **issue}]}), {NAME: PATCH})
+        review._parse(
+            json.dumps({**ANSWER, "findings": [{**NOTE, **issue}]}), {NAME: PATCH}
+        )
+
+
+@pytest.fixture
+def paired(fixture, monkeypatch):
+    f = fixture
+    f.state = f.app["state"]
+    f.state._background_tasks = set()
+    f.slot.agent = "warding"
+    f.marker = {"role": "user", "content": "private request"}
+    f.slot.messages = [f.marker, {"role": "assistant", "content": "author only"}]
+    f.head = "a" * 40
+    f.names = []
+    f.request = SimpleNamespace(
+        app=f.app, headers={}, get=lambda name, default: default
+    )
+    f.data = {"author": f.author.backend, "project": f.slot.project}
+    previous = review._run_git_bounded
+
+    def tracked(args, cwd, env, timeout, cap=100000):
+        if "--verify" in args:
+            return 0, f.head + "\n", False
+        if "--name-only" in args:
+            assert "--no-ext-diff" in args and "--no-textconv" in args
+            return 0, "".join(name + "\0" for name in f.names), False
+        return previous(args, cwd, env, timeout, cap)
+
+    monkeypatch.setattr(review, "_run_git_bounded", tracked)
+    return f
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("author", "other"), [("codex", "claude"), ("claude", "codex")]
+)
+async def test_pair_one_turn(paired, author, other):
+    f = paired
+    f.reviewer.backend = other
+    f.data["author"] = f.author.backend = author
+    f.slot._harness_backend = None
+    pair = await review.prepare_pair(f.request, f.slot, f.data)
+    f.slot._harness_backend = author
+    f.names.append(NAME)
+    f.reviewer.block = True
+    turn = asyncio.create_task(asyncio.sleep(0))
+    pair.follow(f.state, f.slot, turn, f.marker)
+    desk = f.slot._review_desk
+    assert desk.status(f.slot.project, author) == "writing"
+    await asyncio.wait_for(f.reviewer.started.wait(), 4)
+    assert desk.status(f.slot.project, author) == "running"
+    assert "private request" not in f.reviewer.prompts[0]
+    assert "author only" not in f.reviewer.prompts[0]
+    desk.task.cancel()
+    await asyncio.gather(desk.task, return_exceptions=True)
+    assert not turn.cancelled() and not desk.history
+    f.reviewer.block = False
+    pair.follow(f.state, f.slot, turn, f.marker)
+    await desk.task
+    assert desk.status(f.slot.project, author) == "ready"
+    assert desk.history[0]["reviewer"] == other
+    assert not f.state._background_tasks
+    with pytest.raises(review.ReviewError, match="busy"):
+        await review.prepare_pair(f.request, f.slot, f.data)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "case",
+    [
+        "blank",
+        "head",
+        "error",
+        "stopped",
+        "later",
+        "replaced",
+        "private",
+        "moved",
+        "provider",
+    ],
+)
+async def test_pair_no_unsafe_fallback(paired, case):
+    f = paired
+    pair = await review.prepare_pair(f.request, f.slot, f.data)
+    if case != "blank":
+        f.names.append(NAME)
+    if case == "head":
+        f.head = "b" * 40
+    if case == "error":
+        f.slot.messages.append({"role": "error"})
+    if case == "stopped":
+        f.slot.messages.append({"kind": "stop_event"})
+    if case == "later":
+        f.slot.messages.append({"role": "user"})
+    if case == "replaced":
+        f.slot._harness_backend = "claude"
+    if case == "private":
+        f.names.insert(0, ".env")
+    if case == "provider":
+        f.reviewer.start.side_effect = RuntimeError("private")
+    if case == "moved":
+        f.reviewer.shutdown.side_effect = lambda: f.patch.__setitem__(
+            0, PATCH.replace("next.id", "prev.id")
+        )
+    pair.follow(f.state, f.slot, asyncio.create_task(asyncio.sleep(0)), f.marker)
+    desk = f.slot._review_desk
+    await desk.task
+    assert not desk.history
+    expected = {"blank": "unchanged", "provider": "failed"}.get(case, "check")
+    assert desk.status(f.slot.project, "codex") == expected
+    if case not in ("moved", "provider"):
+        f.factory.assert_not_called()
+    async with TestClient(TestServer(f.app)) as client:
+        assert (await client.post(URL, json={"action": "dismiss"})).status == 200
+    assert not desk.notice
+
+
+@pytest.mark.asyncio
+async def test_pair_refusals_never_dispatch_or_queue(paired):
+    f = paired
+    url = "/api/chat?ws=1"
+    body = {"slot": "alpha", "message": "Task", "pair": f.data}
+    async with TestClient(TestServer(f.app)) as client:
+        for extra in (
+            {"steer": True},
+            {"review_fix": {}},
+            {"pair": None},
+            {"meta": {"origin": "widget"}},
+        ):
+            assert (await client.post(url, json={**body, **extra})).status == 409
+        f.names.append(NAME)
+        assert (await client.post(url, json=body)).status == 409
+        f.names.clear()
+        f.slot.running = True
+        assert (await client.post(url, json=body)).status == 409
+        f.slot.running = False
+        f.head = ""
+        assert (await client.post(url, json=body)).status == 409
+    f.factory.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_cancelling_pair_keeps_author_running(paired):
+    f = paired
+    pair = await review.prepare_pair(f.request, f.slot, f.data)
+    release = asyncio.Event()
+    turn = asyncio.create_task(release.wait())
+    pair.follow(f.state, f.slot, turn, f.marker)
+    await asyncio.sleep(0)
+    job = f.slot._review_desk.task
+    job.cancel()
+    await asyncio.gather(job, return_exceptions=True)
+    assert not turn.done()
+    assert not f.slot._review_desk.task
+    release.set()
+    await turn
+    f.factory.assert_not_called()

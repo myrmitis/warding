@@ -181,6 +181,14 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
     message = body.get("message", "").strip()
     agent = body.get("agent", "")
     slot_name = body.get("slot")
+    if "pair" in body and (
+        not isinstance(slot_name, str) or slot_name not in state._slots
+        or "review_fix" in body or body.get("steer") or not message
+        or request.query.get("ws") != "1"
+    ):
+        from warding.dashboard.review import failure
+
+        return failure("unavailable")
     if "review_fix" in body and (
         not isinstance(slot_name, str)
         or slot_name not in state._slots
@@ -324,6 +332,16 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
         slot.theme_consent = theme_consent
         slot.theme_consent_sha = theme_consent_sha
 
+    paired = None
+    if "pair" in body:
+        from warding.dashboard.review import ReviewError, failure, prepare_pair
+
+        if user_meta and user_meta.get("origin") == "widget":
+            return failure("unavailable")
+        try:
+            paired = await prepare_pair(request, slot, body["pair"])
+        except ReviewError as exc:
+            return failure(str(exc))
     pending_fix = None
     if "review_fix" in body:
         from warding.dashboard.review import ReviewError, failure, fix_message
@@ -474,6 +492,8 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
     # (the system prompt and the warding-commands / web-browse skills tell it
     # how), so the backend injects nothing here.
     slot.append("user", message, "msg msg-u", meta=_redact_meta(user_meta) if user_meta else None)
+    if paired is not None:
+        pair_marker = slot.messages[-1]
 
     # Note: untitled slots display as "New Session…" via _ChatSlot.display_title
     # (serialization layer), so there's no bare chat-N flash to patch here. The
@@ -664,6 +684,8 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
         ),
     )
     slot.task = task
+    if paired is not None:
+        paired.follow(state, slot, task, pair_marker)
     if pending_fix is not None:
         pending_fix.dispatched()
     slot._recovery_retrigger_count = 0

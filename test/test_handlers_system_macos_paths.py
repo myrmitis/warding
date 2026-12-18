@@ -75,6 +75,7 @@ class TestMacOsSysctlPaths:
 
         with (
             patch.object(handlers_system, "_get_static_system_info", return_value={}),
+            patch.object(handlers_system.platform_compat, "macos_memory_usage", return_value=None),
             patch(
                 "warding.dashboard.handlers_system.subprocess.check_output",
                 side_effect=fake_check_output,
@@ -115,6 +116,7 @@ class TestMacOsSysctlPaths:
 
         with (
             patch.object(handlers_system, "_get_static_system_info", return_value={}),
+            patch.object(handlers_system.platform_compat, "macos_memory_usage", return_value=None),
             patch(
                 "warding.dashboard.handlers_system.subprocess.check_output",
                 side_effect=fake_check_output,

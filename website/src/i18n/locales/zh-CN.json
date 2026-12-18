@@ -12886,6 +12886,27 @@
       "truncated": "…（已截断）"
     }
   },
+  "studio": {
+    "all": "全部",
+    "capacity": "{{value}} GiB",
+    "clean": "协作需要空闲且无已跟踪更改的 Git 项目。任务未发送。",
+    "disk": "数据卷：共 {{total}} GiB，可用 {{free}} GiB",
+    "filter": "按活动筛选对话",
+    "handoff": "本轮结束后，{{agent}} 将收到此文件夹内所有已跟踪的更改，不含聊天内容。请从干净的项目开始，期间避免其他编辑。服务商可能收费。",
+    "load": "负载",
+    "loadHint": "1 分钟平均负载，不是 CPU 使用率",
+    "memory": "内存：共 {{total}} GiB，已用 {{used}} GiB",
+    "needsPreview": "版本或范围已变。请在「第二意见」中手动选择文件。",
+    "open": "查看审查",
+    "pair": "本轮协作",
+    "ready": "审查已完成",
+    "reviewing": "审查中…",
+    "skipped": "已跳过审查",
+    "unchanged": "没有已跟踪的更改可供审查。",
+    "waiting": "待处理",
+    "working": "运行中",
+    "writing": "正在编写…"
+  },
   "utils": {
     "agentSwitchFeedback": {
       "turn_in_flight": "当前有一轮对话正在进行 — 等它结束后再试。"
