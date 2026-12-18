@@ -138,8 +138,11 @@ async def test_end_to_end(fixture, author, other):
         f.reviewer.shutdown.assert_awaited_once()
         req = SimpleNamespace(app=f.app, headers={}, get=lambda name, default: default)
         action = {"id": record["id"], "picks": [0]}
-        msg = await review.fix_message(req, f.slot, action)
-        assert "Wrong chat" in msg and "Other issue" not in msg
+        pending = await review.fix_message(req, f.slot, action)
+        assert "Wrong chat" in pending.message and "Other issue" not in pending.message
+        assert not pending.record["decision"]
+        pending.dispatched()
+        assert pending.record["decision"] == "requested"
         with pytest.raises(review.ReviewError, match="changed"):
             await review.fix_message(req, f.slot, action)
         assert f.slot._harness_backend == author

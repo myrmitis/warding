@@ -53,8 +53,13 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           await expect(page.getByText('pong from the fake ACP backend').first()).toBeVisible({
             timeout: 20000,
           })
+          const trigger = page.getByRole('button', { name: 'Second opinion' })
+          await expect(trigger).toBeVisible({ timeout: 15000 })
+          await trigger.locator('..').getByRole('button', { name: 'More options', exact: true }).click()
+          await expect(page.getByRole('menuitem', { name: 'Pop out session to its own window' })).toBeVisible()
+          await page.keyboard.press('Escape')
           await composer.fill('Unsent draft')
-          await page.getByRole('button', { name: 'Second opinion' }).click()
+          await trigger.click()
           const desk = page.getByRole('dialog')
           await expect(desk.getByText(/drafts.set/)).toBeVisible()
           await desk.getByPlaceholder('Optional goal').fill('Keep drafts [[REVIEW_DESK]]')

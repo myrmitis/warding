@@ -324,11 +324,13 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
         slot.theme_consent = theme_consent
         slot.theme_consent_sha = theme_consent_sha
 
+    pending_fix = None
     if "review_fix" in body:
         from warding.dashboard.review import ReviewError, failure, fix_message
 
         try:
-            message = await fix_message(request, slot, body["review_fix"])
+            pending_fix = await fix_message(request, slot, body["review_fix"])
+            message = pending_fix.message
         except ReviewError as exc:
             return failure(str(exc))
 
@@ -662,6 +664,8 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
         ),
     )
     slot.task = task
+    if pending_fix is not None:
+        pending_fix.dispatched()
     slot._recovery_retrigger_count = 0
     state.push_slots_update()
 
