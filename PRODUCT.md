@@ -6,10 +6,15 @@ Warding brings your coding agents together in one Mac app.
 
 ## Positioning
 
-For developers who already work with a coding agent and want to try another
-without losing their place. Pick Claude Code for a new chat, then reopen a
-Codex chat: the conversation, model menu and capacity meter still belong to
-Codex. Changing agents does not transfer context between providers.
+For developers who want a second pair of eyes without reconstructing a task
+in another chat. One agent writes, the other reviews, and you decide what
+goes back. Second opinion works in either direction between Codex and Claude
+Code. Share the selected Git diff and goal, not the author’s transcript.
+Each finding links to a line in that revision. If the patch changes, review
+the new revision before requesting fixes.
+
+The original agent keeps its conversation, model menu and capacity meter.
+Changing the default for new chats still leaves existing conversations alone.
 
 ## Who it is for
 

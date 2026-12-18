@@ -5,6 +5,7 @@ import ArrowDown from "@lucide/astro/icons/arrow-down";
 import ArrowRight from "@lucide/astro/icons/arrow-right";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Download from "../components/Download.astro";
+import SecondOpinion from "../components/SecondOpinion.astro";
 import ChatSample from "../components/ChatSample.astro";
 import Tour from "../components/Tour.astro";
 import FaqItem from "../components/FaqItem.astro";
@@ -13,8 +14,8 @@ import { harnesses } from "../data/harnesses";
 import { faqPage, organization, softwareApplication, webSite, type FaqPart } from "../lib/seo";
 import lookout from "../assets/lookout.png";
 
-const title = "Warding — One Mac app for your coding agents";
-const description = "Switch between Codex and Claude Code without losing your chat or draft. Try two example chats, then download the free, open-source Mac beta.";
+const title = "Warding — Code review with Codex and Claude Code on Mac";
+const description = "Have Claude Code review a Codex change or swap roles. Send selected fixes back to the original chat, without copying prompts. Free, open-source Mac beta.";
 const featured = ["codex", "claude", "cursor", "goose", "opencode"];
 const words = (text: string): FaqPart => ({ kind: "text", text });
 const code = (text: string): FaqPart => ({ kind: "code", text });
@@ -23,10 +24,18 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
   {
     q: "What do I need on my Mac?",
     parts: [
-      words("Install and sign in to a coding agent’s command-line tool first. Codex and Claude Code use adapters that may need Node.js and "),
+      words("Install and sign in to one coding agent for chat, or both Codex and Claude Code for Second opinion. Codex and Claude Code use adapters that may need Node.js and "),
       code("npx"),
       words(". Warding includes its own local service and Python runtime. "),
       link("/quickstart/", "Check the setup steps"),
+      words("."),
+    ],
+  },
+  {
+    q: "What does the second agent see?",
+    parts: [
+      words("Warding sends the selected Git diff and your optional goal to a fresh review session, not the author’s chat. Inspect the diff for secrets first. Warding checks for changes before sending your chosen findings back. "),
+      link("/quickstart/#review", "Try Second opinion"),
       words("."),
     ],
   },
@@ -73,14 +82,14 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
         alt="An illuminated lookout above the pines at dusk, with a crescent moon over the mountains." />
       <div class="wrap">
         <div class="intro">
-          <h1 id="headline">Switch agents.<br /><em>Keep your place.</em></h1>
-          <p class="promise">Use Codex and Claude Code in one Mac app. Each chat keeps its agent, its history and your unfinished draft.</p>
+          <h1 id="headline">{site.reviewHeadline[0]}<br /><em>{site.reviewHeadline[1]}</em></h1>
+          <p class="promise">Ask Claude Code to review a Codex change, or swap roles. Send only the fixes you choose back to the original chat without copying a prompt.</p>
           <div class="actions">
             <Download />
             <button class="handoff" type="button" hidden data-url={`${site.domain}/quickstart/`}>
               <Copy size={16} aria-hidden="true" /> Copy Mac link
             </button>
-            <a class="tour-link" href="#product">Take the tour <ArrowDown size={18} aria-hidden="true" /></a>
+            <a class="tour-link" href="#second-opinion">Try a review <ArrowDown size={18} aria-hidden="true" /></a>
           </div>
           <p class="release-line">Free beta <span>·</span> Apple silicon &amp; Intel <span>·</span> <a href="/quickstart/#verify">Signed &amp; notarized</a></p>
           <p role="status" class="copy-status"></p>
@@ -88,7 +97,7 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
         </div>
       </div>
     </div>
-    <div class="wrap"><ChatSample /></div>
+    <div class="wrap"><SecondOpinion /></div>
   </section>
 
   <section class="agent-strip" aria-label="Coding agent compatibility">
@@ -103,6 +112,11 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
 
   <div class="paper">
     <Tour />
+    <section class="wrap drafts" aria-labelledby="draft-heading">
+      <h2 id="draft-heading">Switch agents. Keep your place.</h2>
+      <p>Each chat keeps its agent, history and unsent draft. Try switching below.</p>
+      <ChatSample />
+    </section>
     <section class="answers wrap" id="dont-claim" aria-labelledby="answers-heading">
       <h2 id="answers-heading">Before you install</h2>
       <div>
@@ -162,7 +176,7 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
   }
   .vista .wrap { padding-top: clamp(128px, 9.3vw, 157px); }
   .intro { max-width: 57%; }
-  .hero :global(.sample) { margin-top: 40px; }
+  .hero :global(.opinion) { margin-top: 40px; }
   h1 { font-size: min(6.05vw, 5.45rem); line-height: 1; font-weight: 500; letter-spacing: -.026em; word-spacing: .035em; text-wrap: initial; }
   em { color: #ffcf9d; font-style: italic; font-weight: 450; }
   .promise { margin-top: 24px; font-size: clamp(1.14rem, 1.44vw, 1.36rem); line-height: 1.5; max-width: 47ch; color: #f3f2f5; }
@@ -183,6 +197,9 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
   .names { flex: 1; }
   .names a { color: inherit; text-decoration: none; font-size: 1.13rem; font-weight: 550; letter-spacing: -.02em; }
   .names .all { color: #ffcf9d; font-size: .98rem; letter-spacing: 0; }
+  .drafts { padding-block: 28px; }
+  .drafts h2 { font-weight: 500; font-size: clamp(2rem, 3.5vw, 3rem); letter-spacing: -.035em; }
+  .drafts p { margin: 12px 0 25px; color: var(--fg-2); }
   .answers { display: grid; grid-template-columns: 35% 1fr; gap: 6%; padding-block: 78px 110px; }
   .answers h2, .finish h2 { font-size: clamp(2.2rem, 3.5vw, 3.25rem); font-weight: 490; letter-spacing: -.035em; }
   .answers :global(.faq summary) { font-size: 1.16rem; padding-block: 20px; }
@@ -206,7 +223,7 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
   }
   @media (max-width: 880px) {
     .vista .wrap { padding-top: 116px; }
-    .hero :global(.sample) { margin-top: 40px; }
+    .hero :global(.opinion) { margin-top: 40px; }
     .intro { max-width: 55%; }
     .landscape { object-position: 74% 50%; }
     h1 { font-size: 7vw; }
@@ -224,7 +241,7 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
     .landscape { object-position: 85% bottom; mask-image: linear-gradient(#000 76%, transparent); }
     .vista::before { background: linear-gradient(#112040, transparent 32%); }
     .intro { max-width: none; }
-    .hero :global(.sample) { margin-top: 0; }
+    .hero :global(.opinion) { margin-top: 0; }
     h1 { font-size: clamp(2.8rem, 13.7vw, 4.45rem); line-height: 1.03; }
     .promise { margin-top: 20px; font-size: 1.075rem; max-width: 40ch; }
     .actions { margin-top: 25px; gap: 15px; }

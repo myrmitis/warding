@@ -2638,6 +2638,10 @@ export const api = {
   // Issue sources. `refresh` bypasses the server's cached payload; the panel
   // never polls, so a refresh is always an explicit user action.
   fetchIssueSource: (url: string, refresh = false) => post('/api/source/issue', { url, refresh }).then(j) as Promise<IssueSource>,
+  chatReview: (slot: string, data: object) =>
+    post('/api/chat/slots/' + encodeURIComponent(slot) + '/review', data, 'dashboard:' + slot).then(j),
+  sendReviewFix: (slot: string, id: string, picks: number[]) =>
+    post('/api/chat?ws=1', { slot, review_fix: { id, picks } }, 'dashboard:' + slot).then(j),
   chatSlots: () => fetch('/api/chat/slots').then(j),
   /** All goal loops across sessions. Returns `{enabled:false, loops:[]}` when
    *  the auto-nudge feature flag is off, so callers need no flag check. */

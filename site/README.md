@@ -25,11 +25,13 @@ Never copy the repository itself into a web root.
 
 ## Keep the beta accurate
 
-- `src/data/site.ts` pins the [public Mac prerelease](https://github.com/myrmitis/warding/releases/tag/macos-0.5.0-beta.1),
+- `src/data/site.ts` pins the [public Mac prerelease](https://github.com/myrmitis/warding/releases/tag/macos-0.5.1-beta.2),
   filename, SHA-256, release links and claim. Don't use `/releases/latest`:
   that URL skips prereleases. Validate a fresh anonymous download against
   SHA256SUMS, its Mac signature and notarization before changing the pin.
-- `src/pages/index.astro` shows a specific switch between chats. The lookout
+- `src/pages/index.astro` leads with Second opinion between Codex and Claude Code.
+  `SecondOpinion.astro` illustrates a finding and the return to the author.
+  The example is local, reversible and disconnected from live agents. The lookout
   illustration is original generated artwork, not product evidence.
   `ChatSample.astro` is a local example, not a live provider. Each chat keeps
   its own unsent text while switching, matching the Mac beta's per-session

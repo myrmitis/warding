@@ -1,0 +1,101 @@
+---
+import FileSearch from "@lucide/astro/icons/file-search";
+import Swap from "@lucide/astro/icons/arrow-left-right";
+import Return from "@lucide/astro/icons/undo-2";
+---
+<section class="opinion" id="second-opinion" aria-labelledby="review-title">
+  <header>
+    <h2 id="review-title"><FileSearch size={20} aria-hidden="true" />Second opinion</h2>
+    <span>Interactive example · No agent connected</span>
+  </header>
+  <div class="body">
+    <div class="patch">
+      <div class="path"><span>src/drafts.ts</span><span>Written by <strong data-author>Codex</strong></span></div>
+      <div class="code">
+        <code><span>13</span>const text = editor.getText()</code>
+        <code><span>14</span>if (text) &#123;</code>
+        <code class="hit"><span>15</span>  drafts.set(<b>next.id</b>, text)</code>
+        <code><span>16</span>&#125;</code>
+        <code><span>17</span>activeChat = next</code>
+      </div>
+    </div>
+    <div class="review" aria-live="polite" aria-atomic="true">
+      <div data-finding>
+        <div class="from"><span data-reviewer>Claude Code</span> · Line 15</div>
+        <h3>The draft goes to the wrong chat.</h3>
+        <p>Type in chat A, then open B. The draft appears in B. Save it under the chat you’re leaving instead.</p>
+      </div>
+      <div data-receipt hidden>
+        <div class="from">Back in the original <span data-author>Codex</span> chat</div>
+        <h3>One fix requested.</h3>
+        <p>The author gets the selected finding with its file and line. You can check the next change before accepting it.</p>
+      </div>
+    </div>
+  </div>
+  <footer>
+    <a href="/quickstart/#review">How to try it on your Mac</a>
+    <button type="button" data-swap hidden><Swap size={16} aria-hidden="true" />Swap roles</button>
+    <button type="button" data-return hidden><Return size={17} aria-hidden="true" /><span data-send>Send fix to <span data-author>Codex</span></span><span data-replay hidden>Replay example</span></button>
+  </footer>
+</section>
+<script>
+  const example = document.querySelector<HTMLElement>("#second-opinion")!;
+  const swap = example.querySelector<HTMLButtonElement>("[data-swap]")!;
+  const send = example.querySelector<HTMLButtonElement>("[data-return]")!;
+  const finding = example.querySelector<HTMLElement>("[data-finding]")!;
+  const receipt = example.querySelector<HTMLElement>("[data-receipt]")!;
+  let author = "Codex";
+  let reviewer = "Claude Code";
+  swap.hidden = send.hidden = false;
+  swap.addEventListener("click", () => {
+    [author, reviewer] = [reviewer, author];
+    example.querySelectorAll("[data-author]").forEach(node => node.textContent = author);
+    example.querySelector("[data-reviewer]")!.textContent = reviewer;
+  });
+  send.addEventListener("click", () => {
+    finding.hidden = !finding.hidden;
+    receipt.hidden = !finding.hidden;
+    swap.hidden = finding.hidden;
+    send.querySelector<HTMLElement>("[data-send]")!.hidden = finding.hidden;
+    send.querySelector<HTMLElement>("[data-replay]")!.hidden = receipt.hidden;
+  });
+</script>
+<style>
+  .opinion { color: #26221d; background: #fffdf8; border-radius: 16px; box-shadow: 0 18px 50px #03091640; overflow: clip; scroll-margin-top: 90px; }
+  header, footer, h2, .path, button:not([hidden]) { display: flex; align-items: center; }
+  header, footer { flex-wrap: wrap; gap: 12px 22px; padding: 16px clamp(20px, 2.5vw, 38px); }
+  header, .path { justify-content: space-between; }
+  header { border-bottom: 1px solid #ded7c9; }
+  h2 { color: inherit; font-weight: 520; font-size: 1.45rem; gap: 10px; letter-spacing: -.035em; }
+  h2 :global(svg), .from, b { color: #a3331b; }
+  header span, .path { font-size: .9rem; color: #655d52; }
+  .body { display: grid; grid-template-columns: 54% 1fr; }
+  .patch { background: #f9f6f0; border-right: 1px solid #ded7c9; padding: clamp(20px, 2.5vw, 38px); }
+  .path { margin-bottom: 14px; gap: 6px; flex-wrap: wrap; }
+  .code, .path span:first-child { font-family: var(--font-mono); }
+  .code { background: #fffdf8; border: 1px solid #ded7c9; border-radius: 9px; padding-block: 10px; }
+  code { display: block; white-space: pre; font: inherit; font-size: clamp(.8rem, 1.2vw, 1rem); line-height: 2; color: inherit; }
+  code span { color: #736853; margin-inline: 6%; }
+  .hit { background: #faeac8; box-shadow: inset 3px 0 #b33417; }
+  .review { align-self: center; padding: 22px clamp(22px, 4vw, 55px); }
+  .from { font-size: .95rem; font-weight: 600; }
+  h3 { letter-spacing: -.026em; font-size: clamp(1.5rem, 2.1vw, 2rem); font-weight: 530; margin: 10px 0; line-height: 1.18; color: inherit; }
+  p { color: #544b3e; font-size: 1.035rem; line-height: 1.5; }
+  footer { background: #f2ede3; border-top: 1px solid #ded7c9; font-size: .98rem; }
+  footer a { margin-right: auto; color: #634e3c; text-underline-offset: 4px; }
+  button { gap: 8px; color: #453c31; font-weight: 540; cursor: pointer; min-height: 44px; }
+  [data-return] { background: #a63821; color: white; padding: 10px 18px; border-radius: 8px; }
+  button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  button:focus-visible, a:focus-visible { outline: 3px solid #4368ac; outline-offset: 3px; }
+  @media (max-width: 740px) {
+    .body { grid-template-columns: 1fr; }
+    .patch { border-right: none; border-bottom: 1px solid #ded7c9; padding: 18px 14px; }
+    header { gap: 4px; }
+    header span, .path { font-size: .825rem; }
+    code { font-size: clamp(.67rem, 3.45vw, .93rem); }
+    code span { margin-inline: 3.5%; }
+    footer { padding: 12px 14px; justify-content: space-between; gap: 4px 10px; font-size: .89rem; }
+    [data-return] { padding: 9px 11px; }
+    footer a { flex-basis: 100%; order: 3; padding: 6px 0; }
+  }
+</style>
