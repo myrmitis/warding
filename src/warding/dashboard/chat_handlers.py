@@ -181,6 +181,14 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
     message = body.get("message", "").strip()
     agent = body.get("agent", "")
     slot_name = body.get("slot")
+    if "review_fix" in body and (
+        not isinstance(slot_name, str)
+        or slot_name not in state._slots
+        or set(body) != {"slot", "review_fix"}
+    ):
+        from warding.dashboard.review import failure
+
+        return failure("changed")
     color_theme = body.get("color_theme", "")
     user_meta = body.get("meta")  # knowledge/files/pastes metadata from frontend
     if not isinstance(user_meta, dict):

@@ -395,7 +395,7 @@ export default function ReviewDesk({ slot, project, author, busy, compact }: Pro
                       ? t('reviewDesk.busy')
                       : why === 'invalid' || why === 'tool'
                         ? t('reviewDesk.invalid')
-                        : why === 'stopped'
+                        : why === 'stopped' || why === 'timeout'
                           ? t('reviewDesk.stopped')
                           : t('reviewDesk.unavailable', {
                               agent: label(reviewer),

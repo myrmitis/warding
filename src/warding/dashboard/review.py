@@ -82,11 +82,7 @@ def _slot(request: web.Request, key: str) -> Any:
         raise ReviewError("unavailable")
     if slot._harness_backend not in _OTHER or not slot.project:
         raise ReviewError("unavailable")
-    if (
-        getattr(slot, "linked_session_key", "")
-        or ":" in key
-        and not key.startswith("dashboard:")
-    ):
+    if getattr(slot, "linked_session_key", "") or ":" in key and not key.startswith("dashboard:"):
         raise ReviewError("unavailable")
     return slot
 
@@ -136,9 +132,7 @@ def _snapshot(project: str, author: str, paths: list[str], goal: str) -> dict:
     }
     if _repo_declares_filter_driver(git, str(root), env):
         raise ReviewError("scope")
-    rc, top, truncated = _run_git_bounded(
-        [*git, "rev-parse", "--show-toplevel"], str(root), env, 5
-    )
+    rc, top, truncated = _run_git_bounded([*git, "rev-parse", "--show-toplevel"], str(root), env, 5)
     if rc or truncated or not top.strip():
         raise ReviewError("scope")
     repo = Path(top.rstrip("\n")).resolve()
@@ -159,6 +153,7 @@ def _snapshot(project: str, author: str, paths: list[str], goal: str) -> dict:
             or ".." in Path(name).parts
         ):
             raise ReviewError("scope")
+        # The picker uses porcelain v1: even in a subdirectory paths are repo-relative.
         target = repo / name
         if (
             target.resolve() != target
@@ -175,6 +170,7 @@ def _snapshot(project: str, author: str, paths: list[str], goal: str) -> dict:
                 "--no-ext-diff",
                 "--no-color",
                 "--no-renames",
+                "--no-relative",
                 "--unified=3",
                 "HEAD",
                 "--",
@@ -226,9 +222,7 @@ def _prompt(scope: dict) -> str:
         '[{"file":"exact key in files","side":"new","line":1,"title":"Short issue","detail":"Reproduction and fix"}]}. '
         'Use an actual positive line in a hunk on side "new" or "old". Up to 8 findings. '
         "Return [] for findings if there are no concrete issues. Use the language of the goal.\n"
-        + json.dumps(
-            {"goal": scope["goal"], "files": scope["files"]}, ensure_ascii=False
-        )
+        + json.dumps({"goal": scope["goal"], "files": scope["files"]}, ensure_ascii=False)
     )
 
 
@@ -263,6 +257,7 @@ def _parse(text: str, files: dict[str, str]) -> dict:
         if not (
             isinstance(file, str)
             and file in files
+            and isinstance(side, str)
             and type(line) is int
             and line > 0
             and _anchor(files[file], side, line)
@@ -282,9 +277,7 @@ def _parse(text: str, files: dict[str, str]) -> dict:
 
 def _make_reviewer(reviewer: str, cwd: str) -> Any:
     factory = build_provider_factory(WardingConfig.load())
-    return factory(
-        f"review:{uuid4().hex}", agent="warding", cwd=cwd, acp_backend_override=reviewer
-    )
+    return factory(f"review:{uuid4().hex}", agent="warding", cwd=cwd, acp_backend_override=reviewer)
 
 
 async def _opinion(scope: dict) -> dict:
@@ -320,7 +313,7 @@ async def _check(request: web.Request, slot: Any, data: dict) -> dict:
     if data.get("author") != author or data.get("project") != project:
         raise ReviewError("changed")
     scope = await asyncio.to_thread(
-        _snapshot, project, author, data.get("paths"), data.get("goal", "")
+        _snapshot, project, author, data.get("paths", []), data.get("goal", "")
     )
     if (
         _slot(request, slot.key) is not slot
@@ -392,7 +385,7 @@ async def fix_message(request: web.Request, slot: Any, data: dict) -> str:
 
 def failure(reason: str) -> web.Response:
     return web.json_response(
-        {"error": "review_unavailable", "reason": reason}, status=409
+        {"error": "review_unavailable", "code": "review_unavailable", "reason": reason}, status=409
     )
 
 
@@ -453,6 +446,8 @@ async def api_review(request: web.Request) -> web.Response:
             desk.task = None
     except ReviewError as exc:
         return failure(str(exc))
-    except (AcpError, RuntimeError, ValueError, LookupError, OSError, TimeoutError):
+    except asyncio.TimeoutError:
+        return failure("timeout")
+    except (AcpError, RuntimeError, ValueError, LookupError, OSError):
         logger.warning("Review did not finish for slot %s", name)
         return failure("provider")

@@ -11,37 +11,8 @@
   font-display: swap;
 }
 
-[data-theme='warding-light'] .review-desk {
-  --bg: #fbf8f1;
-  --bg-accent: #f3eee3;
-  --bg-hover: #ede7da;
-  --card: #fffdf8;
-  --text: #302d28;
-  --text-strong: #1a1814;
-  --muted: #6c675d;
-  --border: #dcd6ca;
-  --accent: #a9331d;
-  --accent-hover: #8c2917;
-  --accent-subtle: #f8e9c6;
-  --accent-fg: #fffdf8;
-  --ok: #26634d;
-  --ok-subtle: #e9f2e6;
-  --danger: #983c28;
-  --danger-subtle: #fbeae3;
-}
-[data-theme='warding-dark'] .review-desk {
-  --bg: #0b0e14;
-  --card: #141a26;
-  --text: #ece8e1;
-  --accent: #ff8564;
-  --accent-hover: #ffac98;
-  --accent-subtle: #43261f;
-  --accent-fg: #1a1814;
-}
 :is([data-theme='warding-light'], [data-theme='warding-dark']) .review-desk {
   --font-body: 'Warding Sans', sans-serif;
-  --accent-glow: transparent;
-  --ring: var(--accent);
   font-family: var(--font-body);
 }
 :is([data-theme='warding-light'], [data-theme='warding-dark']) .review-desk .review-heading {

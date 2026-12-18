@@ -407,6 +407,7 @@ def spawn_feature_gateway(
     approval: str = "reads",
     *,
     crons: bool = False,
+    stub_spec_agents: bool = False,
     timeout: Optional[float] = None,
 ) -> Iterator[GatewayHandle]:
     """Spin up an isolated gateway from the current workspace checkout.
@@ -491,7 +492,7 @@ def spawn_feature_gateway(
         cmd = [
             sys.executable,
             "-m",
-            "warding",
+            "warding.testing.fake_spec_gateway" if stub_spec_agents else "warding",
             "gateway",
             "--test-mode",
             # ``--seed`` populates the (empty) tmp WARDING_HOME from the named
