@@ -900,6 +900,14 @@ _REDACTION_SINKS: tuple[tuple[str, str, str], ...] = (
         "Message text rendered into Block Kit payloads (Home Tab, session views).",
     ),
     (
+        "Second opinion review",
+        "dashboard/review.py",
+        "Review summaries and findings are redacted before display or return to the "
+        "author. If redaction would change a selected path, patch or goal, Warding "
+        "refuses the review instead of sending altered code. Inspect the preview "
+        "for sensitive data the detectors may not recognize.",
+    ),
+    (
         "File cards broadcast to the browser",
         "dashboard/handlers/files.py",
         "The file-card JSON pushed over the chat WebSocket is redacted before "

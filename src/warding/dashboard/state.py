@@ -2770,6 +2770,7 @@ class _ChatSlot:
         "_side",
         "_acp_client",
         "_harness_backend",
+        "_review_desk",
         "_last_turn_awaiting_permission",
         "_last_turn_children_announced",
         "_steer_segment_cut",
@@ -3271,6 +3272,7 @@ class _ChatSlot:
         # composer can name the harness actually answering, which is not the
         # configured one once ``agent.acp_backend`` changes under an open chat.
         self._harness_backend: str | None = None
+        self._review_desk = None
         # Hang-attribution snapshot stashed by _run_chat's finally just before
         # _acp_client is dropped; read by finish_turn_task when the dashboard
         # ceiling cut the turn (warding.turn.timeout.cause).

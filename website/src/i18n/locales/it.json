@@ -13086,6 +13086,29 @@
     "toggleSaveFailed": "Non è stato possibile salvare la tua scelta sulla telemetria. Riprova.",
     "envOverrideWithSettingRef": "L'heartbeat è disattivato perché <settingRef/> è impostata in questo ambiente. Rimuovila per gestire la telemetria qui."
   },
+  "reviewDesk": {
+    "accept": "Accetta revisione",
+    "accepted": "Accettata in locale",
+    "ask": "Chiedi a {{agent}}",
+    "busy": "Completa il turno nella chat originale.",
+    "changed": "La patch è cambiata. Aggiorna prima di decidere.",
+    "goal": "Cosa deve fare la modifica?",
+    "invalid": "Revisione non valida. Nessuna modifica richiesta.",
+    "latest": "Ultima",
+    "notice": "Controlla che non ci siano segreti. {{agent}} riceve il diff selezionato e l’obiettivo in una nuova sessione, senza la chat. Si applicano limiti e tariffe del fornitore.",
+    "optional": "Obiettivo facoltativo",
+    "previous": "Revisione precedente",
+    "reading": "{{agent}} sta esaminando…",
+    "refresh": "Aggiorna diff",
+    "requested": "Correzioni richieste",
+    "scope": "Scegli da 1 a 12 file di testo tracciati, meno di 64 KB in totale. Escludi file privati e segreti.",
+    "select": "Seleziona i problemi da rinviare. Senza selezione puoi accettare la revisione localmente.",
+    "send": "Chiedi correzioni a {{agent}}",
+    "stop": "Interrompi revisione",
+    "stopped": "Revisione interrotta.",
+    "title": "Secondo parere",
+    "unavailable": "Controlla {{agent}} in Agenti e piani. Accedi con {{login}}."
+  },
   "settings": {
     "display": {
       "language": {

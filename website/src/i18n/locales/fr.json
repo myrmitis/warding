@@ -13087,6 +13087,29 @@
     "toggleSaveFailed": "Impossible d’enregistrer ton choix de télémétrie. Réessaie.",
     "envOverrideWithSettingRef": "Le heartbeat est désactivé car <settingRef/> est définie dans cet environnement. Supprimez-la pour gérer la télémétrie ici."
   },
+  "reviewDesk": {
+    "accept": "Accepter la révision",
+    "accepted": "Acceptée localement",
+    "ask": "Demander à {{agent}}",
+    "busy": "Terminez d’abord le tour en cours dans la conversation initiale.",
+    "changed": "Le correctif a changé. Actualisez avant de décider.",
+    "goal": "Que doit faire la modification ?",
+    "invalid": "Revue inutilisable. Aucune correction demandée.",
+    "latest": "Dernière",
+    "notice": "Vérifiez les secrets. {{agent}} reçoit le diff sélectionné et l’objectif dans une nouvelle session, sans la conversation. Les limites et frais du fournisseur s’appliquent.",
+    "optional": "Objectif facultatif",
+    "previous": "Révision antérieure",
+    "reading": "{{agent}} examine le code…",
+    "refresh": "Actualiser le diff",
+    "requested": "Corrections demandées",
+    "scope": "Choisissez de 1 à 12 fichiers texte suivis, moins de 64 Ko au total. Excluez les fichiers privés et les secrets.",
+    "select": "Sélectionnez les problèmes à renvoyer. Sinon, vous pouvez accepter cette révision localement.",
+    "send": "Demander les corrections à {{agent}}",
+    "stop": "Arrêter la revue",
+    "stopped": "Revue arrêtée.",
+    "title": "Second avis",
+    "unavailable": "Vérifiez {{agent}} dans Agents et forfaits. Connectez-vous avec {{login}}."
+  },
   "settings": {
     "display": {
       "language": {

@@ -27,12 +27,14 @@ from warding.dashboard.handlers.source_providers import (
     api_pull_request_unresolve,
 )
 from warding.dashboard.handlers.worktree import api_worktree_create
+from warding.dashboard.review import api_review
 
 
 def register(app: web.Application) -> None:
     """Register the chat routes on *app*."""
     # Chat
     app.router.add_post("/api/chat", chat.api_chat)
+    app.router.add_post("/api/chat/slots/{slot}/review", api_review)
     app.router.add_post("/api/source/pull-request", api_pull_request_source)
     app.router.add_post("/api/source/pull-request/checks", api_pull_request_checks)
     app.router.add_post("/api/source/pull-request/status", api_pull_request_status)
