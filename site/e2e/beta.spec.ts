@@ -53,3 +53,20 @@ test.describe("Phone", () => {
     await expect(page.getByText(/Your draft and original agent should still be there/)).toBeVisible();
   });
 });
+
+test("the review example sends a selected issue back to the author in either direction", async ({ page }) => {
+  const writes: string[] = [];
+  page.on("request", r => { if (r.method() !== "GET") writes.push(r.url()); });
+  await page.goto("/");
+  const review = page.getByRole("region", { name: "Second opinion" });
+  for (const [author, reviewer] of [["Codex", "Claude Code"], ["Claude Code", "Codex"]]) {
+    await expect(review.getByText(reviewer + " · Line 15")).toBeVisible();
+    await review.getByRole("button", { name: "Send fix to " + author }).click();
+    await expect(review.getByText("Back in the original " + author + " chat")).toBeVisible();
+    await review.getByRole("button", { name: "Replay example" }).click();
+    await review.getByRole("button", { name: "Swap roles" }).click();
+  }
+  expect(writes).toEqual([]);
+  await review.getByRole("link").click();
+  await expect(page.locator("#review")).toBeInViewport();
+});

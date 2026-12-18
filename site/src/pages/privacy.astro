@@ -2,13 +2,15 @@
 import PageLayout from "../layouts/PageLayout.astro";
 import { site } from "../data/site";
 ---
-<PageLayout endBand={false} title="Warding privacy" description="How the Warding website, Mac beta, coding agent providers and optional chat integrations handle data." h1="Privacy" lead="Updated December 13, 2026." breadcrumbs={[{ label: "Privacy", href: "/privacy/" }]}>
+<PageLayout endBand={false} title="Warding privacy" description="How the Warding website, Mac beta, coding agent providers and optional chat integrations handle data." h1="Privacy" lead="Updated December 17, 2026." breadcrumbs={[{ label: "Privacy", href: "/privacy/" }]}>
   <div class="reading">
     <h2>On this site</h2>
     <p>This site does not use tracking cookies or load an analytics script. There’s no registration form. The website host keeps standard request logs. GitHub serves the beta download and publishes an aggregate count of asset downloads.</p>
     <h2>On your machine</h2>
     <p>The Mac app stores its workspace, sessions, memory and logs locally. Its data directory is <code>~/.warding-desktop</code>. The CLI uses <code>~/.warding</code> by default.</p>
     <p>Your coding agent communicates with its provider under your login. Connected messaging apps also receive data you send through them. Each provider’s terms apply. Agent adapters and the embedding model may download from third parties on first use.</p>
+    <h2>Second opinion</h2>
+    <p>When you ask for a review, Warding sends the selected Git diff and optional goal to the other agent, not the author’s transcript. Check the preview for sensitive information first. Review history stays in memory for that chat. If you request fixes, your chosen findings and goal become part of the original chat. Both providers’ data policies apply.</p>
     <h2>Questions</h2>
     <p>For privacy questions, contact <a href="mailto:hello@myrmitis.com?subject=Warding%20privacy">hello@myrmitis.com</a>. Use the <a href={site.links.securityMd}>security policy</a> to report a vulnerability.</p>
   </div>

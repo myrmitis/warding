@@ -1,6 +1,6 @@
 {
   "name": "warding-site",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "type": "module",
   "description": "Marketing site for Warding: Astro 7 static output, React islands only where interaction needs them.",

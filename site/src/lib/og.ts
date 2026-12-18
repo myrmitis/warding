@@ -68,7 +68,7 @@ function officeFrameSvg(scale: number): string {
 
 export async function renderOg(spec: OgSpec): Promise<Uint8Array> {
   const fontList = await loadFonts();
-  if (spec.h1 === site.tagline) {
+  if (spec.h1 === site.reviewHeadline.join(" ")) {
     const image = await readFile(resolve(process.cwd(), "src/assets/lookout.png"));
     const card = el("div", { width: "100%", height: "100%", display: "flex", background: NIGHT.bg, color: "#fff9ee", fontFamily: "Fraunces", position: "relative" }, [
       { type: "img", props: { src: `data:image/png;base64,${image.toString("base64")}`, width: 1385, height: 630, style: { position: "absolute", right: 0, top: 0 } } },
@@ -76,8 +76,8 @@ export async function renderOg(spec: OgSpec): Promise<Uint8Array> {
       el("div", { display: "flex", alignItems: "center", gap: 12, position: "absolute", left: 68, top: 54, fontSize: 38 }, [
         { type: "img", props: { src: sealSvg("#fff9ee", "#ffc38b", NIGHT.bg, 48), width: 48, height: 48 } }, "Warding",
       ]),
-      el("div", { position: "absolute", top: 192, left: 68, fontSize: 71, letterSpacing: -2 }, "Switch agents."),
-      el("div", { position: "absolute", top: 268, left: 68, fontSize: 71, letterSpacing: -2, color: "#ffcf9d" }, "Keep your place."),
+      el("div", { position: "absolute", top: 192, left: 68, fontSize: 71, letterSpacing: -2 }, site.reviewHeadline[0]),
+      el("div", { position: "absolute", top: 268, left: 68, fontSize: 71, letterSpacing: -2, color: "#ffcf9d" }, site.reviewHeadline[1]),
       el("div", { position: "absolute", top: 398, left: 70, fontFamily: "IBM Plex Sans", fontSize: 28 }, spec.qualifier),
     ]);
     const svg = await satori(card as never, { width: 1200, height: 630, fonts: fontList });

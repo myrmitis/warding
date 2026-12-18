@@ -24,6 +24,7 @@ export async function GET(context: APIContext) {
     "",
     "## What is true",
     "",
+    "- Second opinion sends a selected uncommitted Git diff and optional goal from a Codex or Claude Code chat to a fresh session of the other agent. Selected findings can go back to the original chat. Both directions tested with controlled responses, not two live accounts.",
     "- Chat sessions run the one harness you choose for that chat. Changing the default affects new chats. The harness router can send a spawned subagent to another installed harness (flat-rate quota before metered, task kind, a cooldown after a usage limit or failed login); it picks a harness and never forwards provider traffic. Registered, not verified at runtime.",
     "- No model routing: the model catalog lists names only; nothing is forwarded and no keys are held.",
     "- No hosted service, no Warding account, no multi-user mode. It runs on your hardware.",

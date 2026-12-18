@@ -19,6 +19,7 @@ const chip = (r: (typeof verifiedRowsSorted)[number]) =>
 <PageLayout title={title} description={description} h1="The verification log" lead="A capability counts as verified only with a dated row on this page. A checkmark anywhere on the site links to its row; a row with no run says so." breadcrumbs={[{ label: "Verified", href: "/verified/" }]}>
   <div class="vlog">
     <p class="measure">This log tracks individual agent capabilities, not package availability. The <a href="/quickstart/">Mac beta</a> is for supervised use. Scheduled jobs, chat integrations and overnight runs remain unverified.</p>
+    <p class="measure">December 17, 2026: <a href="/quickstart/#review">Second opinion</a> was tested in both directions with controlled agent responses. This tested the handoff and stale-diff checks, not a live two-provider session.</p>
     <dl class="tally" aria-label="Row counts">
       <div><dt>Verified</dt><dd class="clock clock-44">{verifiedCount}</dd></div>
       <div><dt>Registered, unverified</dt><dd class="clock clock-44">{unverifiedCount}</dd></div>
