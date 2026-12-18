@@ -181,6 +181,14 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
     message = body.get("message", "").strip()
     agent = body.get("agent", "")
     slot_name = body.get("slot")
+    if "review_fix" in body and (
+        not isinstance(slot_name, str)
+        or slot_name not in state._slots
+        or set(body) != {"slot", "review_fix"}
+    ):
+        from warding.dashboard.review import failure
+
+        return failure("changed")
     color_theme = body.get("color_theme", "")
     user_meta = body.get("meta")  # knowledge/files/pastes metadata from frontend
     if not isinstance(user_meta, dict):
@@ -315,6 +323,14 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
         slot.color_theme = color_theme
         slot.theme_consent = theme_consent
         slot.theme_consent_sha = theme_consent_sha
+
+    if "review_fix" in body:
+        from warding.dashboard.review import ReviewError, failure, fix_message
+
+        try:
+            message = await fix_message(request, slot, body["review_fix"])
+        except ReviewError as exc:
+            return failure(str(exc))
 
     if not message:
         # One guard, above every dispatch branch. An empty wire text reaches

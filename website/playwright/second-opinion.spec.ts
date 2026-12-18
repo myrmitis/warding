@@ -1,0 +1,89 @@
+import { expect, test } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+// This changes the default agent on a disposable gateway with both transports stubbed.
+if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMERAL === '1') {
+  for (const author of ['codex', 'claude']) {
+    test(
+      'Second opinion returns selected fixes to ' + author,
+      { tag: '@needs-agent' },
+      async ({ page, request }) => {
+        test.setTimeout(90000)
+        const root = realpathSync(mkdtempSync(join(tmpdir(), 'warding-review-')))
+        const project = join(root, 'editor')
+        const slot = 'chat-review-' + author + '-' + Date.now()
+        const path = '/api/chat/slots/' + slot
+        const setAgent = (value: string) =>
+          request.patch('/api/config/warding', { data: { path: 'agent.acp_backend', value } })
+        const prior = (await (await request.get('/api/routing/harnesses')).json()).chat.configured
+        try {
+          const git = (...args: string[]) =>
+            execFileSync(
+              'git',
+              [
+                '-c',
+                'user.name=Test',
+                '-c',
+                'user.email=fixture@example.org',
+                '-c',
+                'commit.gpgsign=false',
+                '-c',
+                'core.hooksPath=/dev/null',
+                ...args,
+              ],
+              { cwd: root },
+            )
+          mkdirSync(project)
+          git('init', '-q', author === 'codex' ? project : root)
+          const source = join(project, 'drafts.ts')
+          writeFileSync(source, 'editor.clear()\\n')
+          git('-C', project, 'add', 'drafts.ts')
+          git('-C', project, 'commit', '-qm', 'fixture')
+          writeFileSync(source, 'drafts.set(next.id, text)\\n')
+          expect((await setAgent(author)).ok()).toBeTruthy()
+          expect((await request.post('/api/chat/slots', { data: { name: slot } })).ok()).toBeTruthy()
+          expect((await request.post(path + '/project', { data: { project } })).ok()).toBeTruthy()
+          await page.goto('/chat?slot=' + slot)
+          const composer = page.getByPlaceholder(/message/i)
+          await composer.fill('Read the draft fixture')
+          await composer.press('Enter')
+          await expect(page.getByText('pong from the fake ACP backend').first()).toBeVisible({
+            timeout: 20000,
+          })
+          await composer.fill('Unsent draft')
+          await page.getByRole('button', { name: 'Second opinion' }).click()
+          const desk = page.getByRole('dialog')
+          await expect(desk.getByText(/drafts.set/)).toBeVisible()
+          await desk.getByPlaceholder('Optional goal').fill('Keep drafts [[REVIEW_DESK]]')
+          await desk
+            .getByRole('button', { name: author === 'codex' ? /Ask Claude Code/ : /Ask Codex/ })
+            .click()
+          await desk.getByText('Draft goes to the wrong chat').click({ timeout: 20000 })
+          const sent = page.waitForResponse(
+            (r) => r.url().includes('/api/chat?ws=1') && r.request().method() === 'POST',
+          )
+          await desk
+            .getByRole('button', {
+              name: author === 'codex' ? /Send fixes to Codex/ : /Send fixes to Claude Code/,
+            })
+            .click()
+          expect((await sent).ok()).toBeTruthy()
+          await expect(desk).toBeHidden()
+          await expect(composer).toHaveValue('Unsent draft')
+          await expect
+            .poll(async () => (await request.get(path)).text())
+            .toContain('Draft goes to the wrong chat')
+          const slots = await (await request.get('/api/chat/slots')).json()
+          expect(slots.find((s: { key: string }) => s.key === slot).harness.id).toBe(author)
+        } finally {
+          await request.delete(path)
+          await setAgent(prior ?? 'auto')
+          rmSync(root, { recursive: true, force: true })
+        }
+      },
+    )
+  }
+}

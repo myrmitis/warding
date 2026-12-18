@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } fr
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query'
+import ReviewDesk from '../components/ReviewDesk'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useImeGuard } from '../hooks/useImeGuard'
 import { useRailWidth } from '../hooks/useRailWidth'
@@ -6875,6 +6876,12 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                   right-aligned items don't each absorb free space (two ml-auto
                   siblings split the gap, parking the split icon mid-header). */}
               <div className="ml-auto flex shrink-0 items-center gap-1.5 pointer-events-none">
+              {activeSlot && currentSlot && projectGit?.repo && _slotProject && embedMode !== 'chat' &&
+                (currentSlot.harness?.id === 'codex' || currentSlot.harness?.id === 'claude') && (
+                  <ReviewDesk key={JSON.stringify([activeSlot, _slotProject, currentSlot.harness.id])}
+                    slot={activeSlot} project={_slotProject} author={currentSlot.harness.id}
+                    busy={currentSlot.running || !!currentSlot.stopping || !connected} compact={isMobile} />
+                )}
               {/* Pop-out control, promoted to the title bar (menu items remain for
                   sidebar parity). Mirrors the split-view pattern to its left: a
                   dimmed icon to act, an accent chip when the state is active.
