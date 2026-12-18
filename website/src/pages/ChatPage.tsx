@@ -23,7 +23,7 @@ import {
   switchSlot, createSlot, deleteSlot, fetchHistory, loadOlderMessages, isSupersededPagingRejection,
   appendMessage, appendSlotMessage, resumeFromHistory, forkSlot,
   setSlotRunning, startLocalTurn, syncSlotRunningFromServer, setPendingInput, setAgentSwitchNotice, resolveByApprovalId, clearPendingPermissions, cancelQueuedMessage, editQueuedMessage,
-  selectComposerBusy,
+  selectComposerBusy, selectSlotMessages,
   selectContinuable,
   selectSignInBlocked,
   selectTurnInterrupted,
@@ -4344,17 +4344,16 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
         // The server explicitly accepted neither (`ok` nor `queued`), so nothing
         // was sent — recovering the composer cannot duplicate a delivered turn.
         restoreComposerAfterFailedSend()
-      } else if (outcome === 'accepted' && steerNow && _busy && !body.queued && !body.steered) {
-        // A steer-flagged send the server neither queued nor injected: it
-        // started a turn, so no `queue_push` or `steer_push` echo is coming and
-        // the busy rule above left the text with nothing to represent it.
+      } else if (outcome === 'accepted' && (pair || (steerNow && _busy)) && !body.queued && !body.steered) {
+        // A paired turn waits for clean-repo validation; a steer waits
+        // until we know it started a new turn. Neither has a local bubble yet.
         // Append only once the answer rules out both echoes — a mid-plan send
         // is queued, and a child turn that started while this POST was in
         // flight is injected mid-turn, each of which brings its own bubble.
         // Addressed to the SENDING slot, not the active one: the user can
         // switch sessions while the POST is in flight, and this text belongs to
         // the transcript it was typed into (same reason `steer_push` uses this).
-        if (slot) {
+        if (slot && (!pair || !selectSlotMessages(store.getState(), slot).some(m => m.meta?.sendId === sendId))) {
           dispatch(appendSlotMessage({
             slot,
             message: { role: 'user', content: displayTxt, cls: '', ts: new Date().toISOString(), meta: metaPayload },

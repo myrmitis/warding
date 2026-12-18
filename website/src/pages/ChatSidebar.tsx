@@ -3692,7 +3692,7 @@ function ChatSidebar({
         when: !!s.review_status && s.review_status !== 'writing' && !s.running,
         build: () => (
           <div className={ROW_STATUS_LINE_CLS}>
-            <GitMerge size={ROW_ICON_PX} className="text-accent shrink-0" aria-hidden />
+            <GitMerge className="lucide-inline text-accent shrink-0" aria-hidden />
             <span className="truncate font-medium text-accent">
               {s.review_status === 'ready' ? i18nT('studio.ready') : s.review_status === 'running' ? i18nT('studio.reviewing') : i18nT('studio.skipped')}
             </span>

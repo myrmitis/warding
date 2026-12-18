@@ -76,11 +76,7 @@ class Desk:
             return self.notice
         if self.history:
             head = self.history[0]
-            if (
-                head["project"] == project
-                and head["author"] == author
-                and not head["decision"]
-            ):
+            if head["project"] == project and head["author"] == author and not head["decision"]:
                 return "ready"
         return ""
 
@@ -117,11 +113,7 @@ def _slot(request: web.Request, key: str) -> Any:
         raise ReviewError("unavailable")
     if slot._harness_backend not in _OTHER or not slot.project:
         raise ReviewError("unavailable")
-    if (
-        getattr(slot, "linked_session_key", "")
-        or ":" in key
-        and not key.startswith("dashboard:")
-    ):
+    if getattr(slot, "linked_session_key", "") or ":" in key and not key.startswith("dashboard:"):
         raise ReviewError("unavailable")
     return slot
 
@@ -167,9 +159,7 @@ def _repository(project: str) -> tuple[Path, Path, list[str], dict[str, str]]:
     }
     if _repo_declares_filter_driver(git, str(root), env):
         raise ReviewError("scope")
-    rc, top, truncated = _run_git_bounded(
-        [*git, "rev-parse", "--show-toplevel"], str(root), env, 5
-    )
+    rc, top, truncated = _run_git_bounded([*git, "rev-parse", "--show-toplevel"], str(root), env, 5)
     if rc or truncated or not top.strip():
         raise ReviewError("scope")
     repo = Path(top.rstrip("\n")).resolve()
@@ -268,9 +258,7 @@ def _prompt(scope: dict) -> str:
         '[{"file":"exact key in files","side":"new","line":1,"title":"Short issue","detail":"Reproduction and fix"}]}. '
         'Use an actual positive line in a hunk on side "new" or "old". Up to 8 findings. '
         "Return [] for findings if there are no concrete issues. Use the language of the goal.\n"
-        + json.dumps(
-            {"goal": scope["goal"], "files": scope["files"]}, ensure_ascii=False
-        )
+        + json.dumps({"goal": scope["goal"], "files": scope["files"]}, ensure_ascii=False)
     )
 
 
@@ -325,9 +313,7 @@ def _parse(text: str, files: dict[str, str]) -> dict:
 
 def _make_reviewer(reviewer: str, cwd: str) -> Any:
     factory = build_provider_factory(WardingConfig.load())
-    return factory(
-        f"review:{uuid4().hex}", agent="warding", cwd=cwd, acp_backend_override=reviewer
-    )
+    return factory(f"review:{uuid4().hex}", agent="warding", cwd=cwd, acp_backend_override=reviewer)
 
 
 async def _opinion(scope: dict) -> dict:
@@ -445,9 +431,7 @@ async def fix_message(request: web.Request, slot: Any, data: dict) -> PendingFix
 
 def _tracked(project: str) -> tuple[str, list[str]]:
     root, repo, git, env = _repository(project)
-    rc, head, bad = _run_git_bounded(
-        [*git, "rev-parse", "--verify", "HEAD"], str(repo), env, 4
-    )
+    rc, head, bad = _run_git_bounded([*git, "rev-parse", "--verify", "HEAD"], str(repo), env, 4)
     if rc or bad or not re.fullmatch("[0-9a-f]{40,64}", head.strip()):
         raise ReviewError("scope")
     rc, names, bad = _run_git_bounded(
@@ -551,9 +535,7 @@ class Pair:
             if not paths:
                 desk.notice = "unchanged"
                 return
-            scope = await asyncio.to_thread(
-                _snapshot, self.project, self.author, paths, ""
-            )
+            scope = await asyncio.to_thread(_snapshot, self.project, self.author, paths, "")
             if not current() or await asyncio.to_thread(_tracked, self.project) != (
                 head,
                 paths,
@@ -562,9 +544,7 @@ class Pair:
             if not current():
                 raise ReviewError("changed")
             opinion = await asyncio.wait_for(_opinion(scope), _TIMEOUT)
-            refreshed = await asyncio.to_thread(
-                _snapshot, self.project, self.author, paths, ""
-            )
+            refreshed = await asyncio.to_thread(_snapshot, self.project, self.author, paths, "")
             if (
                 refreshed["revision"] != scope["revision"]
                 or await asyncio.to_thread(_tracked, self.project) != (head, paths)

@@ -182,8 +182,11 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
     agent = body.get("agent", "")
     slot_name = body.get("slot")
     if "pair" in body and (
-        not isinstance(slot_name, str) or slot_name not in state._slots
-        or "review_fix" in body or body.get("steer") or not message
+        not isinstance(slot_name, str)
+        or slot_name not in state._slots
+        or "review_fix" in body
+        or body.get("steer")
+        or not message
         or request.query.get("ws") != "1"
     ):
         from warding.dashboard.review import failure

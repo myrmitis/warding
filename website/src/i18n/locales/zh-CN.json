@@ -12896,7 +12896,7 @@
     "load": "负载",
     "loadHint": "1 分钟平均负载，不是 CPU 使用率",
     "memory": "内存：共 {{total}} GiB，已用 {{used}} GiB",
-    "needsPreview": "版本或范围已变。请在「第二意见」中手动选择文件。",
+    "needsPreview": "版本或范围已变。请在“第二意见”中手动选择文件。",
     "open": "查看审查",
     "pair": "本轮协作",
     "ready": "审查已完成",

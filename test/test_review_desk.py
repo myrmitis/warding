@@ -72,9 +72,7 @@ def fixture(tmp_path, monkeypatch):
         _review_desk=None,
     )
     author = SimpleNamespace(backend="codex")
-    sessions = SimpleNamespace(
-        get_provider=lambda _: author, get_mirror_link=lambda _: None
-    )
+    sessions = SimpleNamespace(get_provider=lambda _: author, get_mirror_link=lambda _: None)
     state = SimpleNamespace(_slots={"alpha": slot}, sessions=sessions, subagents=None)
     state.push_slots_update = Mock()
     state.get_or_create_slot = Mock(return_value=slot)
@@ -84,18 +82,14 @@ def fixture(tmp_path, monkeypatch):
         if "rev-parse" in args:
             return 0, str(tmp_path), False
         assert (
-            args[-2:] == ["--", NAME]
-            and "--no-ext-diff" in args
-            and "--literal-pathspecs" in args
+            args[-2:] == ["--", NAME] and "--no-ext-diff" in args and "--literal-pathspecs" in args
         )
         return 0, patch[0], False
 
     monkeypatch.setattr(review, "_run_git_bounded", git)
     monkeypatch.setattr(review, "_repo_declares_filter_driver", lambda *_: False)
     monkeypatch.setattr(review, "sel", Mock())
-    monkeypatch.setattr(
-        review, "provider_backend", lambda p: getattr(p, "backend", None)
-    )
+    monkeypatch.setattr(review, "provider_backend", lambda p: getattr(p, "backend", None))
     reviewer = Reviewer("claude")
     factory = Mock(return_value=reviewer)
     monkeypatch.setattr(review, "_make_reviewer", factory)
@@ -126,9 +120,7 @@ async def review_request(client, f):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("author", "other"), [("codex", "claude"), ("claude", "codex")]
-)
+@pytest.mark.parametrize(("author", "other"), [("codex", "claude"), ("claude", "codex")])
 async def test_end_to_end(fixture, author, other):
     f = fixture
     f.author.backend = f.slot._harness_backend = author
@@ -144,12 +136,9 @@ async def test_end_to_end(fixture, author, other):
         assert f.slot._review_desk.status("/elsewhere", author) == ""
         assert record["reviewer"] == other and record["findings"] == ANSWER["findings"]
         assert (
-            f.factory.call_args.args[0] == other
-            and f.factory.call_args.args[1] != f.slot.project
+            f.factory.call_args.args[0] == other and f.factory.call_args.args[1] != f.slot.project
         )
-        assert "Preserve drafts" in f.reviewer.prompts[
-            0
-        ] and "not in the result" not in str(record)
+        assert "Preserve drafts" in f.reviewer.prompts[0] and "not in the result" not in str(record)
         f.reviewer.shutdown.assert_awaited_once()
         req = SimpleNamespace(app=f.app, headers={}, get=lambda name, default: default)
         action = {"id": record["id"], "picks": [0]}
@@ -184,9 +173,7 @@ async def test_stale_never_sent_or_accepted(fixture):
         )
         assert res.status == 409 and (await res.json())["reason"] == "changed"
         f.patch[0] = PATCH
-        assert (
-            await client.post(URL, json={"action": "accept", "id": record["id"]})
-        ).status == 200
+        assert (await client.post(URL, json={"action": "accept", "id": record["id"]})).status == 200
 
 
 @pytest.mark.asyncio
@@ -237,9 +224,7 @@ def test_no_private_or_escaped_files(fixture, path):
 )
 def test_only_real_anchors(issue):
     with pytest.raises(review.ReviewError, match="invalid"):
-        review._parse(
-            json.dumps({**ANSWER, "findings": [{**NOTE, **issue}]}), {NAME: PATCH}
-        )
+        review._parse(json.dumps({**ANSWER, "findings": [{**NOTE, **issue}]}), {NAME: PATCH})
 
 
 @pytest.fixture
@@ -252,9 +237,7 @@ def paired(fixture, monkeypatch):
     f.slot.messages = [f.marker, {"role": "assistant", "content": "author only"}]
     f.head = "a" * 40
     f.names = []
-    f.request = SimpleNamespace(
-        app=f.app, headers={}, get=lambda name, default: default
-    )
+    f.request = SimpleNamespace(app=f.app, headers={}, get=lambda name, default: default)
     f.data = {"author": f.author.backend, "project": f.slot.project}
     previous = review._run_git_bounded
 
@@ -271,9 +254,7 @@ def paired(fixture, monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("author", "other"), [("codex", "claude"), ("claude", "codex")]
-)
+@pytest.mark.parametrize(("author", "other"), [("codex", "claude"), ("claude", "codex")])
 async def test_pair_one_turn(paired, author, other):
     f = paired
     f.reviewer.backend = other

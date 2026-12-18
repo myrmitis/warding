@@ -113,6 +113,7 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           await composer.press('Enter')
           expect((await accepted).ok()).toBeTruthy()
           writeFileSync(source, 'drafts.set(next.id, text) // [[REVIEW_DESK]]')
+          await expect(page.getByText('Check the outgoing draft [[SLOW]]', { exact: true })).toHaveCount(1)
           await expect(page.getByRole('button', { name: 'See review' })).toBeVisible({ timeout: 30000 })
           await expect(page.getByRole('button', { name: 'Draft goes to the wrong chat', exact: true })).toBeVisible()
           await page.reload()
