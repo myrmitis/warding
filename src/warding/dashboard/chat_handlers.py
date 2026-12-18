@@ -316,6 +316,14 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
         slot.theme_consent = theme_consent
         slot.theme_consent_sha = theme_consent_sha
 
+    if "review_fix" in body:
+        from warding.dashboard.review import ReviewError, failure, fix_message
+
+        try:
+            message = await fix_message(request, slot, body["review_fix"])
+        except ReviewError as exc:
+            return failure(str(exc))
+
     if not message:
         # One guard, above every dispatch branch. An empty wire text reaches
         # here only from programmatic callers (app tokens, curl, integrations)

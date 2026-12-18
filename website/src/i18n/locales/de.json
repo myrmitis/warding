@@ -12918,6 +12918,29 @@
     "toggleSaveFailed": "Deine Telemetrie-Auswahl konnte nicht gespeichert werden. Versuche es erneut.",
     "envOverrideWithSettingRef": "Der Heartbeat ist deaktiviert, weil <settingRef/> in dieser Umgebung gesetzt ist. Entferne die Variable, um Telemetrie hier zu verwalten."
   },
+  "reviewDesk": {
+    "accept": "Version akzeptieren",
+    "accepted": "Lokal akzeptiert",
+    "ask": "{{agent}} fragen",
+    "busy": "Zuerst die aktuelle Runde im ursprünglichen Chat beenden.",
+    "changed": "Der Patch hat sich geändert. Vor der Entscheidung aktualisieren.",
+    "goal": "Was soll die Änderung bewirken?",
+    "invalid": "Keine verwendbare Prüfung. Keine Änderungen angefordert.",
+    "latest": "Aktuell",
+    "notice": "Auf vertrauliche Daten prüfen. {{agent}} erhält den ausgewählten Diff und das Ziel in einer neuen Sitzung, nicht den Chat. Anbieterlimits und Gebühren gelten.",
+    "optional": "Optionales Ziel",
+    "previous": "Ältere Version",
+    "reading": "{{agent}} prüft…",
+    "refresh": "Diff aktualisieren",
+    "requested": "Korrekturen angefordert",
+    "scope": "1 bis 12 erfasste Textdateien mit insgesamt unter 64 KB auswählen. Private Dateien und Geheimnisse ausschließen.",
+    "select": "Befunde zum Zurücksenden auswählen. Ohne Auswahl kann diese Version lokal akzeptiert werden.",
+    "send": "Korrekturen von {{agent}} anfordern",
+    "stop": "Prüfung stoppen",
+    "stopped": "Prüfung gestoppt.",
+    "title": "Zweitmeinung",
+    "unavailable": "{{agent}} unter Agenten und Tarife prüfen. Zur Anmeldung {{login}} ausführen."
+  },
   "settings": {
     "display": {
       "language": {
