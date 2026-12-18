@@ -12888,6 +12888,7 @@
   },
   "studio": {
     "all": "すべて",
+    "capacity": "{{value}} GiB",
     "disk": "データボリューム：{{total}} GiB 中 {{free}} GiB 空き",
     "filter": "状態でチャットを絞り込む",
     "load": "負荷",

@@ -3931,7 +3931,7 @@ function ChatSidebar({
           <div className="flex-1 min-w-0 overflow-hidden">
             <div className={`session-agent-label ${ROW_META_CLS} font-semibold truncate flex items-center gap-1 ${agentColor}`}>
               <AnimatePresence mode="wait">
-                <motion.span key={authorName || 'empty'} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className={`truncate shrink-0 ${resolvedSlotTags.length > 0 ? 'max-w-[50%]' : ''}`}>{authorName || '\u00A0'}</motion.span>
+                <motion.span key={authorName || 'empty'} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} title={authorName || undefined} className={`truncate min-w-0 ${resolvedSlotTags.length > 0 ? 'max-w-[50%]' : ''}`}>{authorName || '\u00A0'}</motion.span>
               </AnimatePresence>
               {resolvedSlotTags.length > 0 && (
                 // Every tag, each as `· <name>` tinted with the tag's own colour
@@ -4528,7 +4528,7 @@ function ChatSidebar({
           (1px border + mt-0.5 + 6px of the h-10 row around the h-7 button). */}
       <div className="flex justify-between items-center px-2 mt-0.5 h-10">
         <div className={`flex items-center gap-1.5 min-w-0 flex-1 ${collapsible && !isMobile ? 'pl-9' : 'pl-1.5'}`}>
-          {!tinyHeader && <span className="sessions-panel-title text-sm font-semibold text-text-strong tracking-[.04em] truncate">{i18nT('pages.chatSidebar.sessions')}</span>}
+          {!tinyHeader && <span title={i18nT('pages.chatSidebar.sessions')} className="sessions-panel-title min-w-0 text-sm font-semibold text-text-strong tracking-[.04em] truncate">{i18nT('pages.chatSidebar.sessions')}</span>}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <DropdownMenu>
@@ -4786,14 +4786,14 @@ function ChatSidebar({
 
       <div className="desk-views" role="group" aria-label={i18nT('studio.filter')}>
         <button type="button" aria-pressed={deskView === 'all'} onClick={() => setDeskView('all')}>
-          <span>{i18nT('studio.all')}</span>
+          <span className="min-w-0" title={i18nT('studio.all')}>{i18nT('studio.all')}</span>
         </button>
         <button type="button" aria-pressed={deskView === 'waiting'} onClick={() => setDeskView('waiting')}>
-          <span>{i18nT('studio.waiting')}</span>
+          <span className="min-w-0" title={i18nT('studio.waiting')}>{i18nT('studio.waiting')}</span>
           {deskCounts.waiting > 0 && <b>{fmtNumber(deskCounts.waiting)}</b>}
         </button>
         <button type="button" aria-pressed={deskView === 'working'} onClick={() => setDeskView('working')}>
-          <span>{i18nT('studio.working')}</span>
+          <span className="min-w-0" title={i18nT('studio.working')}>{i18nT('studio.working')}</span>
           {deskCounts.working > 0 && <b>{fmtNumber(deskCounts.working)}</b>}
         </button>
       </div>

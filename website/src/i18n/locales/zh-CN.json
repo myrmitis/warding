@@ -12888,6 +12888,7 @@
   },
   "studio": {
     "all": "全部",
+    "capacity": "{{value}} GiB",
     "disk": "数据卷：共 {{total}} GiB，可用 {{free}} GiB",
     "filter": "按活动筛选对话",
     "load": "负载",

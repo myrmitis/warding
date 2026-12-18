@@ -87,7 +87,7 @@ function renderSidebar(slots: React.ComponentProps<typeof ChatSidebar>['slots'] 
       subagentRunning: {}, subagentDetails: {}, subagentText: {},
       sessionDefaultColor: null, sessionColorsMode: 'tint', sessionColorsPalette: 'horizon', sessionColorsIntensity: 'clear',
     } as unknown as RootState['dashboard'],
-    chat: { activeSlot: null } as unknown as RootState['chat'],
+    chat: { activeSlot: null, slotStatusDetail: {} } as unknown as RootState['chat'],
   })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   qc.setQueryData(['chat-folders'], [])

@@ -2557,7 +2557,14 @@ export default function App() {
               if (!metricsOpen) {
                 segments.push(<button key="metrics" className={`${seg} text-muted hover:text-text`} onClick={() => { setMetricsOpen(true); safeSetItem('mc-topbar-metrics', '1') }} title={i18nT('app.system_metrics')} aria-label={i18nT('app.system_metrics')} aria-pressed={false}><AudioWaveform size={12} /></button>)
               } else if (!sysMetrics || sysMetricsStale) {
-                if (sysMetricsStale) segments.push(<button key="metrics" className={`${seg} text-danger text-[11px]`} title={i18nT('app.click_to_hide')} onClick={() => { setMetricsOpen(false); safeSetItem('mc-topbar-metrics', '0') }}><AudioWaveform size={11} /> {i18nT('app.metrics_unavailable')}</button>)
+                if (sysMetricsStale) {
+                  const failed = sysMetrics && sysMetricsError
+                  const hint = failed ? i18nT('app.metrics_are_stale_latest_fetch_failed') : i18nT('app.metrics_unavailable')
+                  segments.push(<button key="metrics" className={`${seg} text-danger text-[11px]`} title={`${hint} — ${i18nT('app.click_to_hide')}`} onClick={() => { setMetricsOpen(false); safeSetItem('mc-topbar-metrics', '0') }}>
+                    <AudioWaveform size={11} /> {i18nT('app.metrics_unavailable')}
+                    {failed && <span className="sr-only">{i18nT('app.stale_fetch_failing')}</span>}
+                  </button>)
+                }
               } else {
                 // Validity is decided on the RAW frame; formatting happens on a
                 // sanitized copy. A `memTotal > 0` check says nothing about

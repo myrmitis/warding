@@ -5399,6 +5399,7 @@
   },
   "studio": {
     "all": "All",
+    "capacity": "{{value}} GiB",
     "disk": "Data volume: {{free}} of {{total}} GiB free",
     "filter": "Filter chats by activity",
     "load": "Load",

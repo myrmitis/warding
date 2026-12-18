@@ -18,6 +18,10 @@ import type { SessionStorageReport, SystemData } from '../../types'
 import type { PlaneState } from '../SystemPage'
 import SessionStorageScreen from './SessionStorageScreen'
 
+function fmtGiB(value: number) {
+  return i18nT('studio.capacity', { value: fmtNumber(value, { maximumFractionDigits: 1 }) })
+}
+
 type Resource = 'cpu' | 'memory' | 'disk' | 'network'
 
 /** Rolling history length — ~60s at 2s poll interval. */
@@ -435,7 +439,7 @@ function ResourceSubtitle({ d, resource }: { d: SystemData | null; resource: Res
         <>
           {i18nT('pages.performanceTab.memory_subtitle', {
             size: isMetricNumber(d.mem_total_gb)
-              ? fmtNumber(d.mem_total_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB'
+              ? fmtGiB(d.mem_total_gb)
               : '—',
           })}
         </>
@@ -445,7 +449,7 @@ function ResourceSubtitle({ d, resource }: { d: SystemData | null; resource: Res
         <>
           {i18nT('pages.performanceTab.disk_subtitle', {
             size: isMetricNumber(d.disk_total_gb)
-              ? fmtNumber(d.disk_total_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB'
+              ? fmtGiB(d.disk_total_gb)
               : '—',
           })}
         </>
@@ -483,17 +487,17 @@ function ResourceStats({ d, resource }: { d: SystemData | null; resource: Resour
     case 'memory':
       return (
         <>
-          <Stat label={i18nT('pages.performanceTab.total')} value={isMetricNumber(d.mem_total_gb) ? fmtNumber(d.mem_total_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB' : '—'} />
-          <Stat label={i18nT('pages.performanceTab.used')} value={isMetricNumber(d.mem_used_gb) ? fmtNumber(d.mem_used_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB' : '—'} />
-          <Stat label={i18nT('pages.performanceTab.free')} value={isMetricNumber(d.mem_free_gb) ? fmtNumber(d.mem_free_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB' : '—'} />
+          <Stat label={i18nT('pages.performanceTab.total')} value={isMetricNumber(d.mem_total_gb) ? fmtGiB(d.mem_total_gb) : '—'} />
+          <Stat label={i18nT('pages.performanceTab.used')} value={isMetricNumber(d.mem_used_gb) ? fmtGiB(d.mem_used_gb) : '—'} />
+          <Stat label={i18nT('pages.performanceTab.free')} value={isMetricNumber(d.mem_free_gb) ? fmtGiB(d.mem_free_gb) : '—'} />
           <Stat label={i18nT('pages.performanceTab.gateway_rss')} value={fmtUnit(d.proc_mem_mb, 'megabyte', { maximumFractionDigits: 0 })} />
         </>
       )
     case 'disk':
       return (
         <>
-          <Stat label={i18nT('pages.performanceTab.total')} value={isMetricNumber(d.disk_total_gb) ? fmtNumber(d.disk_total_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB' : '—'} />
-          <Stat label={i18nT('pages.performanceTab.free')} value={isMetricNumber(d.disk_free_gb) ? fmtNumber(d.disk_free_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB' : '—'} />
+          <Stat label={i18nT('pages.performanceTab.total')} value={isMetricNumber(d.disk_total_gb) ? fmtGiB(d.disk_total_gb) : '—'} />
+          <Stat label={i18nT('pages.performanceTab.free')} value={isMetricNumber(d.disk_free_gb) ? fmtGiB(d.disk_free_gb) : '—'} />
           <Stat
             label={i18nT('pages.performanceTab.used_pct')}
             value={

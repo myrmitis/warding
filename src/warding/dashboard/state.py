@@ -79,6 +79,7 @@ if TYPE_CHECKING:
         TaskRunner,
     )
     from warding.dashboard.loop_watchdog import LoopStallWatchdog  # noqa: F401
+    from warding.dashboard.review import Desk
     from warding.messaging.transport import MessagingTransport  # noqa: F401
     from warding.power import SleepInhibitor  # noqa: F401
     from warding.slack.outbound import PostedOptions  # noqa: F401
@@ -3272,7 +3273,7 @@ class _ChatSlot:
         # composer can name the harness actually answering, which is not the
         # configured one once ``agent.acp_backend`` changes under an open chat.
         self._harness_backend: str | None = None
-        self._review_desk = None
+        self._review_desk: Desk | None = None
         # Hang-attribution snapshot stashed by _run_chat's finally just before
         # _acp_client is dropped; read by finish_turn_task when the dashboard
         # ceiling cut the turn (warding.turn.timeout.cause).

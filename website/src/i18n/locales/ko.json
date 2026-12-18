@@ -12888,6 +12888,7 @@
   },
   "studio": {
     "all": "전체",
+    "capacity": "{{value}} GiB",
     "disk": "데이터 볼륨: {{total}} GiB 중 {{free}} GiB 여유",
     "filter": "활동별 채팅 필터",
     "load": "부하",

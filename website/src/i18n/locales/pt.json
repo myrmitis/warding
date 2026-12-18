@@ -13224,6 +13224,7 @@
   },
   "studio": {
     "all": "Tudo",
+    "capacity": "{{value}} GiB",
     "disk": "Volume de dados: {{free}} de {{total}} GiB livres",
     "filter": "Filtrar conversas por atividade",
     "load": "Carga",

@@ -13056,6 +13056,7 @@
   },
   "studio": {
     "all": "Alle",
+    "capacity": "{{value}} GiB",
     "disk": "Datenvolume: {{free}} von {{total}} GiB frei",
     "filter": "Chats nach Aktivität filtern",
     "load": "Last",

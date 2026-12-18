@@ -122,9 +122,8 @@ describe('chat sidebar — no Split View entry', () => {
     const onOpenSplit = vi.fn()
     const { queryByText, container } = renderSidebar({ splitEnabled: true, splitActive: true, onOpenSplit })
     expect(queryByText(/split view/i)).toBeNull()
-    // aria-pressed was the pinned entry's toggle marker — nothing in the
-    // sidebar header claims that state now.
-    expect(container.querySelectorAll('[aria-pressed="true"]').length).toBe(0)
+    // The activity filter is a separate toggle group, not a pinned split control.
+    expect(container.querySelectorAll('[aria-pressed="true"]:not(.desk-views button)').length).toBe(0)
     expect(onOpenSplit).not.toHaveBeenCalled()
   })
 })

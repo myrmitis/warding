@@ -13224,6 +13224,7 @@
   },
   "studio": {
     "all": "Tutti",
+    "capacity": "{{value}} GiB",
     "disk": "Volume dati: {{free}} su {{total}} GiB liberi",
     "filter": "Filtra chat per attività",
     "load": "Carico",
