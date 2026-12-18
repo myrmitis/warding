@@ -198,13 +198,22 @@ requested tool approvals can be answered.
 
 ### 5. Let Codex implement and Claude review
 
-**In Warding:** sign in to both agents. After either one changes a tracked
-file in a Git project, open [Second opinion](https://warding.dev/quickstart/#review)
-in the chat header. Check the diff for secrets and choose files to share.
-The other agent gets a fresh review session with the selected patch and your
-optional goal. Click a finding to see its line. Ask the original agent for
-selected fixes, or accept the revision locally without committing anything.
-Refresh if the patch changes. Both providers’ usage limits apply.
+**In Warding:** sign in to both agents. Start in a regular chat with a clean
+Git project. Turn on [Pair this turn](https://warding.dev/quickstart/#review)
+above the message box and ask either agent for an uncommitted edit. Warding
+asks the other agent to review all tracked edits in that folder after this
+turn. The reviewer gets the diff, not the chat. Use a project you can share
+and avoid parallel edits to the same folder: they could be included too.
+
+**To choose files yourself**, leave pairing off and open **Second opinion**
+in the chat header after the edit. Check the diff for secrets, select files
+and add an optional goal. Both modes compare staged and unstaged edits with
+HEAD, up to 12 tracked text files and 64 KB. Provider limits and fees apply.
+
+**Find the result** under **Needs you**. Open **See review**, click a finding
+to inspect its line and send selected fixes back to the original agent. You
+can accept the revision locally without committing anything. Refresh if the
+patch changes. Each chat keeps its last four reviews in memory.
 
 **From the CLI:** try a small shared-file workflow in a **new disposable repository** under
 `~/workspace`, one of the default allowed roots for delegated work:

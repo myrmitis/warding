@@ -15,7 +15,7 @@ import { faqPage, organization, softwareApplication, webSite, type FaqPart } fro
 import lookout from "../assets/lookout.png";
 
 const title = "Warding — Code review with Codex and Claude Code on Mac";
-const description = "Have Claude Code review a Codex change or swap roles. Send selected fixes back to the original chat, without copying prompts. Free, open-source Mac beta.";
+const description = "Pair Codex with Claude Code for automatic review. Check findings by line and send selected fixes back to the original chat. Free, open-source Mac beta.";
 const featured = ["codex", "claude", "cursor", "goose", "opencode"];
 const words = (text: string): FaqPart => ({ kind: "text", text });
 const code = (text: string): FaqPart => ({ kind: "code", text });
@@ -34,7 +34,7 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
   {
     q: "What does the second agent see?",
     parts: [
-      words("Warding sends the selected Git diff and your optional goal to a fresh review session, not the author’s chat. Inspect the diff for secrets first. Warding checks for changes before sending your chosen findings back. "),
+      words("The reviewer gets a fresh session without the author’s chat. Pair this turn sends all tracked edits in your project folder after one task. For more control, use Second opinion to preview the diff, choose files and add a goal. "),
       link("/quickstart/#review", "Try Second opinion"),
       words("."),
     ],
@@ -83,7 +83,7 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
       <div class="wrap">
         <div class="intro">
           <h1 id="headline">{site.reviewHeadline[0]}<br /><em>{site.reviewHeadline[1]}</em></h1>
-          <p class="promise">Ask Claude Code to review a Codex change, or swap roles. Send only the fixes you choose back to the original chat without copying a prompt.</p>
+          <p class="promise">Pair Codex and Claude Code on one task. Warding hands the change to the other agent for review, then sends back only the fixes you choose.</p>
           <div class="actions">
             <Download />
             <button class="handoff" type="button" hidden data-url={`${site.domain}/quickstart/`}>

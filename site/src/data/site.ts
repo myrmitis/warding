@@ -13,8 +13,8 @@ export const beta = {
   release: `${githubRepo}/releases/tag/${tag}`,
   download: `${assets}/${filename}`,
   sums: `${assets}/SHA256SUMS`,
-  sha256: "4a859d7ff6d308a39bfe230057cb00d1edf6115502d49f8b5f0b07d3378adfed",
-  summary: "Ask Codex or Claude Code to review the other agent’s change and send selected fixes back to the original chat. Model menus refresh automatically.",
+  sha256: "e5153c90f473492a92412804f14492b8834bd354b535209166ff58f9b1119916",
+  summary: "Pair one task with a review by the other agent. Find reviews and approvals in Needs you, and send selected fixes back to the original chat. Mac resource readings now use native counters.",
 } as const;
 
 export const site = {
