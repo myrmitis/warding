@@ -1,6 +1,6 @@
 const githubRepo = "https://github.com/myrmitis/warding";
-const version = "0.5.0";
-const tag = `macos-${version}-beta.1`;
+const version = "0.5.1";
+const tag = `macos-${version}-beta.2`;
 const filename = `Warding-${version}-universal.dmg`;
 const assets = `${githubRepo}/releases/download/${tag}`;
 
@@ -9,12 +9,12 @@ export const beta = {
   tag,
   version,
   filename,
-  released: "2026-12-13",
+  released: "2026-12-18",
   release: `${githubRepo}/releases/tag/${tag}`,
   download: `${assets}/${filename}`,
   sums: `${assets}/SHA256SUMS`,
-  sha256: "d7018d4bf7dc64f0a737f49b27c795ed2e27ec71ab18a4d0c3b2f168e11f57b1",
-  summary: "Choose a default agent for new chats. Open chats keep their original agent, model menu and capacity meter.",
+  sha256: "4a859d7ff6d308a39bfe230057cb00d1edf6115502d49f8b5f0b07d3378adfed",
+  summary: "Ask Codex or Claude Code to review the other agent’s change and send selected fixes back to the original chat. Model menus refresh automatically.",
 } as const;
 
 export const site = {
@@ -27,6 +27,7 @@ export const site = {
   nightsVerified: false,
   installOneLiner: "",
   tagline: "Switch agents. Keep your place.",
+  reviewHeadline: ["One writes.", "One reviews."],
   claim: "Warding brings your coding agents together in one Mac app.",
   cli: "warding",
   links: {

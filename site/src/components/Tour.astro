@@ -2,12 +2,19 @@
 import { Image } from "astro:assets";
 import ArrowRight from "@lucide/astro/icons/arrow-right";
 import ArrowUpRight from "@lucide/astro/icons/arrow-up-right";
+import reviewShot from "../assets/shots/second-opinion.png";
 import agentShot from "../assets/shots/agent-picker.png";
 import modelShot from "../assets/shots/chat-models.png";
 import calendarShot from "../assets/shots/default-schedule-calendar.png";
 import worldsShot from "../assets/shots/default-worlds-office.png";
 
 const scenes = [
+  {
+    label: "Get a second opinion",
+    text: "Choose the files to share. Click a finding to see the line it refers to, then send only the fixes you want back to the author.",
+    src: reviewShot, alt: "A review of a Codex change with the draft bug on line 15 highlighted and selected for a fix.",
+    caption: "Codex and Claude Code · 2026-12-17 · Example diff and review, no live provider",
+  },
   {
     label: "Choose the next agent",
     text: "Pick Claude Code beside the message box. New chats will use Claude Code, but the open Codex conversation stays with Codex.",

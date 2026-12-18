@@ -2,15 +2,15 @@
   <img src="assets/banner.svg" alt="Warding. Switch agents. Keep your place." width="100%">
 </p>
 
-**Warding brings your coding agents together in one Mac app.** Pick Claude Code for your
-next chat and come back to the same Codex conversation, with its original
-agent and model menu.
+**Warding brings your coding agents together in one Mac app.** Ask Claude Code
+to review a Codex change, or swap roles. Send the fixes you select back to
+the original chat without copying prompts.
 
-**[Download for Mac](https://github.com/myrmitis/warding/releases/download/macos-0.5.0-beta.1/Warding-0.5.0-universal.dmg)** ·
+**[Download for Mac](https://github.com/myrmitis/warding/releases/download/macos-0.5.1-beta.2/Warding-0.5.1-universal.dmg)** ·
 [First chat](https://warding.dev/quickstart/) ·
-[Release notes and checksum](https://github.com/myrmitis/warding/releases/tag/macos-0.5.0-beta.1)
+[Release notes and checksum](https://github.com/myrmitis/warding/releases/tag/macos-0.5.1-beta.2)
 
-Free 0.5.0 beta for Apple silicon and Intel, by Myrmitis. Bring an installed,
+Free 0.5.1 beta for Apple silicon and Intel, by Myrmitis. Bring an installed,
 signed-in coding agent. Stay with your tasks: approvals are opt-in, native
 operations have a [policy-protection gap](https://github.com/myrmitis/warding/issues/18),
 and overnight runs are unverified.
@@ -198,7 +198,15 @@ requested tool approvals can be answered.
 
 ### 5. Let Codex implement and Claude review
 
-First try a small shared-file workflow in a **new disposable repository** under
+**In Warding:** sign in to both agents. After either one changes a tracked
+file in a Git project, open [Second opinion](https://warding.dev/quickstart/#review)
+in the chat header. Check the diff for secrets and choose files to share.
+The other agent gets a fresh review session with the selected patch and your
+optional goal. Click a finding to see its line. Ask the original agent for
+selected fixes, or accept the revision locally without committing anything.
+Refresh if the patch changes. Both providers’ usage limits apply.
+
+**From the CLI:** try a small shared-file workflow in a **new disposable repository** under
 `~/workspace`, one of the default allowed roots for delegated work:
 
 ```bash
