@@ -12,11 +12,11 @@
 }
 
 :is([data-theme='warding-light'], [data-theme='warding-dark']) .review-desk {
-  --font-body: 'Warding Sans', sans-serif;
+  --font-body: var(--script-fallbacks), 'Warding Sans', sans-serif;
   font-family: var(--font-body);
 }
 :is([data-theme='warding-light'], [data-theme='warding-dark']) .review-desk .review-heading {
-  font-family: 'Warding Display', serif;
+  font-family: var(--script-fallbacks), 'Warding Display', serif;
   font-variation-settings: 'opsz' 80;
   font-weight: 530;
   font-size: clamp(23px, 2vw, 29px);

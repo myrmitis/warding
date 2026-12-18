@@ -12771,7 +12771,7 @@
     "stop": "검토 중지",
     "stopped": "검토를 중지했습니다.",
     "title": "두 번째 의견",
-    "unavailable": "에이전트 및 요금제에서 {{agent}}을 확인하고 {{login}} 명령으로 로그인하세요."
+    "unavailable": "에이전트 및 요금제에서 {{agent}} 상태를 확인하고 {{login}} 명령으로 로그인하세요."
   },
   "settings": {
     "display": {
