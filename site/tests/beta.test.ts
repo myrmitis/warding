@@ -61,3 +61,13 @@ it("takes each featured agent to its launch details and feature evidence", () =>
     expect(log).toContain(`id="${id}-chat"`);
   }
 });
+
+it("describes the opt-in handoff, review queue and sharing boundary", () => {
+  const guide = read("quickstart/index.html");
+  for (const label of ["Pair this turn", "Needs you", "See review", "Second opinion"]) {
+    expect(guide).toContain(label);
+  }
+  const privacy = read("privacy/index.html");
+  expect(privacy).toContain("without another confirmation");
+  expect(privacy).toContain("concurrent changes");
+});

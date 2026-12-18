@@ -5,15 +5,27 @@ import ArrowUpRight from "@lucide/astro/icons/arrow-up-right";
 import reviewShot from "../assets/shots/second-opinion.png";
 import agentShot from "../assets/shots/agent-picker.png";
 import modelShot from "../assets/shots/chat-models.png";
-import calendarShot from "../assets/shots/default-schedule-calendar.png";
-import worldsShot from "../assets/shots/default-worlds-office.png";
+import pairShot from "../assets/shots/pair-turn.png";
+import queueShot from "../assets/shots/needs-you.png";
 
 const scenes = [
   {
-    label: "Get a second opinion",
-    text: "Choose the files to share. Click a finding to see the line it refers to, then send only the fixes you want back to the author.",
-    src: reviewShot, alt: "A review of a Codex change with the draft bug on line 15 highlighted and selected for a fix.",
-    caption: "Codex and Claude Code · 2026-12-17 · Example diff and review, no live provider",
+    label: "Pair a task",
+    text: "Start in a clean Git project. Turn on Pair this turn and describe the change once. When the first agent finishes, the other reviews the tracked edits without reading your chat.",
+    src: pairShot, alt: "Pair this turn enabled for a Codex task, with Claude Code as the reviewer.",
+    caption: "Codex and Claude Code · 2026-12-17 · Example task, simulated agent responses",
+  },
+  {
+    label: "Find what needs you",
+    text: "Switch to a different project. The Needs you filter collects finished reviews, approval requests and chats waiting for your input.",
+    src: queueShot, alt: "The Needs you filter with a review ready and the first finding above the composer.",
+    caption: "Codex and Claude Code · 2026-12-17 · Example workspace, simulated agent responses",
+  },
+  {
+    label: "Send back a fix",
+    text: "Open a finding to see the exact line. Choose which fixes to send back to the original agent. Nothing is committed or merged by accepting a review.",
+    src: reviewShot, alt: "The review panel highlights the draft bug on line 3, with one fix selected to send back to Codex.",
+    caption: "Codex and Claude Code · 2026-12-17 · Example review, simulated agent responses",
   },
   {
     label: "Choose the next agent",
@@ -26,18 +38,6 @@ const scenes = [
     text: "Open the model menu in that earlier chat. The models, shortcuts and capacity meter still belong to the agent you started it with.",
     src: modelShot, alt: "The open Codex conversation displaying its own model menu after changing the default agent.",
     caption: "Codex dashboard · 2026-12-11 · Test models, not a live provider",
-  },
-  {
-    label: "Plan a recurring task",
-    text: "Lay out a weekly review in the schedule calendar. Stay with your first runs: overnight work hasn’t been verified in this beta.",
-    src: calendarShot, alt: "The dashboard calendar with sample jobs spread across the week.",
-    caption: "Dashboard · 2026-09-26 · Example schedule, no agent connected",
-  },
-  {
-    label: "See sessions in Agent Worlds",
-    text: "Every session gets a character. See who’s working, waiting for a decision or sitting idle in the pixel office.",
-    src: worldsShot, alt: "Agent Worlds showing four sample sessions as characters at their desks in the Office scene.",
-    caption: "Dashboard · 2026-09-26 · Example sessions, no agent connected",
   },
 ];
 ---

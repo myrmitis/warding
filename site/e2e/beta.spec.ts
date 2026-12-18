@@ -70,3 +70,17 @@ test("the review example sends a selected issue back to the author in either dir
   await review.getByRole("link").click();
   await expect(page.locator("#review")).toBeInViewport();
 });
+
+test("shows the handoff from one task to one review decision", async ({ page }) => {
+  await page.goto("/");
+  const tour = page.getByRole("region", { name: "Inside Warding" });
+  for (const name of ["Pair a task", "Find what needs you", "Send back a fix"]) {
+    const choice = tour.getByRole("button", { name });
+    await choice.click();
+    await expect(choice).toHaveAttribute("aria-pressed", "true");
+    const shot = tour.locator("figure:visible img");
+    await expect(shot).toHaveCount(1);
+    await shot.scrollIntoViewIfNeeded();
+    await expect.poll(() => shot.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  }
+});
