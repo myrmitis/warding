@@ -12886,6 +12886,18 @@
       "truncated": "…（已截断）"
     }
   },
+  "studio": {
+    "all": "全部",
+    "disk": "数据卷：共 {{total}} GiB，可用 {{free}} GiB",
+    "filter": "按活动筛选对话",
+    "load": "负载",
+    "loadHint": "1 分钟平均负载，不是 CPU 使用率",
+    "memory": "内存：共 {{total}} GiB，已用 {{used}} GiB",
+    "ready": "审查已完成",
+    "reviewing": "审查中…",
+    "waiting": "待处理",
+    "working": "运行中"
+  },
   "utils": {
     "agentSwitchFeedback": {
       "turn_in_flight": "当前有一轮对话正在进行 — 等它结束后再试。"

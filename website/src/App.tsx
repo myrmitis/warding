@@ -123,7 +123,8 @@ import WindowsTitlebarMenu from './components/WindowsTitlebarMenu'
 import { i18nT } from './i18n/t'
 import { appNavTarget } from './appNav'
 import { resolveSlotOverlays, type SlotOwners } from './apps/overlaySlots'
-import { fmtCompact, fmtPercent } from './i18n/format'
+import './studio.css'
+import { fmtCompact, fmtNumber, fmtPercent } from './i18n/format'
 
 // Lazy on purpose: the update-found popup (its policy module, Trans runtime
 // wiring, and mutation plumbing) is dead weight for every session without an
@@ -215,6 +216,7 @@ export const memColorClass = metricColor
  * makes the compiler check the guards.
  */
 type SysMetricsFrame = {
+  load?: number
   memUsed?: number
   memTotal?: number
   cpuPct?: number
@@ -235,9 +237,9 @@ type SysMetricsFrame = {
  */
 function readMetricsFrame(raw: SysMetricsFrame) {
   return {
-    cpuValid: isMetricNumber(raw.cpuPct),
-    memValid: isMetricNumber(raw.memUsed) && isMetricNumber(raw.memTotal) && raw.memTotal > 0,
-    dskValid: isMetricNumber(raw.diskTotal) && isMetricNumber(raw.diskFree) && raw.diskTotal > 0,
+    cpuValid: isMetricNumber(raw.cpuPct) && raw.cpuPct >= 0 && raw.cpuPct <= 100,
+    memValid: isMetricNumber(raw.memUsed) && isMetricNumber(raw.memTotal) && raw.memTotal > 0 && raw.memUsed >= 0 && raw.memUsed <= raw.memTotal,
+    dskValid: isMetricNumber(raw.diskTotal) && isMetricNumber(raw.diskFree) && raw.diskTotal > 0 && raw.diskFree >= 0 && raw.diskFree <= raw.diskTotal,
     m: {
       cpuPct: metricNumber(raw.cpuPct),
       memUsed: metricNumber(raw.memUsed),
@@ -1172,7 +1174,7 @@ export default function App() {
   }, [colorTheme]) // eslint-disable-line react-hooks/exhaustive-deps
   useRumPageView()
   useNotificationSound()
-  const [navCollapsed, setNavCollapsed] = useState(() => localStorage.getItem('mc-nav') === '1')
+  const [navCollapsed, setNavCollapsed] = useState(() => (localStorage.getItem('mc-nav') ?? (isMacElectron ? '1' : '0')) === '1')
   const navCollapsedRef = useRef(navCollapsed)
   navCollapsedRef.current = navCollapsed
   // Preview expand mode from the Web Preview tab collapses the left nav
@@ -1925,16 +1927,25 @@ export default function App() {
   // separate strip inset to relay to Electron — positionTrafficLights centers on
   // the header height directly. Remote panes get their own inset via `macInset`.
   const macInset = isMacElectron && !macFullscreen
-  const { data: sysMetrics, isError: sysMetricsError, dataUpdatedAt: sysMetricsUpdatedAt } = useQuery({ queryKey: ['system-metrics'], queryFn: () => api.system().then((d): SysMetricsFrame => ({ memUsed: d.mem_used_gb, memTotal: d.mem_total_gb, cpuPct: d.cpu_pct, diskTotal: d.disk_total_gb, diskFree: d.disk_free_gb, posture: d.resource_posture as 'ample' | 'tight' | 'critical' | 'unknown' | undefined, availableGb: d.resource_available_gb as number | undefined, subagentCap: d.subagent_cap as number | undefined })), refetchInterval: metricsOpen ? 30_000 : 60_000, enabled: true })
-  // Tick every 10s while widget is open so `sysMetricsStale` re-evaluates even when the query stops refetching (backgrounded tab, network drop).
+  const liveMetrics = !capsuleCollapsed && (metricsOpen || isMobile)
+  const { data: sysMetrics, isError: sysMetricsError, dataUpdatedAt: sysMetricsUpdatedAt, refetch: refreshMetrics } = useQuery({
+    queryKey: ['system-metrics'],
+    queryFn: () => api.system().then((d): SysMetricsFrame => ({
+      memUsed: d.mem_used_gb, memTotal: d.mem_total_gb, cpuPct: d.cpu_pct,
+      diskTotal: d.disk_total_gb, diskFree: d.disk_free_gb, load: d.load_1m,
+      posture: d.resource_posture, availableGb: d.resource_available_gb, subagentCap: d.subagent_cap,
+    })),
+    refetchInterval: liveMetrics ? 2500 : 30_000,
+    retry: false,
+  })
   const [, setStaleTick] = useState(0)
   useEffect(() => {
-    if (!metricsOpen) return
-    const id = setInterval(() => setStaleTick(t => t + 1), 10_000)
+    if (liveMetrics) void refreshMetrics({ cancelRefetch: false })
+    const id = setInterval(() => setStaleTick(t => t + 1), liveMetrics ? 2500 : 30_000)
     return () => clearInterval(id)
-  }, [metricsOpen])
-  // Consider metrics stale if last successful fetch was > 90s ago (3x the 30s poll interval) while the widget is open.
-  const sysMetricsStale = metricsOpen && (sysMetricsError || (sysMetricsUpdatedAt > 0 && Date.now() - sysMetricsUpdatedAt > 90_000))
+  }, [liveMetrics, refreshMetrics])
+  const sysMetricsStale = sysMetricsError ||
+    (sysMetricsUpdatedAt > 0 && Date.now() - sysMetricsUpdatedAt > (liveMetrics ? 9000 : 65_000))
 
   // Listen for dev mode changes from Settings > Developer
   useEffect(() => {
@@ -2232,6 +2243,7 @@ export default function App() {
       <div className="absolute inset-0" style={{ display: activeInstanceId === null ? 'block' : 'none' }}>
     <div
       data-testid="dashboard-shell"
+      data-workspace={isChat ? 'desk' : undefined}
       className={`relative z-[1] h-full grid ${shellEntered ? '' : 'animate-rise'} overflow-hidden bg-bg p-safe ${isMacElectron ? `mac-electron ${macFullscreen ? 'mac-fullscreen' : ''}` : ''} ${isWinElectron ? 'win-electron' : ''} ${isLinuxFramelessElectron ? 'linux-electron' : ''} ${isMobile ? 'grid-cols-[minmax(0,1fr)] grid-rows-[42px_minmax(0,1fr)]' : bottomDock ? 'grid-rows-[42px_minmax(0,1fr)_auto]' : 'grid-rows-[42px_minmax(0,1fr)]'}`}
       // Retire the entrance animation once it has played, so re-showing this
       // pane cannot replay it. Guarded on BOTH the keyframe name and the event
@@ -2525,7 +2537,7 @@ export default function App() {
               </button>
             )
             // Resource pressure indicator — always visible when tight/critical
-            if (sysMetrics?.posture && sysMetrics.posture !== 'ample' && sysMetrics.posture !== 'unknown') {
+            if (!sysMetricsStale && sysMetrics?.posture && sysMetrics.posture !== 'ample' && sysMetrics.posture !== 'unknown') {
               segments.push(
                 <span
                   key="resource-health"
@@ -2544,8 +2556,8 @@ export default function App() {
             if (!isMobile) {
               if (!metricsOpen) {
                 segments.push(<button key="metrics" className={`${seg} text-muted hover:text-text`} onClick={() => { setMetricsOpen(true); safeSetItem('mc-topbar-metrics', '1') }} title={i18nT('app.system_metrics')} aria-label={i18nT('app.system_metrics')} aria-pressed={false}><AudioWaveform size={12} /></button>)
-              } else if (!sysMetrics) {
-                if (sysMetricsError) segments.push(<button key="metrics" className={`${seg} text-danger text-[11px]`} title={i18nT('app.click_to_hide')} onClick={() => { setMetricsOpen(false); safeSetItem('mc-topbar-metrics', '0') }}><AudioWaveform size={11} /> {i18nT('app.metrics_unavailable')}</button>)
+              } else if (!sysMetrics || sysMetricsStale) {
+                if (sysMetricsStale) segments.push(<button key="metrics" className={`${seg} text-danger text-[11px]`} title={i18nT('app.click_to_hide')} onClick={() => { setMetricsOpen(false); safeSetItem('mc-topbar-metrics', '0') }}><AudioWaveform size={11} /> {i18nT('app.metrics_unavailable')}</button>)
               } else {
                 // Validity is decided on the RAW frame; formatting happens on a
                 // sanitized copy. A `memTotal > 0` check says nothing about
@@ -2556,7 +2568,7 @@ export default function App() {
                 const memPct = memValid ? m.memUsed / m.memTotal : 0
                 const dskUsed = m.diskTotal - m.diskFree
                 const dskPct = dskValid ? dskUsed / m.diskTotal : 0
-                const staleTitle = sysMetricsStale ? ` ${i18nT('app.stale_fetch_failing')}` : ''
+                const load = isMetricNumber(sysMetrics.load) && sysMetrics.load >= 0 ? fmtNumber(sysMetrics.load, { maximumFractionDigits: 2 }) : null
                 // The container query can collapse this button to a bare icon, and
                 // the per-value tooltips ride on the spans it hides — so the
                 // readings have to live on the BUTTON's own title or they become
@@ -2568,9 +2580,10 @@ export default function App() {
                   `${i18nT('app.cpu')} ${fmtPercent(cpuValid ? m.cpuPct / 100 : NaN)}`,
                   `${i18nT('app.mem')} ${fmtPercent(memValid ? memPct : NaN)}`,
                   `${i18nT('app.dsk')} ${fmtPercent(dskValid ? dskPct : NaN)}`,
+                  ...(load !== null ? [i18nT('pages.performanceTab.load_1m') + ' ' + load] : []),
                 ].join(' · ')
-                const metricsHint = sysMetricsStale ? i18nT('app.metrics_are_stale_latest_fetch_failed') : i18nT('app.click_to_hide')
-                segments.push(<button key="metrics" className={`${seg} gap-2 text-[11px] font-mono ${sysMetricsStale ? 'opacity-60' : ''}`} title={`${readings} — ${metricsHint}`} aria-pressed={true} onClick={() => { setMetricsOpen(false); safeSetItem('mc-topbar-metrics', '0') }}>
+                const metricsHint = i18nT('app.click_to_hide')
+                segments.push(<button key="metrics" className={`${seg} gap-2 text-[11px] font-mono`} title={`${readings} — ${metricsHint}`} aria-pressed={true} onClick={() => { setMetricsOpen(false); safeSetItem('mc-topbar-metrics', '0') }}>
                   {/* Both forms are rendered and the container query picks one:
                       the rung has to fire on the GROUP's width, which no JS
                       branch here can see. Collapsing to the icon (rather than
@@ -2587,10 +2600,11 @@ export default function App() {
                       change while still writing the preference. `aria-pressed`
                       carries the same distinction to assistive tech. */}
                   <AudioWaveform size={12} className="tb-narrow-only text-accent" />
-                  <span className="tb-drop-metrics flex items-center gap-2">
-                  <span className={cpuValid ? metricColor(m.cpuPct / 100) : 'text-muted'} title={cpuValid ? `CPU: ${m.cpuPct.toFixed(0)}%${staleTitle}` : i18nT('app.cpu_unavailable')}>{i18nT('app.cpu')} {cpuValid ? `${m.cpuPct.toFixed(0)}%` : '—'}</span>
-                  <span className={memValid ? metricColor(memPct) : 'text-muted'} title={memValid ? `Memory: ${m.memUsed.toFixed(1)}/${m.memTotal.toFixed(1)} GB${staleTitle}` : i18nT('app.memory_unavailable')}>{i18nT('app.mem')} {memValid ? `${(memPct * 100).toFixed(0)}%` : '—'}</span>
-                  <span className={dskValid ? metricColor(dskPct) : 'text-muted'} title={dskValid ? `Disk: ${dskUsed.toFixed(0)}/${m.diskTotal.toFixed(0)} GB${staleTitle}` : i18nT('app.disk_unavailable')}>{i18nT('app.dsk')} {dskValid ? `${(dskPct * 100).toFixed(0)}%` : '—'}</span>
+                  <span className="tb-drop-metrics desk-readings flex items-center gap-2">
+                  <span className={cpuValid ? metricColor(m.cpuPct / 100) : 'text-muted'} title={cpuValid ? i18nT('app.cpu') + ': ' + fmtPercent(m.cpuPct / 100) : i18nT('app.cpu_unavailable')}>{i18nT('app.cpu')} {fmtPercent(cpuValid ? m.cpuPct / 100 : NaN)}</span>
+                  <span className={memValid ? metricColor(memPct) : 'text-muted'} title={memValid ? i18nT('studio.memory', { used: fmtNumber(m.memUsed), total: fmtNumber(m.memTotal) }) : i18nT('app.memory_unavailable')}>{i18nT('app.mem')} {fmtPercent(memValid ? memPct : NaN)}</span>
+                  <span className={dskValid ? metricColor(dskPct) : 'text-muted'} title={dskValid ? i18nT('studio.disk', { free: fmtNumber(m.diskFree), total: fmtNumber(m.diskTotal) }) : i18nT('app.disk_unavailable')}>{i18nT('app.dsk')} {fmtPercent(dskValid ? dskPct : NaN)}</span>
+                  {load !== null && <span className="text-muted" title={i18nT('studio.loadHint')}>{i18nT('studio.load')} {load}</span>}
                   </span>
                 </button>)
               }
@@ -2598,7 +2612,7 @@ export default function App() {
             // Mobile: show metrics as a passive readout (not a button) when the
             // capsule is expanded and data is available. No independent toggle —
             // visibility is tied to the capsule expand/collapse state.
-            if (isMobile && sysMetrics) {
+            if (isMobile && sysMetrics && !sysMetricsStale) {
               // Same derivation as the desktop readout, from the one helper, so
               // the two cannot disagree about what a partial frame means.
               const { cpuValid, memValid, dskValid, m } = readMetricsFrame(sysMetrics)

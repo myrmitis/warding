@@ -46,13 +46,13 @@ function headline(d: SystemData | null, resource: Resource): string {
   if (!d) return '—'
   switch (resource) {
     case 'cpu':
-      return isMetricNumber(d.cpu_pct) ? fmtPercent(d.cpu_pct / 100) : '—'
+      return isMetricNumber(d.cpu_pct) && d.cpu_pct >= 0 && d.cpu_pct <= 100 ? fmtPercent(d.cpu_pct / 100) : '—'
     case 'memory':
-      return isMetricNumber(d.mem_used_gb) && isMetricNumber(d.mem_total_gb) && d.mem_total_gb > 0
+      return isMetricNumber(d.mem_used_gb) && isMetricNumber(d.mem_total_gb) && d.mem_total_gb > 0 && d.mem_used_gb >= 0 && d.mem_used_gb <= d.mem_total_gb
         ? fmtPercent(d.mem_used_gb / d.mem_total_gb)
         : '—'
     case 'disk': {
-      if (!isMetricNumber(d.disk_total_gb) || d.disk_total_gb <= 0 || !isMetricNumber(d.disk_free_gb)) return '—'
+      if (!isMetricNumber(d.disk_total_gb) || d.disk_total_gb <= 0 || !isMetricNumber(d.disk_free_gb) || d.disk_free_gb < 0 || d.disk_free_gb > d.disk_total_gb) return '—'
       const used = d.disk_total_gb - d.disk_free_gb
       return fmtPercent(used / d.disk_total_gb)
     }
@@ -118,10 +118,11 @@ export default function PerformanceTab({ planeStateRef }: { planeStateRef: Mutab
     }
   }, [selected, history, planeStateRef])
 
-  const { data, dataUpdatedAt } = useQuery<SystemData>({
+  const { data, dataUpdatedAt, isError } = useQuery<SystemData>({
     queryKey: ['system'],
     queryFn: () => api.system(),
     refetchInterval: SAMPLE_INTERVAL_S * 1000,
+    retry: false,
   })
 
   // Accumulate one sample per successful fetch. The signal must be
@@ -159,7 +160,14 @@ export default function PerformanceTab({ planeStateRef }: { planeStateRef: Mutab
     })
   }, [data, dataUpdatedAt])
 
-  const d = data ?? null
+  const [expired, setExpired] = useState(0)
+  useEffect(() => {
+    if (!dataUpdatedAt) return
+    const timer = setTimeout(() => setExpired(dataUpdatedAt), Math.max(0, dataUpdatedAt + 9000 - Date.now()))
+    return () => clearTimeout(timer)
+  }, [dataUpdatedAt])
+  const stale = isError || (!!dataUpdatedAt && expired === dataUpdatedAt)
+  const d = stale ? null : data ?? null
   const resources: Resource[] = ['cpu', 'memory', 'disk', 'network']
   const labels = resourceLabels()
 
@@ -215,7 +223,7 @@ export default function PerformanceTab({ planeStateRef }: { planeStateRef: Mutab
               {labels[selected]}
             </h3>
             <p className="text-[11.5px] text-muted mt-0.5">
-              <ResourceSubtitle d={d} resource={selected} />
+              {stale ? i18nT('app.metrics_unavailable') : <ResourceSubtitle d={d} resource={selected} />}
             </p>
           </div>
 
@@ -427,7 +435,7 @@ function ResourceSubtitle({ d, resource }: { d: SystemData | null; resource: Res
         <>
           {i18nT('pages.performanceTab.memory_subtitle', {
             size: isMetricNumber(d.mem_total_gb)
-              ? fmtUnit(d.mem_total_gb, 'gigabyte', { maximumFractionDigits: 1 })
+              ? fmtNumber(d.mem_total_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB'
               : '—',
           })}
         </>
@@ -437,7 +445,7 @@ function ResourceSubtitle({ d, resource }: { d: SystemData | null; resource: Res
         <>
           {i18nT('pages.performanceTab.disk_subtitle', {
             size: isMetricNumber(d.disk_total_gb)
-              ? fmtUnit(d.disk_total_gb, 'gigabyte', { maximumFractionDigits: 0 })
+              ? fmtNumber(d.disk_total_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB'
               : '—',
           })}
         </>
@@ -455,14 +463,14 @@ function ResourceStats({ d, resource }: { d: SystemData | null; resource: Resour
     case 'cpu':
       return (
         <>
-          <Stat label={i18nT('pages.performanceTab.utilization')} value={isMetricNumber(d.cpu_pct) ? fmtPercent(d.cpu_pct / 100) : '—'} />
+          <Stat label={i18nT('pages.performanceTab.utilization')} value={isMetricNumber(d.cpu_pct) && d.cpu_pct >= 0 && d.cpu_pct <= 100 ? fmtPercent(d.cpu_pct / 100) : '—'} />
           <Stat label={i18nT('pages.performanceTab.gateway_cpu')} value={fmtPercent(d.proc_cpu_pct / 100)} />
           <Stat label={i18nT('pages.performanceTab.cores')} value={fmtNumber(d.cpu_count)} />
-          <Stat label={i18nT('pages.performanceTab.load_1m')} value={fmtNumber(d.load_1m, { maximumFractionDigits: 2 })} />
-          <Stat label={i18nT('pages.performanceTab.load_5m')} value={fmtNumber(d.load_5m, { maximumFractionDigits: 2 })} />
-          <Stat label={i18nT('pages.performanceTab.load_15m')} value={fmtNumber(d.load_15m, { maximumFractionDigits: 2 })} />
+          <Stat label={i18nT('pages.performanceTab.load_1m')} value={isMetricNumber(d.load_1m) ? fmtNumber(d.load_1m, { maximumFractionDigits: 2 }) : '—'} />
+          <Stat label={i18nT('pages.performanceTab.load_5m')} value={isMetricNumber(d.load_5m) ? fmtNumber(d.load_5m, { maximumFractionDigits: 2 }) : '—'} />
+          <Stat label={i18nT('pages.performanceTab.load_15m')} value={isMetricNumber(d.load_15m) ? fmtNumber(d.load_15m, { maximumFractionDigits: 2 }) : '—'} />
           <Stat label={i18nT('pages.performanceTab.threads')} value={fmtNumber(d.thread_count)} />
-          <Stat label={i18nT('pages.performanceTab.processes_mcp')} value={fmtNumber(d.mcp_total ?? 0)} />
+          <Stat label={i18nT('pages.performanceTab.processes_mcp')} value={isMetricNumber(d.mcp_total) ? fmtNumber(d.mcp_total) : '—'} />
           {d.mcp_processes && (
             <>
               <Stat label={i18nT('pages.performanceTab.sandbox_procs')} value={fmtNumber(d.mcp_processes.sandbox)} />
@@ -475,23 +483,21 @@ function ResourceStats({ d, resource }: { d: SystemData | null; resource: Resour
     case 'memory':
       return (
         <>
-          <Stat label={i18nT('pages.performanceTab.total')} value={isMetricNumber(d.mem_total_gb) ? fmtUnit(d.mem_total_gb, 'gigabyte', { maximumFractionDigits: 1 }) : '—'} />
-          <Stat label={i18nT('pages.performanceTab.used')} value={isMetricNumber(d.mem_used_gb) ? fmtUnit(d.mem_used_gb, 'gigabyte', { maximumFractionDigits: 1 }) : '—'} />
-          <Stat label={i18nT('pages.performanceTab.free')} value={isMetricNumber(d.mem_free_gb) ? fmtUnit(d.mem_free_gb, 'gigabyte', { maximumFractionDigits: 1 }) : '—'} />
+          <Stat label={i18nT('pages.performanceTab.total')} value={isMetricNumber(d.mem_total_gb) ? fmtNumber(d.mem_total_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB' : '—'} />
+          <Stat label={i18nT('pages.performanceTab.used')} value={isMetricNumber(d.mem_used_gb) ? fmtNumber(d.mem_used_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB' : '—'} />
+          <Stat label={i18nT('pages.performanceTab.free')} value={isMetricNumber(d.mem_free_gb) ? fmtNumber(d.mem_free_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB' : '—'} />
           <Stat label={i18nT('pages.performanceTab.gateway_rss')} value={fmtUnit(d.proc_mem_mb, 'megabyte', { maximumFractionDigits: 0 })} />
         </>
       )
     case 'disk':
       return (
         <>
-          <Stat label={i18nT('pages.performanceTab.total')} value={isMetricNumber(d.disk_total_gb) ? fmtUnit(d.disk_total_gb, 'gigabyte', { maximumFractionDigits: 0 }) : '—'} />
-          <Stat label={i18nT('pages.performanceTab.free')} value={isMetricNumber(d.disk_free_gb) ? fmtUnit(d.disk_free_gb, 'gigabyte', { maximumFractionDigits: 0 }) : '—'} />
+          <Stat label={i18nT('pages.performanceTab.total')} value={isMetricNumber(d.disk_total_gb) ? fmtNumber(d.disk_total_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB' : '—'} />
+          <Stat label={i18nT('pages.performanceTab.free')} value={isMetricNumber(d.disk_free_gb) ? fmtNumber(d.disk_free_gb, { maximumFractionDigits: 1 }) + '\u00a0GiB' : '—'} />
           <Stat
             label={i18nT('pages.performanceTab.used_pct')}
             value={
-              isMetricNumber(d.disk_total_gb) && d.disk_total_gb > 0 && isMetricNumber(d.disk_free_gb)
-                ? fmtPercent((d.disk_total_gb - d.disk_free_gb) / d.disk_total_gb)
-                : '—'
+              headline(d, 'disk')
             }
           />
         </>

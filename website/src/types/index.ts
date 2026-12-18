@@ -156,7 +156,7 @@ export interface UpdateCheckResult {
 
 export interface SystemData {
   hostname: string; os: string; arch: string; cpu_count: number
-  load_1m: number; load_5m: number; load_15m: number
+  load_1m?: number; load_5m?: number; load_15m?: number
   /**
    * Probe-derived metrics are OPTIONAL by construction. The server assembles
    * `/api/system` key-by-key under a per-probe `try/except: pass`, seeded from
@@ -174,7 +174,7 @@ export interface SystemData {
   /** Live resident set size. `proc_mem_peak_mb` is the high-water mark since
    *  the gateway started, so it never falls; do not render it as live memory. */
   proc_mem_mb: number; proc_mem_peak_mb?: number; proc_cpu_pct: number
-  child_processes: number; thread_count: number
+  child_processes?: number; thread_count: number
   mcp_processes?: { sandbox: number; kiro_cli: number }
   mcp_total?: number
   ollama_running?: boolean; ollama_pid?: number; ollama_mem_mb?: number; ollama_remote?: boolean

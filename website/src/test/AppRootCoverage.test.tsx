@@ -291,6 +291,17 @@ describe('App — system metrics segment', () => {
     expect(screen.queryByText('metrics unavailable')).toBeNull()
   })
 
+  it('shows load as a number, not a percentage, and refuses invalid volume readings', async () => {
+    vi.mocked(api.system).mockResolvedValue({
+      cpu_pct: 45, load_1m: 13.24, mem_used_gb: 27, mem_total_gb: 24, disk_total_gb: 100, disk_free_gb: -2,
+    } as never)
+    renderWithProviders(<App />, { route: '/chat' })
+    expect(await screen.findByText('Load 13.24')).toBeInTheDocument()
+    expect(screen.getByText('CPU 45%')).toBeInTheDocument()
+    expect(screen.getByText('MEM —')).toBeInTheDocument()
+    expect(screen.getByText('DSK —')).toBeInTheDocument()
+  })
+
   it('renders placeholders for readouts the host cannot report', async () => {
     vi.mocked(api.system).mockResolvedValue({
       mem_used_gb: 0, mem_total_gb: 0, cpu_pct: null, disk_total_gb: 0, disk_free_gb: 0,

@@ -13222,6 +13222,18 @@
       "truncated": "…(truncado)"
     }
   },
+  "studio": {
+    "all": "Tudo",
+    "disk": "Volume de dados: {{free}} de {{total}} GiB livres",
+    "filter": "Filtrar conversas por atividade",
+    "load": "Carga",
+    "loadHint": "Carga média de 1 minuto, não a porcentagem de CPU",
+    "memory": "Memória: {{used}} de {{total}} GiB em uso",
+    "ready": "Revisão pronta",
+    "reviewing": "Revisando…",
+    "waiting": "Pendente",
+    "working": "Em curso"
+  },
   "utils": {
     "agentSwitchFeedback": {
       "turn_in_flight": "Um turno está em andamento — tente novamente quando ele terminar."

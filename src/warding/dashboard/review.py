@@ -66,6 +66,15 @@ class Desk:
     history: list[dict] = field(default_factory=list)
     task: asyncio.Task | None = None
 
+    def status(self, project: str, author: str) -> str:
+        if self.task:
+            return "running"
+        if self.history:
+            head = self.history[0]
+            if head["project"] == project and head["author"] == author and not head["decision"]:
+                return "ready"
+        return ""
+
     def read(self) -> dict:
         return {"history": self.history, "running": self.task is not None}
 
@@ -424,6 +433,7 @@ async def api_review(request: web.Request) -> web.Response:
             record = _current(slot, data)
             await _verify(request, slot, record)
             record.update(decision="accepted")
+            request.app["state"].push_slots_update()
             return web.json_response(desk.read())
         if action == "preview":
             return web.json_response(await _check(request, slot, data))
@@ -435,6 +445,7 @@ async def api_review(request: web.Request) -> web.Response:
         task = asyncio.create_task(_opinion(scope))
         desk.task = task
         try:
+            request.app["state"].push_slots_update()
             opinion = await asyncio.wait_for(task, _TIMEOUT)
             await _check(request, slot, data)
             desk.history.insert(
@@ -456,6 +467,7 @@ async def api_review(request: web.Request) -> web.Response:
             return failure("stopped")
         finally:
             desk.task = None
+            request.app["state"].push_slots_update()
     except ReviewError as exc:
         return failure(str(exc))
     except asyncio.TimeoutError:

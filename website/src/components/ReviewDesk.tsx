@@ -210,7 +210,7 @@ export default function ReviewDesk({ slot, project, author, busy, compact }: Pro
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Btn
-          className="pointer-events-auto shrink-0 bg-card px-2 py-1 text-[12px] font-medium"
+          className="desk-handoff pointer-events-auto shrink-0 bg-card px-2 py-1 text-[12px] font-medium"
           aria-label={title}
           title={title}
         >
@@ -219,7 +219,8 @@ export default function ReviewDesk({ slot, project, author, busy, compact }: Pro
           ) : (
             <FileSearch className="lucide-inline text-accent" aria-hidden />
           )}
-          {!compact && title}
+          {!compact && <span>{title}</span>}
+          {!compact && routing && <span className="desk-reviewer"><ArrowRight size={13} aria-hidden />{label(reviewer)}</span>}
           {!!latest && !latest.decision && <span className="size-1.5 rounded-full bg-accent" />}
         </Btn>
       </DialogTrigger>

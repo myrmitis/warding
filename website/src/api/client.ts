@@ -1914,7 +1914,7 @@ export interface WebhookTestResult {
 export const api = {
   status: () => fetch('/api/status').then(j),
   tunnelStatus: () => fetch('/api/tunnel/status').then(j) as Promise<TunnelStatus>,
-  system: () => fetch('/api/system').then(j),
+  system: () => fetch('/api/system', { signal: AbortSignal.timeout(9000), cache: 'no-store' }).then(j),
   sessionStorage: () => get('/api/system/session-storage').then(j) as Promise<SessionStorageReport>,
   sessionStorageCleanup: (olderThanDays: number, dryRun = false) =>
     post('/api/system/session-storage/cleanup', { older_than_days: olderThanDays, dry_run: dryRun })

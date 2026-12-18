@@ -5396,5 +5396,17 @@
     "stopped": "Review stopped.",
     "title": "Second opinion",
     "unavailable": "Check {{agent}} in Agents & plans. To sign in, run {{login}}."
+  },
+  "studio": {
+    "all": "All",
+    "disk": "Data volume: {{free}} of {{total}} GiB free",
+    "filter": "Filter chats by activity",
+    "load": "Load",
+    "loadHint": "1-minute load average, not CPU percent",
+    "memory": "Memory: {{used}} of {{total}} GiB used",
+    "ready": "Review ready",
+    "reviewing": "Reviewing…",
+    "waiting": "Needs you",
+    "working": "Running"
   }
 }

@@ -13223,6 +13223,18 @@
       "truncated": "…(tronqué)"
     }
   },
+  "studio": {
+    "all": "Tout",
+    "disk": "Volume de données : {{free}} sur {{total}} Gio libres",
+    "filter": "Filtrer les discussions par activité",
+    "load": "Charge",
+    "loadHint": "Charge moyenne sur 1 min, pas le taux CPU",
+    "memory": "Mémoire : {{used}} sur {{total}} Gio utilisés",
+    "ready": "Revue prête",
+    "reviewing": "Revue en cours…",
+    "waiting": "À traiter",
+    "working": "En cours"
+  },
   "utils": {
     "agentSwitchFeedback": {
       "turn_in_flight": "Un tour est en cours — réessayez quand il sera terminé."

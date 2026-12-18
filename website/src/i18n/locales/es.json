@@ -13223,6 +13223,18 @@
       "truncated": "…(truncado)"
     }
   },
+  "studio": {
+    "all": "Todo",
+    "disk": "Volumen de datos: {{free}} de {{total}} GiB libres",
+    "filter": "Filtrar chats por actividad",
+    "load": "Carga",
+    "loadHint": "Carga media de 1 minuto, no porcentaje de CPU",
+    "memory": "Memoria: {{used}} de {{total}} GiB en uso",
+    "ready": "Revisión lista",
+    "reviewing": "Revisando…",
+    "waiting": "Pendiente",
+    "working": "En curso"
+  },
   "utils": {
     "agentSwitchFeedback": {
       "turn_in_flight": "Hay un turno en curso — inténtalo de nuevo cuando termine."

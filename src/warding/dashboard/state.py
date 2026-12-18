@@ -4648,6 +4648,11 @@ class _ChatSlot:
             "queue_depth": self.queue_depth,
             "stopping": self._stopping,
             "pending_approval": pending_approval,
+            "review_status": (
+                self._review_desk.status(self.project, self._harness_backend)
+                if self._review_desk is not None
+                else ""
+            ),
             "pending_approval_info": pending_approval_info,
             "last_activity_ts": last_activity_ts,
             "waiting_for_input": waiting_for_input,

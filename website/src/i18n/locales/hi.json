@@ -13055,6 +13055,18 @@
       "truncated": "…(छोटा किया गया)"
     }
   },
+  "studio": {
+    "all": "सभी",
+    "disk": "डेटा वॉल्यूम: {{total}} GiB में से {{free}} GiB खाली",
+    "filter": "गतिविधि से चैट छाँटें",
+    "load": "लोड",
+    "loadHint": "1 मिनट का औसत लोड, CPU प्रतिशत नहीं",
+    "memory": "मेमोरी: {{total}} GiB में से {{used}} GiB उपयोग में",
+    "ready": "समीक्षा तैयार",
+    "reviewing": "समीक्षा जारी…",
+    "waiting": "ध्यान दें",
+    "working": "जारी"
+  },
   "utils": {
     "agentSwitchFeedback": {
       "turn_in_flight": "एक टर्न अभी चल रहा है — उसके पूरा होने पर फिर से आज़माएँ।"

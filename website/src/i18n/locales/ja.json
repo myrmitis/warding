@@ -12886,6 +12886,18 @@
       "truncated": "…(省略)"
     }
   },
+  "studio": {
+    "all": "すべて",
+    "disk": "データボリューム：{{total}} GiB 中 {{free}} GiB 空き",
+    "filter": "状態でチャットを絞り込む",
+    "load": "負荷",
+    "loadHint": "1 分間の平均負荷。CPU 使用率ではありません",
+    "memory": "メモリ：{{total}} GiB 中 {{used}} GiB 使用中",
+    "ready": "レビュー完了",
+    "reviewing": "レビュー中…",
+    "waiting": "要確認",
+    "working": "実行中"
+  },
   "utils": {
     "agentSwitchFeedback": {
       "turn_in_flight": "ターンが進行中です — 完了してからもう一度お試しください。"

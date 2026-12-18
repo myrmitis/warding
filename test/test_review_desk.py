@@ -74,6 +74,7 @@ def fixture(tmp_path, monkeypatch):
     author = SimpleNamespace(backend="codex")
     sessions = SimpleNamespace(get_provider=lambda _: author, get_mirror_link=lambda _: None)
     state = SimpleNamespace(_slots={"alpha": slot}, sessions=sessions, subagents=None)
+    state.push_slots_update = Mock()
     state.get_or_create_slot = Mock(return_value=slot)
     patch = [PATCH]
 
@@ -130,6 +131,9 @@ async def test_end_to_end(fixture, author, other):
         res = await client.post(URL, json=data)
         assert res.status == 200, await res.text()
         record = (await res.json())["history"][0]
+        assert f.slot._review_desk.status(f.slot.project, author) == "ready"
+        assert f.slot._review_desk.status(f.slot.project, other) == ""
+        assert f.slot._review_desk.status("/elsewhere", author) == ""
         assert record["reviewer"] == other and record["findings"] == ANSWER["findings"]
         assert (
             f.factory.call_args.args[0] == other and f.factory.call_args.args[1] != f.slot.project
@@ -143,6 +147,7 @@ async def test_end_to_end(fixture, author, other):
         assert not pending.record["decision"]
         pending.dispatched()
         assert pending.record["decision"] == "requested"
+        assert f.slot._review_desk.status(f.slot.project, author) == ""
         with pytest.raises(review.ReviewError, match="changed"):
             await review.fix_message(req, f.slot, action)
         assert f.slot._harness_backend == author
@@ -179,6 +184,7 @@ async def test_cancel_and_no_second_dispatch(fixture):
         data = await review_request(client, f)
         running = asyncio.ensure_future(client.post(URL, json=data))
         await asyncio.wait_for(f.reviewer.started.wait(), 5)
+        assert f.slot._review_desk.status(f.slot.project, "codex") == "running"
         assert (await client.post(URL, json=data)).status == 409
         assert (await client.post(URL, json={"action": "stop"})).status == 200
         assert (await (await running).json())["reason"] == "stopped"

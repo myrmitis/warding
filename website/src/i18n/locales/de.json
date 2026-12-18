@@ -13054,6 +13054,18 @@
       "truncated": "…(gekürzt)"
     }
   },
+  "studio": {
+    "all": "Alle",
+    "disk": "Datenvolume: {{free}} von {{total}} GiB frei",
+    "filter": "Chats nach Aktivität filtern",
+    "load": "Last",
+    "loadHint": "Durchschnittslast über 1 Minute, keine CPU-Prozentzahl",
+    "memory": "Speicher: {{used}} von {{total}} GiB belegt",
+    "ready": "Prüfung bereit",
+    "reviewing": "Prüft…",
+    "waiting": "Offen",
+    "working": "Aktiv"
+  },
   "utils": {
     "agentSwitchFeedback": {
       "turn_in_flight": "Ein Zug läuft gerade — versuche es erneut, sobald er abgeschlossen ist."
