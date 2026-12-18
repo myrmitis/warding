@@ -148,7 +148,7 @@ describe('ChatPage — Auto model selection', { timeout: 15_000 }, () => {
 
   it('shows Auto as the active model and does not re-resolve it to the agent model', async () => {
     await renderChat('auto')
-    expect(await waitFor(() => screen.getByTitle('Model: auto'))).toBeTruthy()
+    expect(await waitFor(() => screen.getByTitle('Model: Auto'))).toBeTruthy()
 
     await openModelPicker()
     const autoOption = await waitFor(() => screen.getByRole('option', { name: /auto/ }))

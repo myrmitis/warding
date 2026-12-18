@@ -5396,5 +5396,26 @@
     "stopped": "Review stopped.",
     "title": "Second opinion",
     "unavailable": "Check {{agent}} in Agents & plans. To sign in, run {{login}}."
+  },
+  "studio": {
+    "all": "All",
+    "capacity": "{{value}} GiB",
+    "clean": "Pairing needs an idle Git project with no tracked edits. Your task was not sent.",
+    "disk": "Data volume: {{free}} of {{total}} GiB free",
+    "filter": "Filter chats by activity",
+    "handoff": "After this turn, {{agent}} gets all tracked edits in this folder, not your chat. Use a clean project and avoid other edits. Provider fees may apply.",
+    "load": "Load",
+    "loadHint": "1-minute load average, not CPU percent",
+    "memory": "Memory: {{used}} of {{total}} GiB used",
+    "needsPreview": "The revision or scope changed. Select files in Second opinion to review manually.",
+    "open": "See review",
+    "pair": "Pair this turn",
+    "ready": "Review ready",
+    "reviewing": "Reviewing…",
+    "skipped": "Review skipped",
+    "unchanged": "No tracked changes to review.",
+    "waiting": "Needs you",
+    "working": "Running",
+    "writing": "Writing…"
   }
 }

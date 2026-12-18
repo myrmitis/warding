@@ -79,7 +79,7 @@ Object.defineProperty(window, 'matchMedia', {
 
 import ChatSidebar from '../pages/ChatSidebar'
 
-function renderSidebar() {
+function renderSidebar(slots: React.ComponentProps<typeof ChatSidebar>['slots'] = []) {
   const store = createTestStore({
     dashboard: {
       status: {}, connected: false, slots: [], approvalMode: 'normal',
@@ -87,7 +87,7 @@ function renderSidebar() {
       subagentRunning: {}, subagentDetails: {}, subagentText: {},
       sessionDefaultColor: null, sessionColorsMode: 'tint', sessionColorsPalette: 'horizon', sessionColorsIntensity: 'clear',
     } as unknown as RootState['dashboard'],
-    chat: { activeSlot: null } as unknown as RootState['chat'],
+    chat: { activeSlot: null, slotStatusDetail: {} } as unknown as RootState['chat'],
   })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   qc.setQueryData(['chat-folders'], [])
@@ -97,7 +97,7 @@ function renderSidebar() {
         <ThemeProvider>
           <MemoryRouter>
             <ChatSidebar
-              slots={[]} activeSlot={null} unreadSlots={[]}
+              slots={slots} activeSlot={null} unreadSlots={[]}
               history={[]} historyHasMore={false} defaultAgent="" installedAgents={[]}
             />
           </MemoryRouter>
@@ -205,4 +205,25 @@ describe('create-button caret menu', () => {
     const autopilotItem = screen.getByText('New autopilot chat').closest('[role="menuitem"]')
     expect(autopilotItem?.querySelector('[data-testid="multitask-experimental-tag"]')).toBeNull()
   })
+})
+
+it('keeps an approval ahead of running work and shows completed reviews in Needs you', () => {
+  renderSidebar([
+    { key: 'chat-a', title: 'Check cart', running: false, review_status: 'ready', harness: { id: 'codex', label: 'Codex' } },
+    { key: 'chat-b', title: 'Refine copy', running: true, pending_approval: true },
+    { key: 'chat-c', title: 'Inspect search', running: false, review_status: 'running' },
+    { key: 'chat-d', title: 'Resume index', running: false, interrupted: true },
+  ])
+  fireEvent.click(screen.getByRole('button', { name: /Needs you.*3/ }))
+  expect(screen.getByText('Review ready')).toBeInTheDocument()
+  expect(screen.getByText('Codex')).toBeInTheDocument()
+  expect(screen.getByText('Refine copy')).toBeInTheDocument()
+  expect(screen.getByText('Resume index')).toBeInTheDocument()
+  expect(screen.queryByText('Inspect search')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /Running.*1/ }))
+  expect(screen.getByText('Inspect search')).toBeInTheDocument()
+  expect(screen.queryByText('Refine copy')).toBeNull()
+  expect(screen.queryByText('Check cart')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'All' }))
+  expect(screen.getByText('Check cart')).toBeInTheDocument()
 })

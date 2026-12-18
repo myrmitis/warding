@@ -1,0 +1,125 @@
+/* The desk shares the type and warm signal colour of the Mac download page.
+   Installed palettes retain their own tokens. */
+:is(html:not([data-theme]), [data-theme='warding-dark'], [data-theme='dark']) :is([data-workspace='desk'], .review-desk) {
+  --bg: #101623;
+  --bg-accent: #121a29;
+  --bg-elevated: #182132;
+  --bg-hover: #222e43;
+  --card: #192334;
+  --card-fg: #f4f2eb;
+  --border: #2b374b;
+  --border-strong: #41516d;
+  --text: #dee2eb;
+  --text-strong: #fff8ed;
+  --muted: #a0aec4;
+  --accent: #ffc083;
+  --accent-fg: #29190c;
+  --accent-hover: #ffd1a5;
+  --accent-subtle: #ffc0831b;
+}
+:is([data-theme='warding-light'], [data-theme='light']) :is([data-workspace='desk'], .review-desk) {
+  --bg: #fcfaf5;
+  --bg-accent: #f6f3ec;
+  --bg-elevated: #f4f0e7;
+  --bg-hover: #ede7db;
+  --card: #fffefa;
+  --card-fg: #232221;
+  --text: #343436;
+  --text-strong: #181e2c;
+  --muted: #696459;
+  --border: #e2dbce;
+  --border-strong: #b8ac9b;
+  --accent: #a63821;
+  --accent-hover: #852b1a;
+  --accent-fg: #fffdf9;
+  --accent-subtle: #ad422111;
+}
+html[data-font-family='sans']:is(:not([data-theme]), [data-theme='dark'], [data-theme='light'], [data-theme='warding-dark'], [data-theme='warding-light']) [data-workspace='desk'] {
+  --font-body: var(--theme-font-sans, var(--script-fallbacks), 'Warding Sans', -apple-system, sans-serif);
+  font-family: var(--font-body);
+}
+[data-workspace='desk'] > nav[role='navigation'] {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+}
+[data-workspace='desk'] .sidebar-inner {
+  background-color: color-mix(in srgb, var(--bg-elevated) 76%, var(--bg));
+  border-radius: 15px;
+  box-shadow: none;
+}
+[data-workspace='desk'] .sessions-panel-title {
+  font-size: 16px;
+  letter-spacing: -.02em;
+}
+html[data-font-family='sans']:is(:not([data-theme]), [data-theme='dark'], [data-theme='light'], [data-theme='warding-dark'], [data-theme='warding-light']) [data-workspace='desk'] .session-header-title {
+  color: var(--text-strong);
+  font: 510 clamp(17px, 1.55vw, 22px)/1.25 var(--script-fallbacks), 'Warding Display', serif;
+  letter-spacing: -.025em;
+}
+[data-workspace='desk'] .session-row {
+  padding-block: 11px;
+  border-radius: 10px;
+}
+[data-workspace='desk'] .session-row.session-active:not(.session-colored) {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border-strong), var(--shadow-sm);
+}
+[data-workspace='desk'] .desk-composer {
+  background-color: var(--card);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--bg) 65%, transparent);
+}
+.desk-views {
+  display: flex;
+  padding: 3px;
+  margin: 8px 9px 2px;
+  gap: 2px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.desk-views button {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px;
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 520;
+  cursor: pointer;
+}
+.desk-views button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk-views button:is(:hover, [aria-pressed='true']) { color: var(--text-strong); background: var(--bg-hover); }
+.desk-views button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.desk-views b { color: var(--accent); font-variant-numeric: tabular-nums; }
+button.desk-handoff {
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: var(--accent-subtle);
+  border: 1px solid color-mix(in srgb, var(--accent) 23%, transparent);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 550;
+}
+button.desk-handoff:hover { border-color: var(--accent); }
+.desk-reviewer { display: none; }
+@media (min-width: 1150px) {
+  .desk-reviewer { display: inline-flex; align-items: center; gap: 6px; color: var(--text-strong); }
+}
+@media (max-width: 760px) {
+  .desk-views button { min-height: 39px; font-size: 14px; }
+  button.desk-handoff { padding: 9px; }
+}
+
+@container (min-width: 395px) and (max-width: 530px) {
+  .tb-right:has(.desk-readings) .tb-drop-feedback,
+  .tb-right:has(.desk-readings) .tb-narrow-only { display: none; }
+  .tb-right .desk-readings.tb-drop-metrics { display: flex; gap: 6px; font-size: 10px; }
+}

@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Check, FileCode2, FileSearch, History, LoaderCircle, Undo2 } from 'lucide-react'
+import { ArrowRight, Check, FileCode2, FileSearch, History, LoaderCircle, Undo2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import './ReviewDesk.css'
@@ -17,7 +17,7 @@ import {
   DialogTrigger,
 } from './ui/dialog'
 
-type Props = { slot: string; project: string; author: string; busy: boolean; compact: boolean }
+type Props = { slot: string; project: string; author: string; busy: boolean; compact: boolean; visible?: boolean; onVisible?: (open: boolean) => void }
 type Finding = { file: string; side: 'old' | 'new'; line: number; title: string; detail: string }
 type Snapshot = { revision: string; goal: string; files: Record<string, string> }
 type Decision = Snapshot & {
@@ -99,12 +99,79 @@ function reason(error: unknown) {
   return 'provider'
 }
 
-export default function ReviewDesk({ slot, project, author, busy, compact }: Props) {
+type PairProps = Pick<Props, 'slot' | 'project' | 'author' | 'busy'> & {
+  status?: string
+  enabled: boolean
+  toggle: () => void
+  read: () => void
+}
+
+export function PairBar({ slot, project, author, status, busy, enabled, toggle, read }: PairProps) {
+  const { t } = useTranslation()
+  const hint = useId()
+  const client = useQueryClient()
+  const { data: routing } = useRoutingHarnesses()
+  const name = (id: string) => routing?.chat?.choices.find((choice) => choice.id === id)?.label ?? id
+  const reviewer = author === 'claude' ? 'codex' : 'claude'
+  const active = status === 'writing' || status === 'running'
+  const ready = status === 'ready'
+  const notice = status === 'failed' || status === 'unchanged' || status === 'check'
+  const key = ['review-desk', slot, project, author]
+  const review = useQuery<Desk>({
+    queryKey: key,
+    queryFn: () => api.chatReview(slot, { action: 'read' }),
+    enabled: ready,
+    retry: false,
+    staleTime: 0,
+  })
+  const result = ready && !review.isFetching ? review.data?.history[0] : undefined
+  const dismiss = useMutation({
+    mutationFn: () => api.chatReview(slot, { action: active ? 'stop' : 'dismiss' }),
+    onSettled: () => { void client.invalidateQueries({ queryKey: key }) },
+    retry: false,
+  })
+  const blocked = status === 'failed'
+    ? t('reviewDesk.unavailable', { agent: name(reviewer), login: reviewer === 'claude' ? 'claude auth login' : 'codex login' })
+    : status === 'unchanged' ? t('studio.unchanged') : t('studio.needsPreview')
+  if (busy && !status) return null
+  return (
+    <section className="pair-bar" data-active={active || ready || enabled || undefined}>
+      <div className="pair-line">
+        {active || ready || notice ? (
+          <span className="pair-phase" role="status">
+            {ready ? <Check className="lucide-inline" aria-hidden="true" /> : active ? <LoaderCircle className="lucide-inline motion-safe:animate-spin" aria-hidden="true" /> : <FileSearch className="lucide-inline" aria-hidden="true" />}
+            {ready ? t('studio.ready') : active ? status === 'writing' ? t('studio.writing') : t('studio.reviewing') : t('studio.skipped')}
+          </span>
+        ) : (
+          <Btn type="button" className="pair-toggle" aria-pressed={enabled} aria-describedby={enabled ? hint : undefined} onClick={toggle}>
+            <span className="pair-switch" aria-hidden="true" />
+            {t('studio.pair')}
+          </Btn>
+        )}
+        <span className="pair-route" aria-hidden="true">
+          <span data-live={status === 'writing' || undefined}>{name(author)}</span>
+          <ArrowRight className="lucide-inline" aria-hidden="true"/>
+          <span data-live={status === 'running' || undefined}>{name(reviewer)}</span>
+        </span>
+        {ready && <Btn type="button" className="pair-read" onClick={read}>{t('studio.open')} <ArrowRight className="lucide-inline" aria-hidden="true" /></Btn>}
+        {(active || notice) && <Btn type="button" className="pair-dismiss" disabled={dismiss.isPending} onClick={() => dismiss.mutate()} aria-label={active ? t('reviewDesk.stop') : t('app.dismiss')} title={active ? t('reviewDesk.stop') : t('app.dismiss')}><X className="lucide-inline" aria-hidden="true"/></Btn>}
+      </div>
+      {enabled && !status && <p id={hint}>{t('studio.handoff', { agent: name(reviewer) })}</p>}
+      {notice && <p>{blocked}</p>}
+      {result && !result.decision && <Btn type="button" className="pair-summary" onClick={read}>{result.findings[0]?.title || result.summary}</Btn>}
+      {dismiss.isError && <p role="alert">{t('reviewDesk.invalid')}</p>}
+    </section>
+  )
+}
+
+export default function ReviewDesk({ slot, project, author, busy, compact, visible, onVisible }: Props) {
   const { t } = useTranslation()
   const id = useId()
   const reviewer = author === 'codex' ? 'claude' : 'codex'
   const client = useQueryClient()
-  const [open, setOpen] = useState(false)
+  const [localOpen, setLocalOpen] = useState(false)
+  const open = visible ?? localOpen
+  const setOpen = onVisible ?? setLocalOpen
   const { data: routing } = useRoutingHarnesses({ enabled: open })
   const label = (name: string) => routing?.chat?.choices.find((choice) => choice.id === name)?.label ?? name
   const [draft, setDraft] = useState(false)
@@ -207,10 +274,18 @@ export default function ReviewDesk({ slot, project, author, busy, compact }: Pro
   }
   const title = t('reviewDesk.title')
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(value) => {
+      if (!value) {
+        setDraft(false)
+        setOlder('')
+        setPicks([])
+        setFocus(undefined)
+      }
+      setOpen(value)
+    }}>
       <DialogTrigger asChild>
         <Btn
-          className="pointer-events-auto shrink-0 bg-card px-2 py-1 text-[12px] font-medium"
+          className="desk-handoff pointer-events-auto shrink-0 bg-card px-2 py-1 text-[12px] font-medium"
           aria-label={title}
           title={title}
         >
@@ -219,7 +294,8 @@ export default function ReviewDesk({ slot, project, author, busy, compact }: Pro
           ) : (
             <FileSearch className="lucide-inline text-accent" aria-hidden />
           )}
-          {!compact && title}
+          {!compact && <span>{title}</span>}
+          {!compact && routing && <span className="desk-reviewer"><ArrowRight className="lucide-inline" aria-hidden />{label(reviewer)}</span>}
           {!!latest && !latest.decision && <span className="size-1.5 rounded-full bg-accent" />}
         </Btn>
       </DialogTrigger>

@@ -66,6 +66,35 @@ class Desk:
     history: list[dict] = field(default_factory=list)
     task: asyncio.Task | None = None
 
+    pairing: bool = False
+    notice: str = ""
+
+    def status(self, project: str | None, author: str | None) -> str:
+        if self.task:
+            return "writing" if self.pairing else "running"
+        if self.notice:
+            return self.notice
+        if self.history:
+            head = self.history[0]
+            if head["project"] == project and head["author"] == author and not head["decision"]:
+                return "ready"
+        return ""
+
+    def record(self, project: str, scope: dict, opinion: dict) -> None:
+        self.notice = ""
+        self.history.insert(
+            0,
+            {
+                **scope,
+                **opinion,
+                "project": project,
+                "id": uuid4().hex,
+                "decision": "",
+                "picks": [],
+            },
+        )
+        del self.history[_MAX_HISTORY:]
+
     def read(self) -> dict:
         return {"history": self.history, "running": self.task is not None}
 
@@ -104,11 +133,7 @@ def _desk(slot: Any) -> Desk:
     return slot._review_desk
 
 
-def _snapshot(project: str, author: str, paths: list[str], goal: str) -> dict:
-    if not isinstance(paths, list) or not 0 < len(paths) <= _MAX_FILES:
-        raise ReviewError("scope")
-    if not isinstance(goal, str) or len(goal) > 1200 or _clean(goal) != goal:
-        raise ReviewError("scope")
+def _repository(project: str) -> tuple[Path, Path, list[str], dict[str, str]]:
     root = Path(project).expanduser().resolve()
     if not root.is_dir() or is_sensitive_path(str(root)):
         raise ReviewError("scope")
@@ -140,6 +165,15 @@ def _snapshot(project: str, author: str, paths: list[str], goal: str) -> dict:
     repo = Path(top.rstrip("\n")).resolve()
     if not root.is_relative_to(repo):
         raise ReviewError("scope")
+    return root, repo, git, env
+
+
+def _snapshot(project: str, author: str, paths: list[str], goal: str) -> dict:
+    if not isinstance(paths, list) or not 0 < len(paths) <= _MAX_FILES:
+        raise ReviewError("scope")
+    if not isinstance(goal, str) or len(goal) > 1200 or _clean(goal) != goal:
+        raise ReviewError("scope")
+    root, repo, git, env = _repository(project)
     files: dict[str, str] = {}
     remaining = _MAX_PATCH
     for name in paths:
@@ -395,9 +429,176 @@ async def fix_message(request: web.Request, slot: Any, data: dict) -> PendingFix
     return PendingFix(message, record, picks)
 
 
+def _tracked(project: str) -> tuple[str, list[str]]:
+    root, repo, git, env = _repository(project)
+    rc, head, bad = _run_git_bounded([*git, "rev-parse", "--verify", "HEAD"], str(repo), env, 4)
+    if rc or bad or not re.fullmatch("[0-9a-f]{40,64}", head.strip()):
+        raise ReviewError("scope")
+    rc, names, bad = _run_git_bounded(
+        [
+            *git,
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-relative",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            "HEAD",
+            "--",
+            str(root),
+        ],
+        str(repo),
+        env,
+        5,
+        cap=16384,
+    )
+    if rc or bad or "\ufffd" in names:
+        raise ReviewError("scope")
+    return head.strip(), names.rstrip("\0").split("\0") if names else []
+
+
+def _pair_idle(state: Any, slot: Any, project: str) -> bool:
+    key = effective_session_key(slot)
+    return (
+        state._slots.get(slot.key) is slot
+        and not slot.running
+        and not slot._in_stage_execution
+        and not slot._app
+        and slot.project == project
+        and getattr(slot, "mode", "") in ("", "chat")
+        and not getattr(slot, "linked_session_key", "")
+        and not state.sessions.get_mirror_link(key)
+        and not (state.subagents and state.subagents.running_agents_for(key))
+        and not any(
+            other is not slot and other.project == project and other.running
+            for other in state._slots.values()
+        )
+    )
+
+
+@dataclass(frozen=True)
+class Pair:
+    project: str
+    author: str
+    head: str
+
+    def follow(self, state: Any, slot: Any, turn: asyncio.Task, marker: dict) -> None:
+        desk = _desk(slot)
+        desk.pairing = True
+        desk.notice = ""
+        job = asyncio.create_task(self._review(state, slot, turn, marker, desk))
+        desk.task = job
+        state._background_tasks.add(job)
+
+        def done(task: asyncio.Task) -> None:
+            state._background_tasks.discard(task)
+            if desk.task is task:
+                desk.task = None
+                desk.pairing = False
+                state.push_slots_update()
+
+        job.add_done_callback(done)
+
+    async def _review(
+        self, state: Any, slot: Any, turn: asyncio.Task, marker: dict, desk: Desk
+    ) -> None:
+        from warding.dashboard.state import is_stop_event_row
+
+        def current() -> bool:
+            if (
+                not _pair_idle(state, slot, self.project)
+                or slot._harness_backend != self.author
+                or slot._review_desk is not desk
+            ):
+                return False
+            answered = False
+            for row in reversed(slot.messages):
+                if row is marker:
+                    return answered
+                if row.get("role") in ("error", "user") or is_stop_event_row(row):
+                    return False
+                if row.get("role") == "assistant" and row.get("content"):
+                    answered = True
+            return False
+
+        try:
+            # Cancelling the handoff must never cancel the writer.
+            await asyncio.shield(turn)
+            if not current():
+                raise ReviewError("changed")
+            desk.pairing = False
+            state.push_slots_update()
+            head, paths = await asyncio.to_thread(_tracked, self.project)
+            if head != self.head:
+                raise ReviewError("changed")
+            if not paths:
+                desk.notice = "unchanged"
+                return
+            scope = await asyncio.to_thread(_snapshot, self.project, self.author, paths, "")
+            if not current() or await asyncio.to_thread(_tracked, self.project) != (
+                head,
+                paths,
+            ):
+                raise ReviewError("changed")
+            if not current():
+                raise ReviewError("changed")
+            opinion = await asyncio.wait_for(_opinion(scope), _TIMEOUT)
+            refreshed = await asyncio.to_thread(_snapshot, self.project, self.author, paths, "")
+            if (
+                refreshed["revision"] != scope["revision"]
+                or await asyncio.to_thread(_tracked, self.project) != (head, paths)
+                or not current()
+            ):
+                raise ReviewError("changed")
+            desk.record(self.project, scope, opinion)
+        except asyncio.CancelledError:
+            raise
+        except ReviewError as exc:
+            desk.notice = "check" if str(exc) in ("scope", "changed") else "failed"
+        except Exception:
+            desk.notice = "failed"
+            logger.warning("Paired review did not complete for slot %s", slot.key)
+
+
+async def prepare_pair(request: web.Request, slot: Any, data: Any) -> Pair:
+    state = request.app["state"]
+    if (
+        not request_is_dashboard_person(request)
+        or not isinstance(data, dict)
+        or not slot.project
+        or data.get("project") != slot.project
+        or data.get("author") not in tuple(_OTHER)
+        or slot._harness_backend not in (None, data["author"])
+        or ":" in slot.key
+        and not slot.key.startswith("dashboard:")
+    ):
+        raise ReviewError("unavailable")
+    project = slot.project
+
+    def ready() -> bool:
+        return (
+            _pair_idle(state, slot, project)
+            and slot._harness_backend in (None, data["author"])
+            and _desk(slot).status(project, slot._harness_backend)
+            not in ("ready", "running", "writing")
+        )
+
+    if not ready():
+        raise ReviewError("busy")
+    try:
+        head, paths = await asyncio.to_thread(_tracked, project)
+    except OSError as exc:
+        raise ReviewError("scope") from exc
+    if paths or not ready():
+        raise ReviewError("changed")
+    return Pair(project, data["author"], head)
+
+
 def failure(reason: str) -> web.Response:
     return web.json_response(
-        {"error": "review_unavailable", "code": "review_unavailable", "reason": reason}, status=409
+        {"error": "review_unavailable", "code": "review_unavailable", "reason": reason},
+        status=409,
     )
 
 
@@ -416,6 +617,10 @@ async def api_review(request: web.Request) -> web.Response:
         )
         if action == "read":
             return web.json_response(desk.read())
+        if action == "dismiss":
+            desk.notice = ""
+            request.app["state"].push_slots_update()
+            return web.json_response(desk.read())
         if action == "stop":
             if desk.task:
                 desk.task.cancel()
@@ -424,6 +629,7 @@ async def api_review(request: web.Request) -> web.Response:
             record = _current(slot, data)
             await _verify(request, slot, record)
             record.update(decision="accepted")
+            request.app["state"].push_slots_update()
             return web.json_response(desk.read())
         if action == "preview":
             return web.json_response(await _check(request, slot, data))
@@ -435,20 +641,10 @@ async def api_review(request: web.Request) -> web.Response:
         task = asyncio.create_task(_opinion(scope))
         desk.task = task
         try:
+            request.app["state"].push_slots_update()
             opinion = await asyncio.wait_for(task, _TIMEOUT)
             await _check(request, slot, data)
-            desk.history.insert(
-                0,
-                {
-                    **scope,
-                    **opinion,
-                    "project": slot.project,
-                    "id": uuid4().hex,
-                    "decision": "",
-                    "picks": [],
-                },
-            )
-            del desk.history[_MAX_HISTORY:]
+            desk.record(slot.project, scope, opinion)
             return web.json_response({"history": desk.history, "running": False})
         except asyncio.CancelledError:
             if not task.cancelled():
@@ -456,6 +652,7 @@ async def api_review(request: web.Request) -> web.Response:
             return failure("stopped")
         finally:
             desk.task = None
+            request.app["state"].push_slots_update()
     except ReviewError as exc:
         return failure(str(exc))
     except asyncio.TimeoutError:

@@ -13054,6 +13054,27 @@
       "truncated": "…(gekürzt)"
     }
   },
+  "studio": {
+    "all": "Alle",
+    "capacity": "{{value}} GiB",
+    "clean": "Für das Duo muss das Git-Projekt inaktiv und frei von Änderungen an versionierten Dateien sein. Aufgabe nicht gesendet.",
+    "disk": "Datenvolume: {{free}} von {{total}} GiB frei",
+    "filter": "Chats nach Aktivität filtern",
+    "handoff": "Danach erhält {{agent}} alle Änderungen an versionierten Dateien in diesem Ordner, nicht den Chat. Starte mit einem sauberen Projekt und vermeide parallele Änderungen. Kosten können anfallen.",
+    "load": "Last",
+    "loadHint": "Durchschnittslast über 1 Minute, keine CPU-Prozentzahl",
+    "memory": "Speicher: {{used}} von {{total}} GiB belegt",
+    "needsPreview": "Version oder Umfang geändert. Wähle die Dateien unter Zweitmeinung aus.",
+    "open": "Prüfung öffnen",
+    "pair": "Im Duo arbeiten",
+    "ready": "Prüfung bereit",
+    "reviewing": "Prüft…",
+    "skipped": "Prüfung übersprungen",
+    "unchanged": "Keine Änderungen an versionierten Dateien.",
+    "waiting": "Offen",
+    "working": "Aktiv",
+    "writing": "Schreibt…"
+  },
   "utils": {
     "agentSwitchFeedback": {
       "turn_in_flight": "Ein Zug läuft gerade — versuche es erneut, sobald er abgeschlossen ist."

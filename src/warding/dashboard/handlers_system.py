@@ -340,12 +340,16 @@ def _macos_memory_gb(total_bytes: int, vm_stat_output: str) -> tuple[float, floa
     """
     page_size, counts = _parse_vm_stat(vm_stat_output)
 
+    if "Pages wired down" not in counts or not (
+        {"Anonymous pages", "Pages active"} & counts.keys()
+    ):
+        raise ValueError("Incomplete vm_stat snapshot")
     anonymous = counts.get("Anonymous pages", 0)
     purgeable = counts.get("Pages purgeable", 0)
     wired = counts.get("Pages wired down", 0)
     compressed = counts.get("Pages occupied by compressor", 0)
 
-    if anonymous:
+    if "Anonymous pages" in counts:
         app_pages = max(0, anonymous - purgeable)
     else:
         # Legacy vm_stat without the "Anonymous pages" line: fall back to the
@@ -442,7 +446,19 @@ def _scan_mcp_processes() -> dict[str, object]:
                         _seen.add(pid_s.strip())
             except Exception:
                 pass
-        return {"mcp_processes": _counts, "mcp_total": len(_seen)}
+        result: dict[str, object] = {"mcp_processes": _counts, "mcp_total": len(_seen)}
+        if sys.platform == "darwin":
+            try:
+                children = subprocess.check_output(
+                    ["pgrep", "-P", str(_my)], timeout=2, stderr=subprocess.DEVNULL
+                )
+                result["child_processes"] = len(children.splitlines())
+            except subprocess.CalledProcessError as exc:
+                if exc.returncode == 1:
+                    result["child_processes"] = 0
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        return result
     except Exception:
         return {"mcp_processes": {"sandbox": 0, "kiro_cli": 0}, "mcp_total": 0}
 
@@ -462,6 +478,76 @@ def _apply_mcp_process_counts(data: dict[str, object]) -> None:
         _proc_scan_cache = _scan_mcp_processes()
         _proc_scan_cache_ts = now
     data.update(_proc_scan_cache)
+
+
+_mac_scan_lock = threading.Lock()
+_mac_cpu_sample: tuple[float, tuple[int, ...]] | None = None
+
+
+def _mac_process_snapshot(data: dict[str, object]) -> None:
+    """A stalled ps/pgrep (including waitpid after timeout) must not freeze host metrics."""
+    if _proc_scan_cache and time.monotonic() - _proc_scan_cache_ts < _PROC_SCAN_CACHE_TTL:
+        data.update(_proc_scan_cache)
+        return
+    if _mac_scan_lock.acquire(blocking=False):
+
+        def sample() -> None:
+            try:
+                _apply_mcp_process_counts({})
+            finally:
+                _mac_scan_lock.release()
+
+        worker = threading.Thread(target=sample, name="mac-process-counts", daemon=True)
+        try:
+            worker.start()
+        except RuntimeError:
+            _mac_scan_lock.release()
+            return
+        worker.join(timeout=0.075)
+    if time.monotonic() - _proc_scan_cache_ts < 2 * _PROC_SCAN_CACHE_TTL:
+        data.update(_proc_scan_cache)
+
+
+def _mac_cpu_pct() -> float | None:
+    """Percentage of non-idle ticks over a recent interval, never a sum of process averages."""
+    global _mac_cpu_sample
+    now = time.monotonic()
+    ticks = platform_compat.macos_cpu_ticks()
+    if ticks is None:
+        _mac_cpu_sample = None
+        return None
+    if _mac_cpu_sample is None or not 0.15 <= now - _mac_cpu_sample[0] <= 6:
+        before = ticks
+        time.sleep(0.35)
+        ticks = platform_compat.macos_cpu_ticks()
+        if ticks is None:
+            _mac_cpu_sample = None
+            return None
+        now = time.monotonic()
+    else:
+        before = _mac_cpu_sample[1]
+    _mac_cpu_sample = now, ticks
+    delta = [(b - a) % (1 << 32) for a, b in zip(before, ticks)]
+    total = sum(delta)
+    return round(100 * (total - delta[2]) / total, 1) if total else None
+
+
+def _mac_network_totals(output: str) -> tuple[int, int]:
+    """Read each interface once. Address aliases repeat its counters; lo0 is local."""
+    rx = tx = 0
+    seen: set[str] = set()
+    for line in output.splitlines():
+        row = line.split()
+        if len(row) < 10 or not row[2].startswith("<Link#") or row[0] == "lo0" or row[2] in seen:
+            continue
+        try:
+            received, sent = int(row[-5]), int(row[-2])
+        except ValueError:
+            continue
+        seen.add(row[2])
+        rx += received
+        tx += sent
+    return rx, tx
 
 
 def _collect_system_metrics() -> dict[str, object]:
@@ -488,11 +574,16 @@ def _collect_system_metrics() -> dict[str, object]:
     # System-wide memory — cross-platform
     try:
         if sys.platform == "darwin":
-            out = subprocess.check_output([_SYSCTL, "-n", "hw.memsize"], timeout=2).decode().strip()
-            total_bytes = int(out)
+            memory = platform_compat.macos_memory_usage()
+            if memory is not None:
+                total_bytes, used = memory
+                mem_used = round(used / (1024**3), 1)
+                mem_free = round((total_bytes - used) / (1024**3), 1)
+            else:
+                total_bytes = int(subprocess.check_output([_SYSCTL, "-n", "hw.memsize"], timeout=2))
+                vm = subprocess.check_output([_VM_STAT], timeout=2).decode()
+                mem_used, mem_free = _macos_memory_gb(total_bytes, vm)
             data["mem_total_gb"] = round(total_bytes / (1024**3), 1)
-            vm = subprocess.check_output([_VM_STAT], timeout=2).decode()
-            mem_used, mem_free = _macos_memory_gb(total_bytes, vm)
             data["mem_used_gb"] = mem_used
             data["mem_free_gb"] = mem_free
         elif sys.platform == "win32":
@@ -549,7 +640,10 @@ def _collect_system_metrics() -> dict[str, object]:
     # Prefer the /proc/stat interval delta (no subprocess, counts iowait+steal);
     # fall back to the ps lifetime-average on non-Linux or the first sample.
     # Windows has no /proc or ps — use the GetSystemTimes delta via ctypes.
-    if sys.platform == "win32":
+    cpu_pct: float | None
+    if sys.platform == "darwin":
+        cpu_pct = _mac_cpu_pct()
+    elif sys.platform == "win32":
         global _last_win_cpu_pct
         win_cpu = platform_compat.system_cpu_percent()
         if win_cpu is not None:
@@ -565,8 +659,9 @@ def _collect_system_metrics() -> dict[str, object]:
                 total_cpu = sum(float(x) for x in ps_cpu.strip().splitlines()[1:] if x.strip())
                 cpu_pct = min(100.0, round(total_cpu / cores, 1))
             except Exception:
-                cpu_pct = 0
-    data["cpu_pct"] = cpu_pct
+                cpu_pct = None
+    if cpu_pct is not None:
+        data["cpu_pct"] = cpu_pct
 
     # Local IP address
     try:
@@ -583,15 +678,8 @@ def _collect_system_metrics() -> dict[str, object]:
         rx_total = 0
         tx_total = 0
         if sys.platform == "darwin":
-            out = subprocess.check_output([_NETSTAT, "-ib"], timeout=2).decode()
-            for line in out.splitlines()[1:]:
-                parts = line.split()
-                if len(parts) >= 10 and parts[2] != "<Link#0>":
-                    try:
-                        rx_total += int(parts[6])
-                        tx_total += int(parts[9])
-                    except (ValueError, IndexError):
-                        pass
+            out = subprocess.check_output([_NETSTAT, "-ibn"], timeout=2).decode()
+            rx_total, tx_total = _mac_network_totals(out)
         else:
             with open("/proc/net/dev") as f:
                 for line in f:
@@ -599,10 +687,10 @@ def _collect_system_metrics() -> dict[str, object]:
                         parts = line.split(":")[1].split()
                         rx_total += int(parts[0])
                         tx_total += int(parts[8])
-        rx_mb = round(rx_total / (1024**2), 1)
-        tx_mb = round(tx_total / (1024**2), 1)
-        data["net_rx_mb"] = rx_mb
-        data["net_tx_mb"] = tx_mb
+        rx_mb = rx_total / (1024**2)
+        tx_mb = tx_total / (1024**2)
+        data["net_rx_mb"] = round(rx_mb, 1)
+        data["net_tx_mb"] = round(tx_mb, 1)
 
         now = time.monotonic()
         if _prev_net["ts"] > 0:
@@ -620,7 +708,10 @@ def _collect_system_metrics() -> dict[str, object]:
 
     # Disk — cross-platform (shutil.disk_usage works on all platforms)
     try:
-        disk_total_v, _used, disk_free_v = shutil.disk_usage("/")
+        volume = "/System/Volumes/Data" if sys.platform == "darwin" else "/"
+        disk_total_v, _used, disk_free_v = shutil.disk_usage(
+            volume if os.path.isdir(volume) else "/"
+        )
         data["disk_total_gb"] = round(disk_total_v / (1024**3), 1)
         data["disk_free_gb"] = round(disk_free_v / (1024**3), 1)
     except Exception:
@@ -645,21 +736,15 @@ def _collect_system_metrics() -> dict[str, object]:
         data["proc_cpu_pct"] = _proc_cpu_pct
     except Exception:
         data["proc_cpu_pct"] = 0
-    try:
-        my_pid = os.getpid()
-        if sys.platform == "darwin":
-            ps_out = subprocess.check_output(
-                ["pgrep", "-P", str(my_pid)], timeout=2, stderr=subprocess.DEVNULL
-            ).decode()
-            child_pids = [p.strip() for p in ps_out.splitlines() if p.strip()]
-        else:
-            task_dir = Path(f"/proc/{my_pid}/task")
-            child_pids = [d.name for d in task_dir.iterdir()] if task_dir.exists() else []
-        data["child_processes"] = len(child_pids)
-    except Exception:
-        data["child_processes"] = 0
-
-    _apply_mcp_process_counts(data)
+    if sys.platform == "darwin":
+        _mac_process_snapshot(data)
+    else:
+        try:
+            task_dir = Path(f"/proc/{os.getpid()}/task")
+            data["child_processes"] = sum(1 for _ in task_dir.iterdir()) if task_dir.exists() else 0
+        except OSError:
+            data["child_processes"] = 0
+        _apply_mcp_process_counts(data)
 
     # In-process embedder monitoring — the model runs inside the gateway process
     # now (no external server), so report functional availability instead of a
@@ -701,6 +786,7 @@ def _collect_system_metrics() -> dict[str, object]:
         data["resource_critical_gb"] = 2.0
         data["subagent_cap"] = 3
 
+    data["sampled_at"] = time.time()
     return data
 
 

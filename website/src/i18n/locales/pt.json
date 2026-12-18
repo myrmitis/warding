@@ -13222,6 +13222,27 @@
       "truncated": "…(truncado)"
     }
   },
+  "studio": {
+    "all": "Tudo",
+    "capacity": "{{value}} GiB",
+    "clean": "A dupla precisa de um projeto Git inativo sem alterações em arquivos rastreados. Tarefa não enviada.",
+    "disk": "Volume de dados: {{free}} de {{total}} GiB livres",
+    "filter": "Filtrar conversas por atividade",
+    "handoff": "Após este turno, {{agent}} receberá todas as alterações em arquivos rastreados desta pasta, sem a conversa. Use um projeto limpo e evite outras edições. O provedor pode cobrar.",
+    "load": "Carga",
+    "loadHint": "Carga média de 1 minuto, não a porcentagem de CPU",
+    "memory": "Memória: {{used}} de {{total}} GiB em uso",
+    "needsPreview": "A revisão ou o escopo mudou. Selecione os arquivos em Segunda opinião.",
+    "open": "Ver revisão",
+    "pair": "Trabalhar em dupla",
+    "ready": "Revisão pronta",
+    "reviewing": "Revisando…",
+    "skipped": "Revisão ignorada",
+    "unchanged": "Nenhuma alteração em arquivos rastreados.",
+    "waiting": "Pendente",
+    "working": "Em curso",
+    "writing": "Escrevendo…"
+  },
   "utils": {
     "agentSwitchFeedback": {
       "turn_in_flight": "Um turno está em andamento — tente novamente quando ele terminar."

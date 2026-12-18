@@ -81,7 +81,7 @@ import type { SortKey } from './chat/sessionOrder'
 import { useLanguageGeneration } from '../i18n/useLanguageGeneration'
 
 import { i18nT } from '../i18n/t'
-import { fmtDateFields, fmtList } from '../i18n/format'
+import { fmtDateFields, fmtList, fmtNumber } from '../i18n/format'
 
 /** Max height (px) of the inline session-rename <textarea> before it scrolls.
  *  ~6 lines at the row's `ROW_TITLE_CLS` type. Shared by the auto-grow hook
@@ -551,6 +551,8 @@ interface Slot {
   // `pending_approval` rides on every ChatSlot payload; the sidebar reads it to
   // suppress the "your turn" dot and show the yellow "Needs approval" subtitle.
   pending_approval?: boolean
+  review_status?: string
+  harness?: { id: string; label: string } | null
   // An unanswered question card the turn is parked on. Its own subtitle, and it
   // suppresses the "your turn" dot for the same reason an approval does.
   needs_input?: boolean
@@ -2384,6 +2386,19 @@ function ChatSidebar({
     [slotFilter, slotSearchRanks],
   )
 
+  const [deskView, setDeskView] = useState<'all' | 'waiting' | 'working'>('all')
+  const deskState = useCallback((slot: Slot) => {
+    const workers = subagentCounts[slot.key] ?? 0
+    if (slot.pending_approval || slot.needs_input || (workers > 0 && subagentApprovalCounts[slot.key] > 0)) return 'waiting'
+    if (slot.running || workers > 0 || slot.review_status === 'running' || slot.review_status === 'writing') return 'working'
+    return !!slot.review_status || slot.interrupted ? 'waiting' : 'idle'
+  }, [subagentCounts, subagentApprovalCounts])
+  const deskCounts = useMemo(() => {
+    const counts = { waiting: 0, working: 0, idle: 0 }
+    for (const slot of slots) counts[deskState(slot)]++
+    return counts
+  }, [slots, deskState])
+
   /**
    * THE single declaration of every filter dimension. `filteredSlots`,
    * `listNarrowed`, and `revealBlockingFilters` all derive from this list, so
@@ -2415,6 +2430,12 @@ function ChatSidebar({
   const filterDimensions = useMemo<FilterDimension[]>(() => {
     const activeFilterDefs = SESSION_FILTERS.filter(filterDef => activeFilters.has(filterDef.key))
     return [
+      {
+        filtersRow: slot => deskView === 'all' || deskState(slot) === deskView,
+        narrows: () => deskView !== 'all',
+        hides: slot => deskView !== 'all' && deskState(slot) !== deskView,
+        clear: () => setDeskView('all'),
+      },
       {
         // Tags. Unlike the folder filter this does NOT go inert while
         // searching: it is a session property, so it behaves like the
@@ -2482,7 +2503,7 @@ function ChatSidebar({
         },
       },
     ]
-  }, [activeFilters, activeTagIds, filterTagIds, clearTagFilter, slotFilter, searchRanked, _derivedLookup, filterHiddenSubtree, folders])
+  }, [deskView, deskState, activeFilters, activeTagIds, filterTagIds, clearTagFilter, slotFilter, searchRanked, _derivedLookup, filterHiddenSubtree, folders])
 
   // State and in the memo deps on purpose, not a ref: a frozen run caches its
   // stale list against new deps, so clearing a ref would invalidate nothing.
@@ -3508,6 +3529,7 @@ function ChatSidebar({
     // Board columns keep the separate native-HTML5 drag (their own scope).
     const dndRow = scope === 'list' || scope === 'flat'
     const agentName = s.agent || defaultAgent || ''
+    const authorName = s.harness?.label && (!agentName || agentName === 'default' || agentName === 'warding') ? s.harness.label : agentName
     const agentMeta = installedAgents.find(a => a.name === agentName)
     const isPackageAgent = agentMeta?.source === 'package'
     const isBuiltin = agentMeta?.source === 'builtin'
@@ -3662,6 +3684,18 @@ function ChatSidebar({
           <div className={ROW_STATUS_LINE_CLS} title={needsInputLabel}>
             <MessageCircleQuestionMark size={ROW_ICON_PX} className="shrink-0" style={{ color: 'var(--info)' }} aria-hidden />
             <span className="truncate font-medium" style={{ color: 'var(--info)' }}>{needsInputLabel}</span>
+          </div>
+        ),
+      },
+      {
+        key: 'review',
+        when: !!s.review_status && s.review_status !== 'writing' && !s.running,
+        build: () => (
+          <div className={ROW_STATUS_LINE_CLS}>
+            <GitMerge className="lucide-inline text-accent shrink-0" aria-hidden />
+            <span className="truncate font-medium text-accent">
+              {s.review_status === 'ready' ? i18nT('studio.ready') : s.review_status === 'running' ? i18nT('studio.reviewing') : i18nT('studio.skipped')}
+            </span>
           </div>
         ),
       },
@@ -3897,7 +3931,7 @@ function ChatSidebar({
           <div className="flex-1 min-w-0 overflow-hidden">
             <div className={`session-agent-label ${ROW_META_CLS} font-semibold truncate flex items-center gap-1 ${agentColor}`}>
               <AnimatePresence mode="wait">
-                <motion.span key={agentName || 'empty'} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className={`truncate shrink-0 ${resolvedSlotTags.length > 0 ? 'max-w-[50%]' : ''}`}>{agentName || '\u00A0'}</motion.span>
+                <motion.span key={authorName || 'empty'} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} title={authorName || undefined} className={`truncate min-w-0 ${resolvedSlotTags.length > 0 ? 'max-w-[50%]' : ''}`}>{authorName || '\u00A0'}</motion.span>
               </AnimatePresence>
               {resolvedSlotTags.length > 0 && (
                 // Every tag, each as `· <name>` tinted with the tag's own colour
@@ -4494,7 +4528,7 @@ function ChatSidebar({
           (1px border + mt-0.5 + 6px of the h-10 row around the h-7 button). */}
       <div className="flex justify-between items-center px-2 mt-0.5 h-10">
         <div className={`flex items-center gap-1.5 min-w-0 flex-1 ${collapsible && !isMobile ? 'pl-9' : 'pl-1.5'}`}>
-          {!tinyHeader && <span className="sessions-panel-title text-sm font-semibold text-text-strong tracking-[.04em] truncate">{i18nT('pages.chatSidebar.sessions')}</span>}
+          {!tinyHeader && <span title={i18nT('pages.chatSidebar.sessions')} className="sessions-panel-title min-w-0 text-sm font-semibold text-text-strong tracking-[.04em] truncate">{i18nT('pages.chatSidebar.sessions')}</span>}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <DropdownMenu>
@@ -4750,6 +4784,19 @@ function ChatSidebar({
         </div>
       )}
 
+      <div className="desk-views" role="group" aria-label={i18nT('studio.filter')}>
+        <Btn type="button" aria-pressed={deskView === 'all'} onClick={() => setDeskView('all')}>
+          <span className="min-w-0" title={i18nT('studio.all')}>{i18nT('studio.all')}</span>
+        </Btn>
+        <Btn type="button" aria-pressed={deskView === 'waiting'} onClick={() => setDeskView('waiting')}>
+          <span className="min-w-0" title={i18nT('studio.waiting')}>{i18nT('studio.waiting')}</span>
+          {deskCounts.waiting > 0 && <b>{fmtNumber(deskCounts.waiting)}</b>}
+        </Btn>
+        <Btn type="button" aria-pressed={deskView === 'working'} onClick={() => setDeskView('working')}>
+          <span className="min-w-0" title={i18nT('studio.working')}>{i18nT('studio.working')}</span>
+          {deskCounts.working > 0 && <b>{fmtNumber(deskCounts.working)}</b>}
+        </Btn>
+      </div>
       {/* Search with inline sort/filter control */}
       <div className="px-2 pt-2 pb-1">
         <div className="relative">

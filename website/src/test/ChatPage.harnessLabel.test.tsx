@@ -121,13 +121,13 @@ describe('ChatPage — harness label', { timeout: 15_000 }, () => {
 
   it('shows nothing for a slot the gateway has no harness for yet', async () => {
     await renderChat(null)
-    await waitFor(() => screen.getByTitle('Model: auto'))
+    await waitFor(() => screen.getByTitle('Model: Auto'))
     expect(screen.queryByTestId('composer-harness')).toBeNull()
   })
 
   it('shows nothing for a gateway that does not report one', async () => {
     await renderChat(undefined)
-    await waitFor(() => screen.getByTitle('Model: auto'))
+    await waitFor(() => screen.getByTitle('Model: Auto'))
     expect(screen.queryByTestId('composer-harness')).toBeNull()
   })
 })

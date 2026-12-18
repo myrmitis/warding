@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
-import ReviewDesk from './ReviewDesk'
+import ReviewDesk, { PairBar } from './ReviewDesk'
 
 vi.mock('../hooks/useChatHarness', () => ({
   useRoutingHarnesses: () => ({
@@ -129,5 +129,48 @@ describe('ReviewDesk', () => {
     await screen.findByRole('button', { name: 'Ask Codex' })
     expect(api.chatReview).toHaveBeenCalledWith('first', { action: 'stop' })
     expect(api.sendReviewFix).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('Pair this turn', () => {
+  it('shows the handoff scope, work phases, result and recovery actions', async () => {
+    const toggle = vi.fn()
+    const read = vi.fn()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(api.chatReview).mockResolvedValue({
+      running: false,
+      history: [{ ...patch, findings: [{ ...note, title: 'Check active draft' }] }],
+    })
+    const view = (status = '', enabled = false, busy = false) => (
+      <QueryClientProvider client={qc}>
+        <PairBar slot="alpha" project="/project" author="codex" status={status}
+          enabled={enabled} toggle={toggle} read={read} busy={busy} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(view())
+    fireEvent.click(screen.getByRole('button', { name: 'Pair this turn' }))
+    expect(toggle).toHaveBeenCalledOnce()
+    rerender(view('', true))
+    expect(screen.getByText(/Claude Code gets all tracked edits/)).toBeInTheDocument()
+    rerender(view('', false, true))
+    expect(screen.queryByRole('button')).toBeNull()
+    rerender(view('writing'))
+    expect(screen.getByRole('status')).toHaveTextContent('Writing')
+    rerender(view('running'))
+    expect(screen.getByRole('status')).toHaveTextContent('Reviewing')
+    fireEvent.click(screen.getByRole('button', { name: 'Stop review' }))
+    await waitFor(() => expect(api.chatReview).toHaveBeenCalledWith('alpha', { action: 'stop' }))
+    rerender(view('ready'))
+    fireEvent.click(await screen.findByText('Check active draft'))
+    expect(read).toHaveBeenCalledOnce()
+    rerender(view('failed'))
+    expect(screen.getByText(/claude auth login/)).toBeInTheDocument()
+    rerender(view('check'))
+    expect(screen.getByText(/scope changed/)).toBeInTheDocument()
+    rerender(view('unchanged'))
+    expect(screen.getByText(/No tracked changes/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    await waitFor(() => expect(api.chatReview).toHaveBeenCalledWith('alpha', { action: 'dismiss' }))
   })
 })
