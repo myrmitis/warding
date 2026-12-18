@@ -5096,6 +5096,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     : projectGit?.branch || (projectGit?.detached ? projectGit.head || '' : '')
 
   const reviewAuthor = !projectGitError && projectGit?.repo && _slotProject && !embedMode &&
+    (!effectiveMode || effectiveMode === 'chat') &&
     (currentSlot?.harness?.id === 'codex' || currentSlot?.harness?.id === 'claude')
     ? currentSlot.harness.id : null
 
