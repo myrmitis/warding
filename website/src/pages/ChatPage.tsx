@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } fr
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query'
+import ReviewDesk from '../components/ReviewDesk'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useImeGuard } from '../hooks/useImeGuard'
 import { useRailWidth } from '../hooks/useRailWidth'
@@ -101,7 +102,7 @@ import ProjectPicker from '../components/ProjectPicker'
 import InboundLinkChip from '../components/InboundLinkChip'
 import SessionActionsMenu from '../components/SessionActionsMenu'
 import {
-  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent,
 } from '../components/ui/dropdown-menu'
 import ModelEffortDropdown from '../components/ModelEffortDropdown'
@@ -187,7 +188,7 @@ import { focusComposerAfter, revealComposer } from './chat/composerFocus'
 import { useHoverIntent } from '../hooks/useHoverIntent'
 import { useKnowledgeFetch, extractKnowledgeQuery, expandKnowledgeBlock } from './chat/useKnowledgeFetch'
 import { KnowledgePicker } from './chat/KnowledgePicker'
-import { BookOpen, EyeOff, Loader, Pen, ChevronDown, ChevronRight, Plug, ArrowDown, MessageSquare, Sparkles, VenetianMask, Clock, Undo2, Columns2, ExternalLink, Paperclip, Folder, X } from 'lucide-react'
+import { BookOpen, Ellipsis, EyeOff, Loader, Pen, ChevronDown, ChevronRight, Plug, ArrowDown, MessageSquare, Sparkles, VenetianMask, Clock, Undo2, Columns2, ExternalLink, Paperclip, Folder, X } from 'lucide-react'
 import { PanelLeftSolid, PanelLeftLight, PanelRightSolid } from '../components/icons/panels'
 
 import InfoTip from '../components/InfoTip'
@@ -5094,6 +5095,10 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     ? ''
     : projectGit?.branch || (projectGit?.detached ? projectGit.head || '' : '')
 
+  const reviewAuthor = !projectGitError && projectGit?.repo && _slotProject && !embedMode &&
+    (currentSlot?.harness?.id === 'codex' || currentSlot?.harness?.id === 'claude')
+    ? currentSlot.harness.id : null
+
   // Auto-open the Git panel when the slot has a project dir that is a git repo.
   // OPT-IN (dashboard.auto_open_git_panel, default off) because the marker below
   // cannot make this the once-per-project nudge it reads like: a new slot inherits
@@ -5164,6 +5169,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
   // ⌘D was originally pressed from). The anchor's natural view IS its split, so we
   // auto-open it (no badge, no extra click); non-anchor members stay single chat + badge.
   const activeIsSplitAnchor = splitAnchorForActive !== null && splitAnchorForActive === activeSlot
+  const returnToSplit = splitFeatureEnabled && !activeIsSplitAnchor ? splitAnchorForActive : null
   // Auto-enter split when you land on its anchor. Gated on splitMode being off (so we
   // don't fight an in-progress exit) and on a resolved activeSlot + real >=2-member live
   // layout (so a fresh refresh never seeds an orphan pane).
@@ -6875,6 +6881,46 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                   right-aligned items don't each absorb free space (two ml-auto
                   siblings split the gap, parking the split icon mid-header). */}
               <div className="ml-auto flex shrink-0 items-center gap-1.5 pointer-events-none">
+              {activeSlot && currentSlot && reviewAuthor ? (
+                <>
+                  <ReviewDesk key={JSON.stringify([activeSlot, _slotProject, reviewAuthor])}
+                    slot={activeSlot} project={_slotProject} author={reviewAuthor}
+                    busy={currentSlot.running || !!currentSlot.stopping || !connected} compact={isMobile} />
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Btn className="pointer-events-auto p-1 text-muted" aria-label={i18nT('pages.chatSidebar.more_options')}>
+                        <Ellipsis size={16} aria-hidden />
+                      </Btn>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {!activityOpen && !popout && (
+                        <DropdownMenuItem onSelect={() => toggleAct()}>
+                          <PanelRightSolid size={15} />{i18nT('pages.chatPage.open_activity_panel')}
+                        </DropdownMenuItem>
+                      )}
+                      {popout ? (
+                        <DropdownMenuItem onSelect={() => returnSelfToMain()}>
+                          <Undo2 size={15} />{i18nT('pages.chatPage.return_to_main_window')}
+                        </DropdownMenuItem>
+                      ) : activePoppedOut ? (
+                        <DropdownMenuItem onSelect={() => focusActivePopout(activeSlot)}>
+                          <ExternalLink size={15} />{i18nT('pages.chatPage.focus_popped_out_window')}
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem onSelect={() => openActivePopout(activeSlot, currentSlot.title)}>
+                          <ExternalLink size={15} />{i18nT('pages.chatPage.pop_out_session_to_its_own_window')}
+                        </DropdownMenuItem>
+                      )}
+                      {splitFeatureEnabled && (
+                        <DropdownMenuItem onSelect={() => enterSplit(returnToSplit || activeSlot)}>
+                          <Columns2 size={15} />{returnToSplit ? i18nT('pages.chatPage.return_to_split_view') : i18nT('pages.chatPage.enter_split_view')}
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </>
+              ) : (
+              <>
               {/* Pop-out control, promoted to the title bar (menu items remain for
                   sidebar parity). Mirrors the split-view pattern to its left: a
                   dimmed icon to act, an accent chip when the state is active.
@@ -6918,6 +6964,8 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                 <Columns2 size={14} />
               </Clickable>
               ))}
+              </>
+              )}
               </div>
               {/* Header fade — softens content passing up into the opaque title
                   row, so it hangs off that row's bottom edge. Absolutely

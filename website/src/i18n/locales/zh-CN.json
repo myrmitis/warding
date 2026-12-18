@@ -12750,6 +12750,29 @@
     "toggleSaveFailed": "无法保存你的遥测选择。请重试。",
     "envOverrideWithSettingRef": "心跳已关闭，因为 <settingRef/> 在此环境中已设置。取消设置以在此处管理遥测。"
   },
+  "reviewDesk": {
+    "accept": "接受此版本",
+    "accepted": "已在本地接受",
+    "ask": "请 {{agent}} 审查",
+    "busy": "请先完成原对话中的当前轮次。",
+    "changed": "补丁已变化。请刷新后再做决定。",
+    "goal": "这次更改应实现什么？",
+    "invalid": "审查结果无效。未请求修改。",
+    "latest": "最新",
+    "notice": "请检查敏感信息。{{agent}} 会在新会话中收到选中的差异和目标，不会收到聊天记录。服务商的额度和费用仍适用。",
+    "optional": "可选目标",
+    "previous": "较早版本",
+    "reading": "{{agent}} 正在审查…",
+    "refresh": "刷新差异",
+    "requested": "已请求修改",
+    "scope": "选择 1 到 12 个已跟踪的文本文件，合计小于 64 KB。请排除隐私文件和密钥。",
+    "select": "选中要发回的问题。不选时可在本地接受此版本。",
+    "send": "请 {{agent}} 修改",
+    "stop": "停止审查",
+    "stopped": "审查已停止。",
+    "title": "交叉审查",
+    "unavailable": "请在智能体与套餐中检查 {{agent}}。运行 {{login}} 登录。"
+  },
   "settings": {
     "display": {
       "language": {

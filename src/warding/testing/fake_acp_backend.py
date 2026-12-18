@@ -395,6 +395,25 @@ def _handle(msg: dict[str, Any]) -> None:
         params = msg.get("params") or {}
         session_id = str(params.get("sessionId", _SESSION_ID))
         text = _prompt_text(params)
+        if "[[REVIEW_DESK]]" in text and "Review only the supplied patch" in text:
+            title = "Draft goes to the wrong chat"
+            finding = {
+                "file": "editor/drafts.ts" if "editor/drafts.ts" in text else "drafts.ts",
+                "line": 1,
+                "side": "new",
+                "title": title,
+                "detail": "Use the outgoing chat ID.",
+            }
+            reply = json.dumps({"summary": "Checked the draft change.", "findings": [finding]})
+            _update(
+                session_id,
+                {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": reply},
+                },
+            )
+            _result(req_id, {"stopReason": "end_turn"})
+            return
         if ERROR_TRIGGER in text:
             # A JSON-RPC error instead of a result: the turn fails, not stops.
             _error(req_id)

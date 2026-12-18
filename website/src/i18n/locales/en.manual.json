@@ -5373,5 +5373,28 @@
     "uncalibrated": "Not calibrated",
     "viewCommit": "View commit",
     "viewPr": "Pull request"
+  },
+  "reviewDesk": {
+    "accept": "Accept revision",
+    "accepted": "Accepted locally",
+    "ask": "Ask {{agent}}",
+    "busy": "Finish the current turn in the original chat first.",
+    "changed": "The patch changed. Refresh before deciding.",
+    "goal": "What should the change do?",
+    "invalid": "No usable review. No changes requested.",
+    "latest": "Latest",
+    "notice": "Check for secrets. {{agent}} receives the selected diff and goal in a fresh session, not your chat. Provider limits and fees apply.",
+    "optional": "Optional goal",
+    "previous": "Earlier revision",
+    "reading": "{{agent}} is reviewing…",
+    "refresh": "Refresh diff",
+    "requested": "Fixes requested",
+    "scope": "Choose 1–12 tracked text files under 64 KB in total. Exclude private files and secrets.",
+    "select": "Select findings to send back. With none selected, you can accept this revision locally.",
+    "send": "Send fixes to {{agent}}",
+    "stop": "Stop review",
+    "stopped": "Review stopped.",
+    "title": "Second opinion",
+    "unavailable": "Check {{agent}} in Agents & plans. To sign in, run {{login}}."
   }
 }
