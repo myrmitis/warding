@@ -2655,6 +2655,10 @@ class AcpClient:
         # keeps the one it started with (``rekey`` updates this client only), so a client that
         # starts without one, such as a pre-warmed pool session, gets none rather than tools
         # that refuse every call.
+        # Independent reviews (``review:`` keys) reject every tool, so managed servers
+        # would only add startup cost.
+        if (self._session_key or "").startswith("review:"):
+            return []
         if (
             self.backend in ACP_BACKENDS_MANAGED_MCP
             and self.backend in ACP_PERMISSION_MODE_PINS
