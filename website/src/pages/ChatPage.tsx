@@ -5112,6 +5112,15 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     (!effectiveMode || effectiveMode === 'chat') &&
     (deskAuthor === 'codex' || deskAuthor === 'claude') ? deskAuthor : null
   const reviewAuthor = currentSlot?.harness?.id ? pairAuthor : null
+  // A speed pick is an explicit chat model switch, not a change to the agent default.
+  // Never synthesize an id: the running harness owns both model order and available efforts.
+  const writerModel = _modelPinActive === 'auto' ? resolvedModel : _modelPinActive
+  const writerBase = writerModel.replace(/\[[a-z0-9_-]+\]$/i, '')
+  const lowEffortModel = pairAuthor === 'codex' && modelHarness === pairAuthor && !degraded
+    ? availableModels.find(({ name }) => name.endsWith('[low]') && (
+        !writerBase || writerBase === 'auto' || name === writerBase + '[low]'
+      ))?.name
+    : undefined
   const deskKey = JSON.stringify([activeSlot, _slotProject, pairAuthor])
   const preference = 'warding:review:' + JSON.stringify([_slotProject, pairAuthor])
   const [reviewChoice, setReviewChoice] = useState<{ key: string; auto: boolean } | null>(null)
@@ -7412,6 +7421,8 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                 {pairRefusal && <div role="alert" className="mb-2 text-[13px] text-warn">{pairRefusal}</div>}
                 {activeSlot && currentSlot && pairAuthor && (
                   <PairBar key={deskKey} slot={activeSlot} author={pairAuthor} project={_slotProject}
+                    faster={lowEffortModel && lowEffortModel !== writerModel
+                      ? { model: lowEffortModel, pick: switchModel } : undefined}
                     busy={composerBusy || !connected} enabled={pairing} auto={autoReview} choose={chooseReview} status={currentSlot.review_status}
                     toggle={() => { setPairRefusal(''); setPairFor(pairing ? '' : deskKey) }} read={() => setReviewFor(deskKey)} />
                 )}

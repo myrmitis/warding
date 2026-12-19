@@ -13231,6 +13231,7 @@
     "capacity": "{{value}} GiB",
     "clean": "Se necesita un proyecto Git inactivo sin cambios en archivos con seguimiento. No se envió la tarea.",
     "disk": "Volumen de datos: {{free}} de {{total}} GiB libres",
+    "faster": "Reducir el esfuerzo de razonamiento en este chat: {{model}}",
     "filter": "Filtrar chats por actividad",
     "free": "{{value}} GiB libres",
     "handoff": "Al terminar, {{agent}} recibirá todos los cambios en archivos con seguimiento de esta carpeta, sin el chat. Empieza con un proyecto limpio y evita otros cambios. El proveedor podría cobrar.",

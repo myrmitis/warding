@@ -47,6 +47,10 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           expect((await setAgent(author)).ok()).toBeTruthy()
           expect((await request.post('/api/chat/slots', { data: { name: slot } })).ok()).toBeTruthy()
           expect((await request.post(path + '/project', { data: { project } })).ok()).toBeTruthy()
+          const fastModel = 'fixture-writer[low]'
+          await page.route('**/api/models*', route => route.fulfill({
+            json: [{ model_name: 'fixture-writer[high]' }, { model_name: fastModel }],
+          }))
           await page.goto('/chat?slot=' + slot)
           const composer = page.getByPlaceholder(/message/i)
           await composer.fill('Read the draft fixture')
@@ -103,6 +107,17 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           )
           await pair.click()
           await expect(page.getByText(/gets all tracked edits/)).toBeVisible()
+          const faster = page.getByRole('button', { name: 'Use lower effort for this chat: ' + fastModel })
+          if (author === 'codex') {
+            const picked = page.waitForResponse(r => r.url().endsWith(path + '/model') && r.request().method() === 'POST')
+            await faster.click()
+            expect((await (await picked).json()).model).toBe(fastModel)
+            await expect(faster).toHaveCount(0)
+            await expect(pair).toHaveAttribute('aria-pressed', 'true')
+            await expect(composer).toHaveValue('Check the outgoing draft [[SLOW]]')
+          } else {
+            await expect(faster).toHaveCount(0)
+          }
           const refused = receipt()
           await composer.press('Enter')
           expect((await refused).status()).toBe(409)
