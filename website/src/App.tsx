@@ -2156,14 +2156,17 @@ export default function App() {
   // hard target to keep the pointer inside — it puts itself away the moment you
   // drift off it. `navCollapsed` still holds the preference, so leaving focus mode
   // restores whatever the user had.
+  const activePath = location.pathname
+  const isChat = activePath === '/chat' || activePath.startsWith('/chat/') || activePath === '/'
   const effectiveCollapsed = navCollapsed && !isMobile && !focusActive
+  const deskIndex = isChat && effectiveCollapsed
   // Publish the rail track so consumers outside the shell can size against the
   // space actually left for content — ChatPage's activity panel decides
   // beside-vs-fill from it. Kept in sync with the gridTemplateColumns value
   // below; railWidthFor is the single source for both.
   useEffect(() => {
-    setRailWidth(focusActive ? 0 : railWidthFor({ isMobile, collapsed: effectiveCollapsed }))
-  }, [isMobile, effectiveCollapsed, focusActive])
+    setRailWidth(focusActive || deskIndex ? 0 : railWidthFor({ isMobile, collapsed: effectiveCollapsed }))
+  }, [isMobile, effectiveCollapsed, focusActive, deskIndex])
   // The header's three grid tracks (see `.topbar` in index.css) size themselves:
   // the search width is a function of the window, the two side groups split the
   // remainder, and each group re-lays-out its own contents with a container
@@ -2171,8 +2174,6 @@ export default function App() {
   // addresses the header itself and the layout tests match the group classes, so
   // the two cluster refs this used to keep are gone with the measurement.
   const closeMobileNav = isMobile ? () => setMobileNavOpen(false) : undefined
-  const activePath = location.pathname
-  const isChat = activePath === '/chat' || activePath.startsWith('/chat/') || activePath === '/'
   // /webhooks is a full-height rail-and-detail shell (like /capabilities), so it
   // owns its own scrolling and must not sit inside <main>'s scroll container.
   const needsFixedHeight = isChat || activePath === '/settings' || activePath.startsWith('/settings/') || activePath === '/developer' || activePath === '/capabilities' || activePath === '/webhooks'
@@ -2244,6 +2245,7 @@ export default function App() {
     <div
       data-testid="dashboard-shell"
       data-workspace={isChat ? 'desk' : undefined}
+      data-index={deskIndex ? 'folded' : undefined}
       className={`relative z-[1] h-full grid ${shellEntered ? '' : 'animate-rise'} overflow-hidden bg-bg p-safe ${isMacElectron ? `mac-electron ${macFullscreen ? 'mac-fullscreen' : ''}` : ''} ${isWinElectron ? 'win-electron' : ''} ${isLinuxFramelessElectron ? 'linux-electron' : ''} ${isMobile ? 'grid-cols-[minmax(0,1fr)] grid-rows-[42px_minmax(0,1fr)]' : bottomDock ? 'grid-rows-[42px_minmax(0,1fr)_auto]' : 'grid-rows-[42px_minmax(0,1fr)]'}`}
       // Retire the entrance animation once it has played, so re-showing this
       // pane cannot replay it. Guarded on BOTH the keyframe name and the event
@@ -2257,8 +2259,8 @@ export default function App() {
         gridTemplateAreas: isMobile ? '"topbar" "content"' : bottomDock ? '"topbar topbar" "nav content" "nav actbar"' : '"topbar topbar topbar" "nav content actbar"',
         ...(!isMobile && {
           gridTemplateColumns: bottomDock
-            ? `${focusActive ? 0 : railWidthFor({ isMobile, collapsed: effectiveCollapsed })}px minmax(0,1fr)`
-            : `${focusActive ? 0 : railWidthFor({ isMobile, collapsed: effectiveCollapsed })}px minmax(0,1fr) auto`,
+            ? `${focusActive || deskIndex ? 0 : railWidthFor({ isMobile, collapsed: effectiveCollapsed })}px minmax(0,1fr)`
+            : `${focusActive || deskIndex ? 0 : railWidthFor({ isMobile, collapsed: effectiveCollapsed })}px minmax(0,1fr) auto`,
           // Transition fires only when the template string itself changes (the
           // collapse toggle) — content-driven resizes of the auto track (e.g.
           // the Activity panel opening) don't alter the value, so keeping this
@@ -2389,6 +2391,15 @@ export default function App() {
                   for the tap target. `narrowFirstBaseline.test.ts` re-derives that sum. */}
               <img src={avatar} alt="" aria-hidden="true" className="w-6 h-6 rounded-md shrink-0 object-contain transition-transform duration-300 group-hover:rotate-[-8deg]" />
             </button>
+          )}
+          {deskIndex && (
+            <nav className="studio-index" aria-label={i18nT('app.main_navigation')}>
+              <button type="button" onClick={toggleNav} aria-label={i18nT('app.expand_sidebar')} aria-expanded={false} title={i18nT('app.main_navigation')}>
+                <img src={avatar} alt="" />
+                <span>{botName}</span>
+                <LayoutGrid size={14} aria-hidden="true" />
+              </button>
+            </nav>
           )}
           <InstanceTabBar variant="inline" />
         </div>
@@ -2587,6 +2598,8 @@ export default function App() {
                   `${i18nT('app.cpu')} ${fmtPercent(cpuValid ? m.cpuPct / 100 : NaN)}`,
                   `${i18nT('app.mem')} ${fmtPercent(memValid ? memPct : NaN)}`,
                   `${i18nT('app.dsk')} ${fmtPercent(dskValid ? dskPct : NaN)}`,
+                  ...(memValid ? [i18nT('studio.memory', { used: fmtNumber(m.memUsed), total: fmtNumber(m.memTotal) })] : []),
+                  ...(dskValid ? [i18nT('studio.disk', { free: fmtNumber(m.diskFree), total: fmtNumber(m.diskTotal) })] : []),
                   ...(load !== null ? [i18nT('pages.performanceTab.load_1m') + ' ' + load] : []),
                 ].join(' · ')
                 const metricsHint = i18nT('app.click_to_hide')
@@ -2608,10 +2621,16 @@ export default function App() {
                       carries the same distinction to assistive tech. */}
                   <AudioWaveform size={12} className="tb-narrow-only text-accent" />
                   <span className="tb-drop-metrics desk-readings flex items-center gap-2">
-                  <span className={cpuValid ? metricColor(m.cpuPct / 100) : 'text-muted'} title={cpuValid ? i18nT('app.cpu') + ': ' + fmtPercent(m.cpuPct / 100) : i18nT('app.cpu_unavailable')}>{i18nT('app.cpu')} {fmtPercent(cpuValid ? m.cpuPct / 100 : NaN)}</span>
-                  <span className={memValid ? metricColor(memPct) : 'text-muted'} title={memValid ? i18nT('studio.memory', { used: fmtNumber(m.memUsed), total: fmtNumber(m.memTotal) }) : i18nT('app.memory_unavailable')}>{i18nT('app.mem')} {fmtPercent(memValid ? memPct : NaN)}</span>
-                  <span className={dskValid ? metricColor(dskPct) : 'text-muted'} title={dskValid ? i18nT('studio.disk', { free: fmtNumber(m.diskFree), total: fmtNumber(m.diskTotal) }) : i18nT('app.disk_unavailable')}>{i18nT('app.dsk')} {fmtPercent(dskValid ? dskPct : NaN)}</span>
-                  {load !== null && <span className="text-muted" title={i18nT('studio.loadHint')}>{i18nT('studio.load')} {load}</span>}
+                  <span title={cpuValid ? i18nT('app.cpu') + ': ' + fmtPercent(m.cpuPct / 100, { maximumFractionDigits: 1 }) : i18nT('app.cpu_unavailable')}>{i18nT('app.cpu')} {fmtPercent(cpuValid ? m.cpuPct / 100 : NaN, { maximumFractionDigits: 1 })}</span>
+                  <span title={memValid ? i18nT('studio.memory', { used: fmtNumber(m.memUsed), total: fmtNumber(m.memTotal) }) : i18nT('app.memory_unavailable')}>
+                    <span className={memValid ? 'sr-only' : undefined}>{i18nT('app.mem')} {fmtPercent(memValid ? memPct : NaN)}</span>
+                    {memValid && <span>{i18nT('app.mem')} {i18nT('studio.capacity', { value: fmtNumber(m.memUsed) + '/' + fmtNumber(m.memTotal) })}</span>}
+                  </span>
+                  <span title={dskValid ? i18nT('studio.disk', { free: fmtNumber(m.diskFree), total: fmtNumber(m.diskTotal) }) : i18nT('app.disk_unavailable')}>
+                    <span className={dskValid ? 'sr-only' : undefined}>{i18nT('app.dsk')} {fmtPercent(dskValid ? dskPct : NaN)}</span>
+                    {dskValid && <span>{i18nT('app.dsk')} {i18nT('studio.free', { value: fmtNumber(m.diskFree) })}</span>}
+                  </span>
+                  {load !== null && <span className="studio-load" title={i18nT('studio.loadHint')}>{i18nT('studio.load')} {load}</span>}
                   </span>
                 </button>)
               }
@@ -2936,6 +2955,7 @@ export default function App() {
           sliding away). The desktop rail therefore unmounts instantly at
           the threshold; only the fixed-position drawer animates in/out. */}
       {(() => {
+        if (deskIndex) return null
         const navBody = (<>
         {/* Top-fixed: menu row + primary destinations + Apps section header.
             The sidebar toggle lives HERE (menu row), not in the topbar. */}

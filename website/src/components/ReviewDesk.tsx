@@ -21,6 +21,7 @@ type Props = { slot: string; project: string; author: string; busy: boolean; com
 type Finding = { file: string; side: 'old' | 'new'; line: number; title: string; detail: string }
 type Snapshot = { revision: string; goal: string; files: Record<string, string> }
 type Decision = Snapshot & {
+  reason?: 'risk' | 'breadth' | 'size'
   id: string
   decision: '' | 'accepted' | 'requested'
   picks: number[]
@@ -102,11 +103,13 @@ function reason(error: unknown) {
 type PairProps = Pick<Props, 'slot' | 'project' | 'author' | 'busy'> & {
   status?: string
   enabled: boolean
+  auto?: boolean
+  choose?: (auto: boolean) => void
   toggle: () => void
   read: () => void
 }
 
-export function PairBar({ slot, project, author, status, busy, enabled, toggle, read }: PairProps) {
+export function PairBar({ slot, project, author, status, busy, enabled, auto = false, choose, toggle, read }: PairProps) {
   const { t } = useTranslation()
   const hint = useId()
   const client = useQueryClient()
@@ -115,7 +118,7 @@ export function PairBar({ slot, project, author, status, busy, enabled, toggle, 
   const reviewer = author === 'claude' ? 'codex' : 'claude'
   const active = status === 'writing' || status === 'running'
   const ready = status === 'ready'
-  const notice = status === 'failed' || status === 'unchanged' || status === 'check'
+  const notice = status === 'small' || status === 'failed' || status === 'unchanged' || status === 'check'
   const key = ['review-desk', slot, project, author]
   const review = useQuery<Desk>({
     queryKey: key,
@@ -130,34 +133,46 @@ export function PairBar({ slot, project, author, status, busy, enabled, toggle, 
     onSettled: () => { void client.invalidateQueries({ queryKey: key }) },
     retry: false,
   })
-  const blocked = status === 'failed'
+  const rationale = result?.reason === 'risk' ? t('studio.risk')
+    : result?.reason === 'breadth' ? t('studio.breadth')
+    : result?.reason === 'size' ? t('studio.size') : null
+  const blocked = status === 'small' ? t('studio.small') : status === 'failed'
     ? t('reviewDesk.unavailable', { agent: name(reviewer), login: reviewer === 'claude' ? 'claude auth login' : 'codex login' })
     : status === 'unchanged' ? t('studio.unchanged') : t('studio.needsPreview')
   if (busy && !status) return null
   return (
-    <section className="pair-bar" data-active={active || ready || enabled || undefined}>
+    <section className="pair-bar" data-active={active || ready || enabled || auto || undefined}>
       <div className="pair-line">
-        {active || ready || notice ? (
+        {active || ready ? (
           <span className="pair-phase" role="status">
-            {ready ? <Check className="lucide-inline" aria-hidden="true" /> : active ? <LoaderCircle className="lucide-inline motion-safe:animate-spin" aria-hidden="true" /> : <FileSearch className="lucide-inline" aria-hidden="true" />}
-            {ready ? t('studio.ready') : active ? status === 'writing' ? t('studio.writing') : t('studio.reviewing') : t('studio.skipped')}
+            {ready ? <Check className="lucide-inline" aria-hidden="true" /> : <LoaderCircle className="lucide-inline motion-safe:animate-spin" aria-hidden="true" />}
+            {ready ? t('studio.ready') : status === 'writing' ? t('studio.writing') : t('studio.reviewing')}
           </span>
         ) : (
-          <Btn type="button" className="pair-toggle" aria-pressed={enabled} aria-describedby={enabled ? hint : undefined} onClick={toggle}>
-            <span className="pair-switch" aria-hidden="true" />
-            {t('studio.pair')}
-          </Btn>
+          <div className="review-choice" role="group" aria-label={t('reviewDesk.title')}>
+            <Btn type="button" disabled={busy} aria-pressed={!auto && !enabled} onClick={() => choose?.(false)}>{t('studio.solo')}</Btn>
+            <Btn type="button" disabled={busy} aria-pressed={auto && !enabled} aria-describedby={auto && !enabled ? hint : undefined} onClick={() => choose?.(true)}>{t('studio.auto')}</Btn>
+            <Btn type="button" disabled={busy} className="pair-toggle" aria-pressed={enabled} aria-describedby={enabled ? hint : undefined} onClick={toggle}>
+              {t('studio.pair')}
+            </Btn>
+          </div>
         )}
         <span className="pair-route" aria-hidden="true">
           <span data-live={status === 'writing' || undefined}>{name(author)}</span>
-          <ArrowRight className="lucide-inline" aria-hidden="true"/>
-          <span data-live={status === 'running' || undefined}>{name(reviewer)}</span>
+          {(auto || enabled || active || ready) && <>
+            <ArrowRight className="lucide-inline" aria-hidden="true"/>
+            <span data-live={status === 'running' || undefined}>{name(reviewer)}</span>
+          </>}
         </span>
+        {ready && auto && <Btn type="button" disabled={busy} onClick={() => choose?.(false)}>{t('studio.solo')}</Btn>}
         {ready && <Btn type="button" className="pair-read" onClick={read}>{t('studio.open')} <ArrowRight className="lucide-inline" aria-hidden="true" /></Btn>}
         {(active || notice) && <Btn type="button" className="pair-dismiss" disabled={dismiss.isPending} onClick={() => dismiss.mutate()} aria-label={active ? t('reviewDesk.stop') : t('app.dismiss')} title={active ? t('reviewDesk.stop') : t('app.dismiss')}><X className="lucide-inline" aria-hidden="true"/></Btn>}
       </div>
-      {enabled && !status && <p id={hint}>{t('studio.handoff', { agent: name(reviewer) })}</p>}
-      {notice && <p>{blocked}</p>}
+      {!active && !ready && (enabled || auto) && (
+        <p id={hint}>{enabled ? t('studio.handoff', { agent: name(reviewer) }) : t('studio.rule', { agent: name(reviewer) })}</p>
+      )}
+      {notice && <p role="status">{blocked}</p>}
+      {ready && rationale && <p>{rationale}</p>}
       {result && !result.decision && <Btn type="button" className="pair-summary" onClick={read}>{result.findings[0]?.title || result.summary}</Btn>}
       {dismiss.isError && <p role="alert">{t('reviewDesk.invalid')}</p>}
     </section>

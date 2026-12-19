@@ -544,6 +544,7 @@ function SessionDragGhost({ slot, fallbackLabel }: { slot?: Slot; fallbackLabel:
 }
 
 interface Slot {
+  project?: string
   key: string
   title?: string
   running: boolean
@@ -2386,18 +2387,29 @@ function ChatSidebar({
     [slotFilter, slotSearchRanks],
   )
 
+  const [projectFilter, setDeskProject] = useState('')
+  const deskProjects = useMemo(() => {
+    const paths = Array.from(new Set(slots.map(s => s.project).filter((path): path is string => !!path)))
+    if (projectFilter && !paths.includes(projectFilter)) paths.push(projectFilter)
+    const names = paths.map(path => path.split(/[\\/]/).filter(Boolean).pop() || path)
+    const counts = new Map<string, number>()
+    for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1)
+    return { paths, labels: names.map((name, i) => counts.get(name) === 1 ? name : paths[i]) }
+  }, [slots, projectFilter])
   const [deskView, setDeskView] = useState<'all' | 'waiting' | 'working'>('all')
   const deskState = useCallback((slot: Slot) => {
     const workers = subagentCounts[slot.key] ?? 0
     if (slot.pending_approval || slot.needs_input || (workers > 0 && subagentApprovalCounts[slot.key] > 0)) return 'waiting'
     if (slot.running || workers > 0 || slot.review_status === 'running' || slot.review_status === 'writing') return 'working'
-    return !!slot.review_status || slot.interrupted ? 'waiting' : 'idle'
+    return (slot.review_status && !['small', 'unchanged'].includes(slot.review_status)) || slot.interrupted ? 'waiting' : 'idle'
   }, [subagentCounts, subagentApprovalCounts])
   const deskCounts = useMemo(() => {
     const counts = { waiting: 0, working: 0, idle: 0 }
-    for (const slot of slots) counts[deskState(slot)]++
+    for (const slot of slots) {
+      if (!projectFilter || slot.project === projectFilter) counts[deskState(slot)]++
+    }
     return counts
-  }, [slots, deskState])
+  }, [slots, deskState, projectFilter])
 
   /**
    * THE single declaration of every filter dimension. `filteredSlots`,
@@ -2430,6 +2442,12 @@ function ChatSidebar({
   const filterDimensions = useMemo<FilterDimension[]>(() => {
     const activeFilterDefs = SESSION_FILTERS.filter(filterDef => activeFilters.has(filterDef.key))
     return [
+      {
+        filtersRow: slot => !projectFilter || slot.project === projectFilter,
+        narrows: () => !!projectFilter,
+        hides: slot => !!projectFilter && slot.project !== projectFilter,
+        clear: () => setDeskProject(''),
+      },
       {
         filtersRow: slot => deskView === 'all' || deskState(slot) === deskView,
         narrows: () => deskView !== 'all',
@@ -2503,7 +2521,7 @@ function ChatSidebar({
         },
       },
     ]
-  }, [deskView, deskState, activeFilters, activeTagIds, filterTagIds, clearTagFilter, slotFilter, searchRanked, _derivedLookup, filterHiddenSubtree, folders])
+  }, [deskView, deskState, projectFilter, activeFilters, activeTagIds, filterTagIds, clearTagFilter, slotFilter, searchRanked, _derivedLookup, filterHiddenSubtree, folders])
 
   // State and in the memo deps on purpose, not a ref: a frozen run caches its
   // stale list against new deps, so clearing a ref would invalidate nothing.
@@ -3689,7 +3707,7 @@ function ChatSidebar({
       },
       {
         key: 'review',
-        when: !!s.review_status && s.review_status !== 'writing' && !s.running,
+        when: !!s.review_status && !['small', 'unchanged', 'writing'].includes(s.review_status) && !s.running,
         build: () => (
           <div className={ROW_STATUS_LINE_CLS}>
             <GitMerge className="lucide-inline text-accent shrink-0" aria-hidden />
@@ -4784,6 +4802,13 @@ function ChatSidebar({
         </div>
       )}
 
+      {deskProjects.paths.length > 0 && (
+        <div className="studio-project">
+          <span>{i18nT('studio.projects')}</span>
+          <SimpleSelect aria-label={i18nT('studio.projects')} options={deskProjects.paths} optionLabels={deskProjects.labels}
+            value={projectFilter} clearLabel={i18nT('studio.all')} onChange={setDeskProject} />
+        </div>
+      )}
       <div className="desk-views" role="group" aria-label={i18nT('studio.filter')}>
         <Btn type="button" aria-pressed={deskView === 'all'} onClick={() => setDeskView('all')}>
           <span className="min-w-0" title={i18nT('studio.all')}>{i18nT('studio.all')}</span>

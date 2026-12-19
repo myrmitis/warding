@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { Droplet, EyeOff, RefreshCw, Undo2, VenetianMask } from 'lucide-react'
+import { ArrowUpRight, Droplet, EyeOff, RefreshCw, Undo2, VenetianMask } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTheme } from '../hooks/useTheme'
 import { getThemeBranding } from '../themeBranding'
@@ -53,14 +53,14 @@ function SuggestedPills({ setInput }: { setInput: (v: string) => void }) {
   const spinning = isFetching || refreshing
 
   return (
-    <div className="flex gap-x-2 gap-y-1 flex-wrap justify-center max-w-[760px] mx-auto w-full items-center">
+    <div className="studio-prompts flex gap-x-2 gap-y-1 flex-wrap justify-center max-w-[760px] mx-auto w-full items-center">
       {pills.map(s => (
         // type=button + onMouseDown preventDefault stop the pill from taking
         // keyboard focus on click. Without this the focused pill is re-activated
         // by a follow-up Enter (re-firing setInput) instead of submitting via the
         // textarea, so the prompt appears to clear instead of send.
         <button key={s} type="button" onMouseDown={e => e.preventDefault()} className="shrink-0 px-3 py-1.5 rounded-lg text-[13px] cursor-pointer transition-all relative border border-border text-muted hover:text-text bg-bg-elevated" onClick={() => setInput(s)}>
-          {s}
+          {s}<ArrowUpRight size={15} className="shrink-0" aria-hidden="true" />
         </button>
       ))}
       <button
@@ -117,20 +117,11 @@ export default function WelcomeView({
     )
 
   return (
-    <div className="flex flex-col items-center w-full gap-6 px-8">
+    <div className="studio-opening flex flex-col items-center w-full gap-6 px-8">
       {mode === 'orchestrator' && brandMark}
       <div className="text-center">
         <div className="flex items-center justify-center gap-4">
-          {mode !== 'orchestrator' && brandMark}
-          {/* 48px is a desktop size. At 320px the row leaves this heading 189px
-              between the 64px mark and the 64px spacer, which broke "What can I
-              do for you?" over 5 lines in English and 6 in German and French —
-              260-325px of hero before anything else. 30px holds it to 2 lines in
-              every locale measured. */}
-          <h2 className="text-3xl sm:text-5xl font-light text-text-strong tracking-tight">{mode === 'orchestrator' ? i18nT('components.welcomeView.autopilot') : i18nT('components.welcomeView.what_can_i_do_for_you')}</h2>
-          {/* Balances the mark so the heading reads optically centred. Purely
-              decorative, so it does not get to keep 64px of a phone's width. */}
-          {mode !== 'orchestrator' && <div className="hidden sm:block w-[64px] shrink-0" />}
+          <h2 className="studio-headline">{mode === 'orchestrator' ? i18nT('components.welcomeView.autopilot') : i18nT('studio.begin')}</h2>
         </div>
         {mode === 'orchestrator' && <p className="text-[13px] text-muted mt-1">{i18nT('components.welcomeView.simple_tasks_run_instantly_complex_ones_get_a_pl')}</p>}
       </div>
