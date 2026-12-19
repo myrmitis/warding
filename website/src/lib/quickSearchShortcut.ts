@@ -75,7 +75,15 @@ export const DEFAULT_QUICK_SEARCH_CONFIG: QuickSearchConfig = { mode: 'mod-k' }
  * malformed or hostile localStorage value from installing a footgun binding.
  */
 export function isValidChord(c: Partial<QuickSearchChord> | null | undefined): c is QuickSearchChord {
-  if (!c || typeof c.key !== 'string' || c.key.trim() === '') return false
+  if (!c || typeof c !== 'object' || typeof c.key !== 'string') return false
+  // The key must be an exact token: no padding, not blank, not a bare modifier
+  // name (which `eventKeyToken` never yields, so the chord could never fire).
+  if (c.key === '' || c.key !== c.key.trim()) return false
+  if (/^(shift|alt|control|meta)$/i.test(c.key)) return false
+  // Modifier flags are optional, but when present they must be real booleans.
+  for (const flag of [c.mod, c.alt, c.shift]) {
+    if (flag !== undefined && typeof flag !== 'boolean') return false
+  }
   return c.mod === true || c.alt === true
 }
 

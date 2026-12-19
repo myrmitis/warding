@@ -962,7 +962,7 @@ class AcpProvider(LLMProvider):
         the model is not effort-capable or no level resolves. Called before
         every (re)spawn so resume/restart keeps the same level.
         """
-        if self.is_claude_backend:
+        if not self.is_acp_runtime_backend:
             return
         model = self._client._model
         level = self._resolve_effort()
@@ -981,7 +981,7 @@ class AcpProvider(LLMProvider):
         when no toggle value was supplied (``self._tool_search is None``).
         Called before every (re)spawn so resume/restart keeps the same setting.
         """
-        if self.is_claude_backend or self._tool_search is None:
+        if not self.is_acp_runtime_backend or self._tool_search is None:
             return
         try:
             _write_tool_search_overlay(
@@ -1157,7 +1157,8 @@ class AcpProvider(LLMProvider):
             return True
         # No default to push live — clear the overlay and let the caller reset
         # so kiro respawns at the model's built-in default.
-        _clear_cli_overlay_effort(self._client._work_dir, model)
+        if self.is_acp_runtime_backend:
+            _clear_cli_overlay_effort(self._client._work_dir, model)
         logger.info("ACP effort cleared (kiro); session reset needed for built-in default")
         return False
 
