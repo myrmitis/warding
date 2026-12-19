@@ -142,7 +142,19 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           }
           await autoTurn('Use the active draft', 'editor.clear(active.id)\n')
           await expect(page.locator('.pair-bar')).toContainText('Stayed solo', { timeout: 30000 })
-          await autoTurn('Enforce draft permissions', 'drafts.set(next.id, text) // permissions [[REVIEW_DESK]]\n')
+          await autoTurn('Enforce draft permissions [[GATED_WRITE]]', 'drafts.set(next.id, text) // permissions\n')
+          await page.getByRole('button', { name: 'Allow once', exact: true }).click()
+          // The fake writer streams after approval. The final patch, not the draft
+          // that qualified for warm-up, is the only one the fake reviewer can answer.
+          await expect
+            .poll(async () => {
+              const { messages } = await (await request.get(path)).json()
+              return messages.find((row: { role: string }) => row.role === 'streaming')?.content
+            })
+            .toContain('fake slow chunk 2 ')
+          const during = await (await request.get('/api/chat/slots')).json()
+          expect(during.find((s: { key: string }) => s.key === slot).review_status).toBe('writing')
+          writeFileSync(source, 'drafts.set(next.id, text) // permissions [[REVIEW_DESK]]\n')
           await expect(page.getByText(/touches a sensitive operation/)).toBeVisible({ timeout: 30000 })
           await expect(page.getByRole('button', { name: 'See review' })).toBeVisible()
           await composer.fill('Summarize the change')

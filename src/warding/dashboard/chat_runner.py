@@ -5785,6 +5785,18 @@ async def _run_chat(
             hook_ctx = "\n\n".join(all_injected)
             full_message = f"[Hook context]\n{hook_ctx}\n[End hook context]\n\n{full_message}"
 
+        desk = getattr(slot, "_review_desk", None)
+        if desk is not None and desk.pairing and not is_slash:
+            full_message = (
+                "[Warding paired turn: You are the writer. Warding handles independent review "
+                "when needed. Follow project instructions and the user's constraints. For bounded "
+                "edits, batch reads of named files and related interfaces. Prefer native edit "
+                "tools to shell scripts so the user can inspect focused diffs. Avoid unrelated "
+                "housekeeping, branch changes and duplicate delegation. Check each constraint "
+                "against the actual code, including edge cases and the total cost of library "
+                "operations, not just explicit loops. Add focused tests as appropriate and run "
+                "relevant checks unless instructed otherwise.]\n\n" + full_message
+            )
         if regenerate_hint:
             full_message = f"[System: {regenerate_hint}]\n\n{full_message}"
 
@@ -7431,6 +7443,8 @@ async def _run_chat(
                         )
                     else:
                         await client.approve_tool(event.request_id)
+                        if desk is not None and desk.warm is not None:
+                            desk.warm.approved()
                         _approved_title = _redact_display_text(event.title)
                         slot.append(
                             "tool", f"✅ {_approved_title}", "msg msg-tool", meta=_tool_meta(event)

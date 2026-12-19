@@ -83,7 +83,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
@@ -102,6 +102,7 @@ from warding.acp.types import (
     ACP_BACKEND_CLAUDE,
     ACP_BACKEND_KIRO,
     ACP_BACKENDS_ACP_RUNTIME,
+    ACP_BACKENDS_SPEC_FAMILY,
     PROVIDER_LABEL_CLAUDE,
     PROVIDER_LABEL_DEFAULT,
 )
@@ -367,10 +368,7 @@ _STATELESS_PREFIXES = (
 # agent without forcing other background callers (chat-title, consolidator,
 # task titling) to load the same MCP servers.
 BACKGROUND_KEY = "_bg"
-# Concurrent cold starts allowed by ``_start_sem``. Named rather than inline so the
-# identity sweep can ask how many starts are in flight (see
-# ``_cold_starts_in_flight``): a provider inside ``start()`` has not published a PID
-# yet, so the semaphore is the only evidence it exists.
+# The global cold-start budget also caps the number of identity-sensitive starts.
 _MAX_CONCURRENT_COLD_STARTS = 4
 # Kiro agent the background session runs as. Named once because it is needed in
 # TWO places — the provider factory call AND the ``_Session`` record — and when
@@ -1036,6 +1034,7 @@ class SessionManager:
         # snapshot can't slip in and later get killed mid-turn with its native
         # session lock held (the drain-window race).
         self._closing = False
+        self._start_capacity = asyncio.Semaphore(_MAX_CONCURRENT_COLD_STARTS)
         self._start_sem = asyncio.Semaphore(_MAX_CONCURRENT_COLD_STARTS)
         # Serializes identity sweeps. Without it two sweeps drain `_start_sem` one
         # permit at a time and can hold-and-wait deadlock: with a warm-pool fill or
@@ -1370,6 +1369,20 @@ class SessionManager:
             self._background_tasks.add(self._pool_health_task)
             self._pool_health_task.add_done_callback(self._background_tasks.discard)
 
+    @asynccontextmanager
+    async def cold_start(self, provider: LLMProvider) -> AsyncIterator[None]:
+        """An unrelated ACP start must not stall the first account sweep after boot."""
+        from warding.providers.acp import provider_backend  # circular: providers -> session
+
+        # Only a resolved, independent harness can opt out. Auto, unknown providers
+        # and any future spec harness sharing the identity store still take a permit.
+        independent = (
+            provider_backend(provider) in ACP_BACKENDS_SPEC_FAMILY
+            and provider.uses_kiro_identity_store is False
+        )
+        async with self._start_capacity, nullcontext() if independent else self._start_sem:
+            yield
+
     async def _ensure_background(self) -> None:
         """Create the persistent background session if it doesn't exist."""
         async with self._lock:
@@ -1380,7 +1393,7 @@ class SessionManager:
             return
         try:
             provider = self._provider_factory(BACKGROUND_KEY, agent=BACKGROUND_AGENT)
-            async with self._start_sem:
+            async with self.cold_start(provider):
                 await provider.start()
         except Exception:
             logger.warning("Failed to create background session", exc_info=True)
@@ -2051,7 +2064,7 @@ class SessionManager:
                         agent=self._pool_agent or None,
                         cwd=self._pool_cwd or None,
                     )
-                    async with self._start_sem:
+                    async with self.cold_start(p):
                         await p.start()
                     self._warm_pool.put_nowait((p, time.monotonic()))
                     p = None  # successfully enqueued — nothing to clean up
@@ -2703,7 +2716,7 @@ class SessionManager:
             # _bg with nothing, and the registered entry is never absent.
             try:
                 replacement = self._provider_factory(BACKGROUND_KEY, agent=BACKGROUND_AGENT)
-                async with self._start_sem:
+                async with self.cold_start(replacement):
                     await replacement.start()
             except Exception:
                 logger.warning(
@@ -3243,7 +3256,7 @@ class SessionManager:
                 elif ClaudeCodeProvider is not None and isinstance(provider, ClaudeCodeProvider):
                     provider.set_resume_session_id(resume_sid)
                     logger.info("CC resume for %s (sid=%s)", key, resume_sid)
-            async with self._start_sem:
+            async with self.cold_start(provider):
                 try:
                     await provider.start()
                 except (asyncio.CancelledError, Exception):
@@ -4443,7 +4456,7 @@ class SessionManager:
             # longer starting). Nor can marking help, the way it does for a busy
             # session -- at sweep time there is no session yet to mark.
             #
-            # So every cold-start permit is acquired by WAITING. A partial barrier is
+            # So every identity-sensitive start permit is acquired by WAITING. A partial barrier is
             # not enough: reporting "incomplete" defers the baseline but does not stop
             # THIS turn, so an eager session spawned under the previous account would
             # still win registration and serve it. Waiting makes the scan
@@ -4515,9 +4528,8 @@ class SessionManager:
         if not await self._retire_kiro_bg_runtime():
             skipped = True
         if self._starting_pids:
-            # Belt-and-braces behind the barrier above: with every cold-start permit
-            # held during the scan, a PID here means something published one without
-            # going through `_start_sem`. Cheap, and fails toward re-sweeping.
+            # An independent start may have published a PID during the sweep.
+            # Stay conservative rather than assuming its identity from the PID.
             skipped = True
         return retired, not skipped
 
