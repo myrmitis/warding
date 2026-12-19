@@ -134,6 +134,34 @@ describe('ReviewDesk', () => {
 
 
 describe('Pair this turn', () => {
+  it('distinguishes automatic review from forced review and explains a local skip', () => {
+    const choose = vi.fn()
+    const toggle = vi.fn()
+    const qc = new QueryClient()
+    render(<QueryClientProvider client={qc}>
+      <PairBar slot="alpha" project="/project" author="codex" status="small"
+        enabled={false} auto choose={choose} toggle={toggle} read={vi.fn()} busy={false} />
+    </QueryClientProvider>)
+    expect(screen.getByRole('button', { name: 'Auto' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('status')).toHaveTextContent('Stayed solo')
+    fireEvent.click(screen.getByRole('button', { name: 'Solo' }))
+    expect(choose).toHaveBeenCalledWith(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Auto' }))
+    expect(choose).toHaveBeenCalledWith(true)
+    expect(toggle).not.toHaveBeenCalled()
+  })
+
+  it('does not arm a hidden next-turn review when busy with a previous notice', () => {
+    const qc = new QueryClient()
+    render(<QueryClientProvider client={qc}>
+      <PairBar slot="alpha" project="/project" author="codex" status="small"
+        enabled={false} choose={vi.fn()} toggle={vi.fn()} read={vi.fn()} busy />
+    </QueryClientProvider>)
+    for (const name of ['Solo', 'Auto', 'Pair this turn']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled()
+    }
+  })
+
   it('shows the handoff scope, work phases, result and recovery actions', async () => {
     const toggle = vi.fn()
     const read = vi.fn()

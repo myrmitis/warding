@@ -369,21 +369,18 @@ describe('focus mode — shell layout', () => {
   })
 
   it('shows the rail at full width even when the user had it collapsed', async () => {
-    // A collapsed rail is 74px. As a hover-held overlay that is a hard target to
-    // keep the pointer inside, so it puts itself away the moment you drift off it —
-    // focus mode therefore forces it expanded. 220 is the 236px track minus the
-    // rail's own 16px of horizontal margin.
+    // In a folded chat the wordmark replaces the entire rail. Focus mode
+    // must still reveal the full 236px track, minus its 16px margins.
     localStorage.setItem('mc-nav', '1')
     renderWithProviders(<App />, { route: '/chat' })
     const toggle = await screen.findByTestId('focus-mode-toggle')
-
-    const rail = screen.getByRole('navigation', { name: 'Main navigation' })
-    // Docked first: the preference is respected, so this is not vacuous.
-    expect(rail.style.width).toBe('auto')
+    const index = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(index.querySelector('[aria-expanded="false"]')).not.toBeNull()
     const shell = screen.getByTestId('dashboard-shell')
-    expect(shell.style.gridTemplateColumns).toMatch(/^74px /)
+    expect(shell.style.gridTemplateColumns).toMatch(/^0px /)
 
     await act(async () => { fireEvent.click(toggle) })
+    const rail = screen.getByRole('navigation', { name: 'Main navigation' })
     expect(rail.style.width).toBe('220px')
     // ...and the preference itself is untouched, so leaving focus mode restores it.
     expect(localStorage.getItem('mc-nav')).toBe('1')
