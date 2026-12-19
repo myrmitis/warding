@@ -13,8 +13,10 @@ export function loadColumnWidth(
   key: string, min: number, max: number, fallback: number,
 ): number {
   try {
-    const raw = Number(localStorage.getItem(key))
-    if (raw >= min && raw <= max) return raw
+    const raw = localStorage.getItem(key)?.trim()
+    if (!raw || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) return fallback
+    const width = Number(raw)
+    if (Number.isFinite(width) && width >= min && width <= max) return width
   } catch {
     /* storage unavailable — the default is still a usable layout */
   }
