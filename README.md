@@ -205,6 +205,10 @@ asks the other agent to review all tracked edits in that folder after this
 turn. The reviewer gets the diff, not the chat. Use a project you can share
 and avoid parallel edits to the same folder: they could be included too.
 
+Choose **Auto** for a second opinion on larger or sensitive changes.
+Start from a clean project. The other agent may open in an empty folder
+while you work, but only receives a patch if the finished edit needs review.
+
 **To choose files yourself**, leave pairing off and open **Second opinion**
 in the chat header after the edit. Check the diff for secrets, select files
 and add an optional goal. Both modes compare staged and unstaged edits with
