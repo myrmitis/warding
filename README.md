@@ -205,13 +205,9 @@ asks the other agent to review all tracked edits in that folder after this
 turn. The reviewer gets the diff, not the chat. Use a project you can share
 and avoid parallel edits to the same folder: they could be included too.
 
-**Auto** keeps small changes with the writer. It asks for a second opinion
-when the tracked change touches a sensitive operation, spans multiple runtime
-files, or changes at least 60 nonblank runtime lines. Tests and docs alone
-don't count. After an approval, Warding can start the other agent in an empty
-folder while the writer finishes. It sends **no patch or prompt** until the
-turn ends and the final diff qualifies. Starting with tracked edits already
-present? Use a manual review so you can choose what to share.
+Choose **Auto** for a second opinion on larger or sensitive changes.
+Start from a clean project. The other agent may open in an empty folder
+while you work, but only receives a patch if the finished edit needs review.
 
 **To choose files yourself**, leave pairing off and open **Second opinion**
 in the chat header after the edit. Check the diff for secrets, select files

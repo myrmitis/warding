@@ -5869,6 +5869,11 @@ async def _run_chat(
         ):
             await _probe_fallback_restore_for_slot(slot, client)
 
+        async def _approve_tool(request_id: str | int) -> None:
+            await client.approve_tool(request_id)
+            if desk is not None and desk.warm is not None:
+                desk.warm.approved()
+
         event_stream = client.stream_command(message) if is_slash else client.stream(full_message)
         state.broadcast_ws("chat_status", {"slot": slot.key, "status": "Thinking…"})
         state.broadcast_ws(
@@ -6750,7 +6755,7 @@ async def _run_chat(
                                     refusal_notices=_refusal_notices,
                                 )
                                 continue
-                            await client.approve_tool(event.request_id)
+                            await _approve_tool(event.request_id)
                             _tool_title = _broadcast_auto_tool(state, slot, event)
                             # Defense-in-depth: _broadcast_auto_tool already
                             # returns a redacted title, but re-redact before this
@@ -6841,7 +6846,7 @@ async def _run_chat(
                         _safe_native_subagent_debug_title(event.title),
                         event.request_id,
                     )
-                    await client.approve_tool(event.request_id)
+                    await _approve_tool(event.request_id)
                     _tool_title = _broadcast_auto_tool(state, slot, event)
                     # Defense-in-depth: re-redact before this second external
                     # surface (activity feed + sel log). event.title is
@@ -6913,7 +6918,7 @@ async def _run_chat(
                                 refusal_reasons=_refusal_reasons,
                             )
                             continue
-                        await client.approve_tool(event.request_id)
+                        await _approve_tool(event.request_id)
                         _tool_title = _broadcast_auto_tool(state, slot, event)
                         _tool_title, _ = redact_exfiltration_urls(_tool_title)
                         _tool_title, _ = redact_credentials(_tool_title)
@@ -6979,7 +6984,7 @@ async def _run_chat(
                                 state=state,
                             )
                             continue
-                        await client.approve_tool(event.request_id)
+                        await _approve_tool(event.request_id)
                         _tool_title = _broadcast_auto_tool(state, slot, event)
                         slot.append(
                             "tool",
@@ -7057,7 +7062,7 @@ async def _run_chat(
                             continue
                     # always=False — Warding owns trust scope; per-call request_permission
                     # is required for PreToolUse hooks to run on every tool invocation.
-                    await client.approve_tool(event.request_id)
+                    await _approve_tool(event.request_id)
                     _tool_title = _broadcast_auto_tool(state, slot, event)
                     # Defense-in-depth: re-redact before the sel log (idempotent).
                     _tool_title, _ = redact_exfiltration_urls(_tool_title)
@@ -7442,9 +7447,7 @@ async def _run_chat(
                             metadata={"reason": "interactive"},
                         )
                     else:
-                        await client.approve_tool(event.request_id)
-                        if desk is not None and desk.warm is not None:
-                            desk.warm.approved()
+                        await _approve_tool(event.request_id)
                         _approved_title = _redact_display_text(event.title)
                         slot.append(
                             "tool", f"✅ {_approved_title}", "msg msg-tool", meta=_tool_meta(event)
