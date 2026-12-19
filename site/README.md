@@ -69,3 +69,10 @@ for rollback. The custom-domain project has `site` as its root directory.
 3. Promote that tested deployment. Verify the apex, www redirect, sitemap,
    previous public URLs, social card, signed disk image and quickstart. If
    verification fails, promote the recorded prior deployment.
+
+## Agent setup and protocol guide
+
+During the [portfolio SEO review](https://linear.app/myrmitis/issue/MYR-210), check both paths to the protocol explanation.
+From Quickstart, follow Agent Client Protocol in the agent selection step.
+From the registry, follow the same link above the compatibility table and use Back to return to the dated feature checks.
+These links describe the connection method and make no new claims about supported agents.
