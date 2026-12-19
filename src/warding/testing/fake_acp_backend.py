@@ -398,9 +398,21 @@ def _handle(msg: dict[str, Any]) -> None:
         session_id = str(params.get("sessionId", _SESSION_ID))
         text = _prompt_text(params)
         if "[[REVIEW_DESK]]" in text and "Review only the supplied patch" in text:
+            name = "editor/drafts.ts" if "editor/drafts.ts" in text else "drafts.ts"
+            try:
+                patch = json.loads(text.partition("\n")[2])["files"][name]
+            except (ValueError, KeyError, TypeError):
+                _error(req_id)
+                return
+            # The browser fixture replaces line 1 on both sides of the draft edit.
+            if not isinstance(patch, str) or not all(
+                tag in patch for tag in ("\n-1:", "\n+1:")
+            ):
+                _error(req_id)
+                return
             title = "Draft goes to the wrong chat"
             finding = {
-                "file": "editor/drafts.ts" if "editor/drafts.ts" in text else "drafts.ts",
+                "file": name,
                 "line": 1,
                 "side": "new",
                 "title": title,

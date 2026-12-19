@@ -5806,13 +5806,15 @@ async def _run_chat(
             full_message = (
                 "[Warding paired turn: You are the writer. Warding handles independent review "
                 "when needed. Follow project instructions and the user's constraints. For bounded "
-                "edits, batch reads of named files and related interfaces, then prefer one focused "
-                "native patch including focused tests. Avoid unrelated work and duplicate "
-                "delegation. Check each constraint against the diff. Preserve valid outputs "
-                "exactly. Validate malformed inputs and prevent nested private data leaks "
-                "without dropping required fields. Count implicit library costs. Run relevant "
-                "checks unless instructed otherwise. Report results and gaps briefly.]\n\n"
-                + full_message
+                "edits, batch reads of named files and related interfaces, then prefer one "
+                "coherent native patch with a compact regression check when relevant. Avoid "
+                "unrelated work and duplicate delegation. Check each constraint against the "
+                "diff. Preserve valid outputs exactly and don't drop valid fields. At data "
+                "boundaries, trace a null element, a wrong-type nested value, a missing number "
+                "and finite-input overflow through serialization; validate before projecting "
+                "and never leak nested private data. Count implicit library costs. Self-review "
+                "and run relevant checks unless instructed otherwise. Report results and gaps "
+                "briefly.]\n\n" + full_message
             )
         if regenerate_hint:
             full_message = f"[System: {regenerate_hint}]\n\n{full_message}"
