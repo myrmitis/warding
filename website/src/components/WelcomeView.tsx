@@ -10,6 +10,7 @@ import { api } from '../api/client'
 
 import { i18nT } from '../i18n/t'
 interface WelcomeViewProps {
+  hasProject?: boolean
   mode?: string
   setInput: (v: string) => void
   memoryMode?: string
@@ -60,7 +61,7 @@ function SuggestedPills({ setInput }: { setInput: (v: string) => void }) {
         // by a follow-up Enter (re-firing setInput) instead of submitting via the
         // textarea, so the prompt appears to clear instead of send.
         <button key={s} type="button" onMouseDown={e => e.preventDefault()} className="shrink-0 px-3 py-1.5 rounded-lg text-[13px] cursor-pointer transition-all relative border border-border text-muted hover:text-text bg-bg-elevated" onClick={() => setInput(s)}>
-          {s}<ArrowUpRight size={15} className="shrink-0" aria-hidden="true" />
+          {s}<ArrowUpRight className="lucide-inline shrink-0" aria-hidden="true" />
         </button>
       ))}
       <button
@@ -77,6 +78,7 @@ function SuggestedPills({ setInput }: { setInput: (v: string) => void }) {
 }
 
 export default function WelcomeView({
+  hasProject = false,
   mode,
   setInput,
   memoryMode,
@@ -118,10 +120,14 @@ export default function WelcomeView({
 
   return (
     <div className="studio-opening flex flex-col items-center w-full gap-6 px-8">
-      {mode === 'orchestrator' && brandMark}
       <div className="text-center">
         <div className="flex items-center justify-center gap-4">
-          <h2 className="studio-headline">{mode === 'orchestrator' ? i18nT('components.welcomeView.autopilot') : i18nT('studio.begin')}</h2>
+          {!hasProject && brandMark}
+          <h2 className="studio-headline text-3xl sm:text-5xl">
+            {mode === 'orchestrator' ? i18nT('components.welcomeView.autopilot')
+              : hasProject ? i18nT('studio.begin') : i18nT('components.welcomeView.what_can_i_do_for_you')}
+          </h2>
+          {!hasProject && <div className="hidden sm:block w-[64px] shrink-0" aria-hidden="true" />}
         </div>
         {mode === 'orchestrator' && <p className="text-[13px] text-muted mt-1">{i18nT('components.welcomeView.simple_tasks_run_instantly_complex_ones_get_a_pl')}</p>}
       </div>

@@ -6908,7 +6908,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                   <Clickable className="flex min-w-0 items-center gap-1" onClick={() => { if (activeSlot && generatingTitleSlots.has(activeSlot)) return; setEditingTitleSlot(activeSlot); setTitleDraft(title) }}>
                     {currentSlot?.memory_mode === 'incognito' && <span title={i18nT('pages.chatPage.incognito_memory_writes_disabled')}><EyeOff size={13} className="shrink-0 text-warn" /></span>}
                     {currentSlot?.memory_mode === 'temporary' && <span title={i18nT('pages.chatPage.temporary_no_memory_reads_or_writes')}><VenetianMask size={13} className="shrink-0 text-activity" /></span>}
-                    {_slotProject && <span className="studio-context" title={_slotProject}>
+                    {_slotProject && <span className="studio-context min-w-0" title={_slotProject}>
                       {_slotProject.split(/[\\/]/).filter(Boolean).pop() || _slotProject}
                     </span>}
                     <TypewriterText text={title} className="session-header-title text-sm font-semibold text-muted font-body truncate min-w-0 md:max-w-[50vw]" />
@@ -7059,6 +7059,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                 transition={{ duration: 0.18 }}
               >
                 <WelcomeView
+                  hasProject={Boolean(_slotProject)}
                   mode={currentSlot?.mode || mode}
                   setInput={setInput}
                   memoryMode={currentSlot?.memory_mode ?? 'persistent'}
@@ -7436,11 +7437,8 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
               onChange={setInput}
               onSend={() => {
                 const automatic = autoReview && safeGetItem(preference) === 'auto'
-                if (!pairAuthor || !activeSlot || composerBusy || (!pairing && !automatic)) return send()
-                if (reviewBusy) {
-                  if (currentSlot?.review_status === 'ready') setReviewFor(deskKey)
-                  return
-                }
+                // A follow-up must not start a second review or replace a pending decision.
+                if (!pairAuthor || !activeSlot || composerBusy || reviewBusy || (!pairing && !automatic)) return send()
                 setPairFor('')
                 return send(undefined, undefined, false, { slot: activeSlot, project: _slotProject, author: pairAuthor, ...(!pairing ? { mode: 'auto' as const } : {}) })
               }}

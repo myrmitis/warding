@@ -44,7 +44,7 @@ import { gcOrphanedStorage } from './utils/storageGc'
 import { isMetricNumber, metricNumber } from './utils/metrics'
 import { Rocket, Bell, Code, RefreshCw, Package, Loader2, Download, Hammer, XCircle, Check, AlertTriangle, CheckCircle, X, AudioWaveform, ChevronUp, MoreHorizontal, Coins, ArrowLeftToLine, LayoutGrid, Fullscreen, SquareTerminal, Bot, Search as SearchIcon } from 'lucide-react'
 import { GithubIcon } from './components/BrandIcon'
-import { Toggle } from './components/ui'
+import { Btn, Toggle } from './components/ui'
 import OnboardingFlow from './components/OnboardingFlow'
 import AgentImportFlow from './components/AgentImportFlow'
 import PrivacyChapter from './components/PrivacyChapter'
@@ -2394,11 +2394,11 @@ export default function App() {
           )}
           {deskIndex && (
             <nav className="studio-index" aria-label={i18nT('app.main_navigation')}>
-              <button type="button" onClick={toggleNav} aria-label={i18nT('app.expand_sidebar')} aria-expanded={false} title={i18nT('app.main_navigation')}>
+              <Btn type="button" onClick={toggleNav} aria-label={i18nT('app.expand_sidebar')} aria-expanded={false} title={i18nT('app.main_navigation')}>
                 <img src={avatar} alt="" />
                 <span>{botName}</span>
-                <LayoutGrid size={14} aria-hidden="true" />
-              </button>
+                <LayoutGrid className="lucide-inline" aria-hidden="true" />
+              </Btn>
             </nav>
           )}
           <InstanceTabBar variant="inline" />
