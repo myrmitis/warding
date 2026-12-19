@@ -50,23 +50,28 @@
   border-radius: 5px;
 }
 .pair-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.pair-switch {
-  height: 15px;
-  width: 26px;
-  padding: 2px;
-  background: var(--border-strong);
+.review-choice {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  max-width: 100%;
+  border: 1px solid var(--border);
   border-radius: 10px;
+  background: var(--bg-accent);
 }
-.pair-switch::before {
-  content: "";
-  display: block;
-  height: 11px;
-  width: 11px;
-  background: var(--text-strong);
-  border-radius: 50%;
+.pair-bar .review-choice button {
+  border-radius: 7px;
+  padding: 5px 10px;
+  color: var(--muted);
+  font-weight: 520;
 }
-.pair-toggle[aria-pressed="true"] .pair-switch { background: var(--accent); }
-.pair-toggle[aria-pressed="true"] .pair-switch::before { background: var(--accent-fg); margin-inline-start: auto; }
+.pair-bar .review-choice button[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--text-strong);
+  box-shadow: 0 1px 3px var(--border);
+}
+.pair-bar .review-choice button[aria-pressed='true']:not(:first-child) { color: var(--accent); }
+.pair-route { font-variant-numeric: tabular-nums; }
 .pair-bar[data-active], .pair-bar button:hover { color: var(--text-strong); }
 .pair-bar .pair-toggle, .pair-phase { font-weight: 550; }
 .pair-route { font-size: 12px; min-width: 0; color: var(--muted); }

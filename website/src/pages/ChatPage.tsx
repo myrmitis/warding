@@ -50,7 +50,7 @@ import type { PlanStepInput } from '../api/client'
 import { useProvider } from '../providers'
 import { type AutoNudgeLoop } from '../components/AutoNudgePopover'
 import { fileReadUrl } from '../utils/fileReadUrl'
-import { safeSetItem, safeSetSessionItem } from '../utils/safeStorage'
+import { safeGetItem, safeSetItem, safeSetSessionItem } from '../utils/safeStorage'
 import { handleStopPress, isEscalationState } from '../utils/stopDebounce'
 import { EmptyState, Btn, Input } from '../components/ui'
 import { type FileChangeEntry } from '../components/FileChangeChips'
@@ -3888,7 +3888,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
   const planActionMutationRef = useRef(planActionMutation)
   planActionMutationRef.current = planActionMutation
 
-  const send = useCallback(async (optionText?: string, targetSlot?: string, steerNow?: boolean, pair?: { slot: string; project: string; author: string }) => {
+  const send = useCallback(async (optionText?: string, targetSlot?: string, steerNow?: boolean, pair?: { slot: string; project: string; author: string; mode?: 'auto' }) => {
     // Defense-in-depth: ChatInput already gates Send/Optimize buttons and
     // the keyboard Enter shortcut on `connected`, but a future caller (a
     // programmatic dispatch from a hotkey, a follow-up option click, an
@@ -4319,7 +4319,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     }
     try {
       const r = pair && slot === pair.slot
-        ? await api.sendChat(llmTxt, slot, colorThemeRef.current, controller.signal, metaPayload, false, { author: pair.author, project: pair.project })
+        ? await api.sendChat(llmTxt, slot, colorThemeRef.current, controller.signal, metaPayload, false, { author: pair.author, project: pair.project, ...(pair.mode ? { mode: pair.mode } : {}) })
         : await api.sendChat(llmTxt, slot ?? undefined, colorThemeRef.current, controller.signal, metaPayload, steerNow)
       clearTimeout(timeout)
       const { body, outcome } = await readSendReceipt(r)
@@ -5113,15 +5113,34 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     (deskAuthor === 'codex' || deskAuthor === 'claude') ? deskAuthor : null
   const reviewAuthor = currentSlot?.harness?.id ? pairAuthor : null
   const deskKey = JSON.stringify([activeSlot, _slotProject, pairAuthor])
-  const pairing = pairFor === deskKey && !composerBusy && !currentSlot?.review_status
+  const preference = 'warding:review:' + JSON.stringify([_slotProject, pairAuthor])
+  const [reviewChoice, setReviewChoice] = useState<{ key: string; auto: boolean } | null>(null)
+  const autoReview = reviewChoice?.key === preference ? reviewChoice.auto : safeGetItem(preference) === 'auto'
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === preference || event.key === null) {
+        setReviewChoice({ key: preference, auto: safeGetItem(preference) === 'auto' })
+      }
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [preference])
+  const reviewBusy = ['ready', 'running', 'writing'].includes(currentSlot?.review_status ?? '')
+  const pairing = pairFor === deskKey && !composerBusy && !reviewBusy
+  const chooseReview = (auto: boolean) => {
+    setPairRefusal('')
+    setPairFor('')
+    safeSetItem(preference, auto ? 'auto' : 'solo')
+    setReviewChoice({ key: preference, auto: auto && safeGetItem(preference) === 'auto' })
+  }
   useEffect(() => {
     setPairFor('')
     setReviewFor('')
     setPairRefusal('')
   }, [deskKey])
   useEffect(() => {
-    if (composerBusy || currentSlot?.review_status) setPairFor('')
-  }, [composerBusy, currentSlot?.review_status])
+    if (composerBusy || reviewBusy) setPairFor('')
+  }, [composerBusy, reviewBusy])
 
   // Auto-open the Git panel when the slot has a project dir that is a git repo.
   // OPT-IN (dashboard.auto_open_git_panel, default off) because the marker below
@@ -6889,6 +6908,9 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                   <Clickable className="flex min-w-0 items-center gap-1" onClick={() => { if (activeSlot && generatingTitleSlots.has(activeSlot)) return; setEditingTitleSlot(activeSlot); setTitleDraft(title) }}>
                     {currentSlot?.memory_mode === 'incognito' && <span title={i18nT('pages.chatPage.incognito_memory_writes_disabled')}><EyeOff size={13} className="shrink-0 text-warn" /></span>}
                     {currentSlot?.memory_mode === 'temporary' && <span title={i18nT('pages.chatPage.temporary_no_memory_reads_or_writes')}><VenetianMask size={13} className="shrink-0 text-activity" /></span>}
+                    {_slotProject && <span className="studio-context min-w-0" title={_slotProject}>
+                      {_slotProject.split(/[\\/]/).filter(Boolean).pop() || _slotProject}
+                    </span>}
                     <TypewriterText text={title} className="session-header-title text-sm font-semibold text-muted font-body truncate min-w-0 md:max-w-[50vw]" />
                     <Pen size={13} className="shrink-0 text-muted opacity-0 group-hover/header:opacity-60 transition-opacity" />
                   </Clickable>
@@ -7028,6 +7050,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
             {isWelcomeState ? (
               <motion.div
                 key="welcome-hero"
+                data-studio="opening"
                 layout
                 className="flex-1 flex flex-col items-center justify-center gap-6 px-8 min-h-0 overflow-y-auto"
                 initial={{ opacity: 0 }}
@@ -7036,6 +7059,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                 transition={{ duration: 0.18 }}
               >
                 <WelcomeView
+                  hasProject={Boolean(_slotProject)}
                   mode={currentSlot?.mode || mode}
                   setInput={setInput}
                   memoryMode={currentSlot?.memory_mode ?? 'persistent'}
@@ -7388,7 +7412,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                 {pairRefusal && <div role="alert" className="mb-2 text-[13px] text-warn">{pairRefusal}</div>}
                 {activeSlot && currentSlot && pairAuthor && (
                   <PairBar key={deskKey} slot={activeSlot} author={pairAuthor} project={_slotProject}
-                    busy={composerBusy || !connected} enabled={pairing} status={currentSlot.review_status}
+                    busy={composerBusy || !connected} enabled={pairing} auto={autoReview} choose={chooseReview} status={currentSlot.review_status}
                     toggle={() => { setPairRefusal(''); setPairFor(pairing ? '' : deskKey) }} read={() => setReviewFor(deskKey)} />
                 )}
                 <AnimatePresence>
@@ -7412,9 +7436,11 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
               value={input}
               onChange={setInput}
               onSend={() => {
-                if (!pairing || !pairAuthor || !activeSlot) return send()
+                const automatic = autoReview && safeGetItem(preference) === 'auto'
+                // A follow-up must not start a second review or replace a pending decision.
+                if (!pairAuthor || !activeSlot || composerBusy || reviewBusy || (!pairing && !automatic)) return send()
                 setPairFor('')
-                return send(undefined, undefined, false, { slot: activeSlot, project: _slotProject, author: pairAuthor })
+                return send(undefined, undefined, false, { slot: activeSlot, project: _slotProject, author: pairAuthor, ...(!pairing ? { mode: 'auto' as const } : {}) })
               }}
               canSteer={composerBusy}
               onSteer={steer}

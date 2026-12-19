@@ -11,7 +11,7 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
       'Second opinion returns selected fixes to ' + author,
       { tag: '@needs-agent' },
       async ({ page, request }) => {
-        test.setTimeout(90000)
+        test.setTimeout(150000)
         const root = realpathSync(mkdtempSync(join(tmpdir(), 'warding-review-')))
         const project = join(root, 'editor')
         const slot = 'chat-review-' + author + '-' + Date.now()
@@ -39,10 +39,11 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           mkdirSync(project)
           git('init', '-q', author === 'codex' ? project : root)
           const source = join(project, 'drafts.ts')
-          writeFileSync(source, 'editor.clear()\\n')
+          const cleanDraft = 'editor.clear()\n'
+          writeFileSync(source, cleanDraft)
           git('-C', project, 'add', 'drafts.ts')
           git('-C', project, 'commit', '-qm', 'fixture')
-          writeFileSync(source, 'drafts.set(next.id, text)\\n')
+          writeFileSync(source, 'drafts.set(next.id, text)\n')
           expect((await setAgent(author)).ok()).toBeTruthy()
           expect((await request.post('/api/chat/slots', { data: { name: slot } })).ok()).toBeTruthy()
           expect((await request.post(path + '/project', { data: { project } })).ok()).toBeTruthy()
@@ -107,7 +108,7 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           expect((await refused).status()).toBe(409)
           await expect(page.getByRole('alert').filter({ hasText: 'Your task was not sent' })).toBeVisible()
           await expect(composer).toHaveValue('Check the outgoing draft [[SLOW]]')
-          writeFileSync(source, 'editor.clear()\\n')
+          writeFileSync(source, cleanDraft)
           await pair.click()
           const accepted = receipt()
           await composer.press('Enter')
@@ -123,6 +124,37 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           await expect(desk.getByText('Accepted locally')).toBeVisible()
           await page.keyboard.press('Escape')
           await expect(pair).toHaveAttribute('aria-pressed', 'false')
+
+          const auto = page.locator('.review-choice').getByRole('button', { name: 'Auto', exact: true })
+          await expect(auto).toHaveAttribute('aria-pressed', 'false')
+          await auto.click()
+          await page.reload()
+          await expect(auto).toHaveAttribute('aria-pressed', 'true')
+          const autoTurn = async (task: string, edit: string) => {
+            writeFileSync(source, cleanDraft)
+            await composer.fill(task + ' [[SLOW]]')
+            const submitted = receipt()
+            await composer.press('Enter')
+            const response = await submitted
+            expect(response.ok()).toBeTruthy()
+            expect(response.request().postDataJSON().pair).toEqual({ project, author, mode: 'auto' })
+            writeFileSync(source, edit)
+          }
+          await autoTurn('Use the active draft', 'editor.clear(active.id)\n')
+          await expect(page.locator('.pair-bar')).toContainText('Stayed solo', { timeout: 30000 })
+          await autoTurn('Enforce draft permissions', 'drafts.set(next.id, text) // permissions [[REVIEW_DESK]]\n')
+          await expect(page.getByText(/touches a sensitive operation/)).toBeVisible({ timeout: 30000 })
+          await expect(page.getByRole('button', { name: 'See review' })).toBeVisible()
+          await composer.fill('Summarize the change')
+          const followUp = page.waitForResponse(
+            r => r.url().includes('/api/chat?ws=1') && r.request().method() === 'POST',
+          )
+          await composer.press('Enter')
+          const delivered = await followUp
+          expect(delivered.ok()).toBeTruthy()
+          expect(delivered.request().postDataJSON().pair).toBeUndefined()
+          await expect(page.getByText('Summarize the change', { exact: true })).toHaveCount(1)
+          await expect(page.getByRole('button', { name: 'See review' })).toBeVisible()
         } finally {
           await request.delete(path)
           await setAgent(prior ?? 'auto')

@@ -57,6 +57,35 @@ _PRIVATE = re.compile(
 )
 
 
+_AUTO = "auto"
+_BREADTH_FILES = 2
+_SIZE_LINES = 60
+_NON_RUNTIME = re.compile(
+    r"(^|/)(?:docs?|tests?|__tests__|__snapshots__|spec|specs|e2e)/|\.snap$"
+    r"|(^|/)test_[^/]*$|(^|/)tests?\.[a-z]+$|_tests?\.[a-z]+$|\.(?:test|spec)\.[a-z]+$"
+    r"|(^|/)conftest\.py$"
+    r"|\.(?:md|mdx|rst|txt|adoc)$",
+    re.IGNORECASE,
+)
+# Consequential areas, matched on a runtime file's path and on its changed lines. A letter
+# on either side disqualifies a match, so "author" is not "auth".
+_RISK = re.compile(
+    r"(?<![a-z])(?:o?auth(?:n|z|oriz\w*|entic\w*)?|permissions?|payments?|billing|stripe"
+    r"|migrations?|secrets?|credentials?|passwords?|api[_-]?keys?|private[_-]?keys?"
+    r"|(?:model|harness|provider)[_-]?rout\w*|rout\w*[_-]?provider"
+    r"|rm\s+-[a-z]*r[a-z]*|rmtree|drop\s+(?:table|database|schema)|truncate\s+table"
+    r"|delete\s+from|git\s+(?:reset\s+--hard|clean\s+-[a-z]+)|force[_-]?push|destroy)(?![a-z])"
+    r"|\.unlink\(|(?<![\w.])os\.remove\(|--force\b",
+    re.IGNORECASE,
+)
+_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+
+
+def _risky(text: str) -> bool:
+    # Split camelCase first so "requireAuth" matches while "author" still does not.
+    return bool(_RISK.search(_CAMEL.sub("_", text)))
+
+
 class ReviewError(Exception):
     """Stable, non-sensitive failure reason. Never return raw stderr or model output."""
 
@@ -80,13 +109,14 @@ class Desk:
                 return "ready"
         return ""
 
-    def record(self, project: str, scope: dict, opinion: dict) -> None:
+    def record(self, project: str, scope: dict, opinion: dict, *, reason: str = "") -> None:
         self.notice = ""
         self.history.insert(
             0,
             {
                 **scope,
                 **opinion,
+                **({"reason": reason} if reason else {}),
                 "project": project,
                 "id": uuid4().hex,
                 "decision": "",
@@ -228,6 +258,37 @@ def _snapshot(project: str, author: str, paths: list[str], goal: str) -> dict:
     scope = {"author": author, "reviewer": _OTHER[author], "goal": goal, "files": files}
     payload = json.dumps([str(root), author, files], sort_keys=True).encode()
     return {**scope, "revision": hashlib.sha256(payload).hexdigest()}
+
+
+def _escalation(files: dict[str, str]) -> str:
+    """Why a sanitized diff deserves a second opinion: "risk", "breadth", "size", or "" to skip.
+
+    Only runtime files count; docs and tests never escalate. Size counts non-blank added and
+    removed lines inside hunks, so file headers do not inflate it.
+    """
+    runtime = [name for name in files if not _NON_RUNTIME.search(name)]
+    changed = 0
+    risky = False
+    for name in runtime:
+        risky = risky or _risky(name)
+        in_hunk = False
+        # Contiguous changed lines on one side are matched together, so a statement split
+        # across lines ("DELETE" / "FROM jobs") is still seen whole.
+        runs: dict[str, list[str]] = {"+": [], "-": []}
+        for row in [*files[name].split("\n"), ""]:
+            if in_hunk and row[:1] in ("+", "-"):
+                runs[row[0]].append(row[1:])
+                changed += bool(row[1:].strip())
+                continue
+            for text in runs.values():
+                risky = risky or bool(text) and _risky("\n".join(text))
+                text.clear()
+            in_hunk = in_hunk or row.startswith("@@ ")
+    if risky:
+        return "risk"
+    if len(runtime) >= _BREADTH_FILES:
+        return "breadth"
+    return "size" if changed >= _SIZE_LINES else ""
 
 
 def _anchor(patch: str, side: str, line: int) -> bool:
@@ -482,6 +543,8 @@ class Pair:
     project: str
     author: str
     head: str
+    auto: bool = False
+    dirty: bool = False
 
     def follow(self, state: Any, slot: Any, turn: asyncio.Task, marker: dict) -> None:
         desk = _desk(slot)
@@ -532,6 +595,12 @@ class Pair:
             head, paths = await asyncio.to_thread(_tracked, self.project)
             if head != self.head:
                 raise ReviewError("changed")
+            if not current():
+                raise ReviewError("changed")
+            if self.dirty:
+                # The tree held unrelated edits before the turn, so the diff is not the writer's.
+                desk.notice = "check"
+                return
             if not paths:
                 desk.notice = "unchanged"
                 return
@@ -543,6 +612,10 @@ class Pair:
                 raise ReviewError("changed")
             if not current():
                 raise ReviewError("changed")
+            reason = _escalation(scope["files"]) if self.auto else ""
+            if self.auto and not reason:
+                desk.notice = "small"
+                return
             opinion = await asyncio.wait_for(_opinion(scope), _TIMEOUT)
             refreshed = await asyncio.to_thread(_snapshot, self.project, self.author, paths, "")
             if (
@@ -551,7 +624,7 @@ class Pair:
                 or not current()
             ):
                 raise ReviewError("changed")
-            desk.record(self.project, scope, opinion)
+            desk.record(self.project, scope, opinion, reason=reason)
         except asyncio.CancelledError:
             raise
         except ReviewError as exc:
@@ -569,6 +642,7 @@ async def prepare_pair(request: web.Request, slot: Any, data: Any) -> Pair:
         or not slot.project
         or data.get("project") != slot.project
         or data.get("author") not in tuple(_OTHER)
+        or data.get("mode") not in (None, _AUTO)
         or slot._harness_backend not in (None, data["author"])
         or ":" in slot.key
         and not slot.key.startswith("dashboard:")
@@ -590,9 +664,10 @@ async def prepare_pair(request: web.Request, slot: Any, data: Any) -> Pair:
         head, paths = await asyncio.to_thread(_tracked, project)
     except OSError as exc:
         raise ReviewError("scope") from exc
-    if paths or not ready():
+    auto = data.get("mode") == _AUTO
+    if (paths and not auto) or not ready():
         raise ReviewError("changed")
-    return Pair(project, data["author"], head)
+    return Pair(project, data["author"], head, auto, bool(paths))
 
 
 def failure(reason: str) -> web.Response:
