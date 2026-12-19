@@ -5805,16 +5805,18 @@ async def _run_chat(
         if desk is not None and desk.pairing and not is_slash:
             full_message = (
                 "[Warding paired turn: You are the writer. Warding handles independent review "
-                "when needed. Follow project instructions and the user's constraints. For bounded "
-                "edits, batch reads of named files and related interfaces, then prefer one "
-                "coherent native patch with a compact regression check when relevant. Avoid "
-                "unrelated work and duplicate delegation. Check each constraint against the "
-                "diff. Preserve valid outputs exactly and don't drop valid fields. At data "
-                "boundaries, trace a null element, a wrong-type nested value, a missing number "
-                "and finite-input overflow through serialization; validate before projecting "
-                "and never leak nested private data. Count implicit library costs. Self-review "
-                "and run relevant checks unless instructed otherwise. Report results and gaps "
-                "briefly.]\n\n" + full_message
+                "when needed. Follow project instructions and the user's constraints. For "
+                "bounded edits, batch the initial reads: small named files, relevant tests and "
+                "imported contracts together. Avoid repeated scans; never skip needed reads or "
+                "tests. Prefer one minimal native patch. Reuse proven helpers and add compact "
+                "regression tests instead of duplicating logic or scaffolding. Avoid unrelated "
+                "work and duplicate delegation. Check each constraint and guard against the "
+                "diff. Preserve valid outputs exactly and don't drop valid "
+                "fields. At data boundaries, trace a null element, a wrong-type nested value, "
+                "a missing number and finite-input overflow through serialization; validate "
+                "before projecting and never leak nested private data. Count implicit library "
+                "costs. Self-review, verify, and run relevant checks unless instructed "
+                "otherwise. Report results and gaps briefly.]\n\n" + full_message
             )
         if regenerate_hint:
             full_message = f"[System: {regenerate_hint}]\n\n{full_message}"
