@@ -105,11 +105,12 @@ type PairProps = Pick<Props, 'slot' | 'project' | 'author' | 'busy'> & {
   enabled: boolean
   auto?: boolean
   choose?: (auto: boolean) => void
+  faster?: { model: string; pick: (model: string) => void }
   toggle: () => void
   read: () => void
 }
 
-export function PairBar({ slot, project, author, status, busy, enabled, auto = false, choose, toggle, read }: PairProps) {
+export function PairBar({ slot, project, author, status, busy, enabled, auto = false, choose, faster, toggle, read }: PairProps) {
   const { t } = useTranslation()
   const hint = useId()
   const client = useQueryClient()
@@ -170,6 +171,11 @@ export function PairBar({ slot, project, author, status, busy, enabled, auto = f
       </div>
       {!active && !ready && (enabled || auto) && (
         <p id={hint}>{enabled ? t('studio.handoff', { agent: name(reviewer) }) : t('studio.rule', { agent: name(reviewer) })}</p>
+      )}
+      {!busy && !active && !ready && (enabled || auto) && faster && (
+        <Btn type="button" className="pair-speed" onClick={() => faster.pick(faster.model)}>
+          {t('studio.faster', { model: faster.model })}
+        </Btn>
       )}
       {notice && <p role="status">{blocked}</p>}
       {ready && rationale && <p>{rationale}</p>}

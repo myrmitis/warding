@@ -13231,6 +13231,7 @@
     "capacity": "{{value}} Gio",
     "clean": "Le duo nécessite un projet Git inactif sans modification suivie. Tâche non envoyée.",
     "disk": "Volume de données : {{free}} sur {{total}} Gio libres",
+    "faster": "Réduire l’effort de raisonnement pour cette discussion : {{model}}",
     "filter": "Filtrer les discussions par activité",
     "free": "{{value}} Gio libres",
     "handoff": "Après ce tour, {{agent}} reçoit toutes les modifications suivies de ce dossier, sans la discussion. Partez d’un projet propre et évitez les modifications en parallèle. Des frais peuvent s’appliquer.",

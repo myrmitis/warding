@@ -4244,6 +4244,10 @@ async def api_chat_slot_model(request: web.Request) -> web.Response:
             )
             await _reset_slot_session(state, slot, session_key)
             _broadcast_context_reset(state, slot.key, None)
+            # A model pick can invalidate a project warmup before it registers.
+            # Only re-arm a fresh idle chat, never a resume or a turn in flight.
+            if not slot.running and not slot.messages:
+                schedule_eager_spawn(state, slot)
         state.push_slots_update()
         return web.json_response({"ok": True, "model": model_name})
 

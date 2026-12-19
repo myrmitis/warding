@@ -3032,6 +3032,8 @@ async def _consume_pending_reset(state: DashboardState, slot: _ChatSlot) -> None
 # (slot create immediately followed by a project set, or a user re-picking
 # the project) so only the settled state spawns a session.
 _EAGER_SPAWN_DEBOUNCE_SECS = 1.5
+# A slow or stalled speculative start must not hold the first message indefinitely.
+_EAGER_JOIN_TIMEOUT_SECS = 30.0
 
 # Global cap on concurrent speculative spawns. Bounds the process/RSS burst
 # when many slots fire signals at once (bulk restore, slot surfing); a spawn
@@ -3185,10 +3187,9 @@ async def _eager_spawn(
        exists to prevent. When a turn is running, its own end-of-turn path
        consumes the reset instead.
     2. ``get_or_create`` acquires the per-session semaphore; it is released
-       immediately below because no turn follows. A first message arriving
-       mid-handshake blocks on that same semaphore and then reuses the
-       created session — the per-key serialization in ``get_or_create`` is
-       what makes the eager call and the real call converge on one session.
+       immediately below because no turn follows. The semaphore only
+       exists AFTER registration. During startup the first message joins
+       the handshake instead of racing a second provider into existence.
     """
     try:
         await asyncio.sleep(_EAGER_SPAWN_DEBOUNCE_SECS)
@@ -3301,6 +3302,7 @@ async def _eager_spawn(
                 # which case the speculative session/load runs here and the
                 # resumed=True observation is armed for the real turn. See
                 # get_or_create's docstring.
+                slot._eager_handshake = asyncio.current_task()
                 eager_provider, is_new, resumed = await sessions.get_or_create(
                     session_key,
                     agent=kiro_agent or slot.agent or None,
@@ -3325,6 +3327,9 @@ async def _eager_spawn(
                 # end the same way: the first real message handles it.
                 logger.info("Eager spawn: %s left to first turn (refused)", session_key)
                 return
+            finally:
+                if slot._eager_handshake is asyncio.current_task():
+                    slot._eager_handshake = None
             sessions.release(session_key)
             # The cleanup below may only tear down a session THIS task created.
             # is_new=False means another creator won the same-key race (or the
@@ -5202,6 +5207,17 @@ async def _run_chat(
             "activity_event", {"slot": slot.key, "kind": "status", "text": "Creating session…"}
         )
         slot.model = _normalize_model(slot.model or "") or ""
+        # Join only an actual handshake, never its debounce. wait() keeps cancellation
+        # independent in both directions. Normal acquisition still owns fallback, resets,
+        # identity checks and the one-shot first-turn flags.
+        handshake = getattr(slot, "_eager_handshake", None)
+        if isinstance(handshake, asyncio.Task) and handshake is slot._eager_spawn_task:
+            _, pending = await asyncio.wait((handshake,), timeout=_EAGER_JOIN_TIMEOUT_SECS)
+            if pending and slot._eager_handshake is handshake:
+                # Abandon a stalled startup before falling back. get_or_create owns
+                # cancellation cleanup up to registration; never cancel a live session.
+                if state.sessions.get_provider(session_key) is None:
+                    handshake.cancel()
         # Consume a deferred project-change reset queued while idle, before
         # get_or_create or we'd reuse the stale session for one turn. Safe here:
         # no session lock is held yet, so reset() can't self-kill.
@@ -5790,12 +5806,13 @@ async def _run_chat(
             full_message = (
                 "[Warding paired turn: You are the writer. Warding handles independent review "
                 "when needed. Follow project instructions and the user's constraints. For bounded "
-                "edits, batch reads of named files and related interfaces. Prefer native edit "
-                "tools to shell scripts so the user can inspect focused diffs. Avoid unrelated "
-                "housekeeping, branch changes and duplicate delegation. Check each constraint "
-                "against the actual code, including edge cases and the total cost of library "
-                "operations, not just explicit loops. Add focused tests as appropriate and run "
-                "relevant checks unless instructed otherwise.]\n\n" + full_message
+                "edits, batch reads of named files and related interfaces, then prefer one focused "
+                "native patch including focused tests. Avoid unrelated work and duplicate "
+                "delegation. Check each constraint against the diff. Preserve valid outputs "
+                "exactly. Validate malformed inputs and prevent nested private data leaks "
+                "without dropping required fields. Count implicit library costs. Run relevant "
+                "checks unless instructed otherwise. Report results and gaps briefly.]\n\n"
+                + full_message
             )
         if regenerate_hint:
             full_message = f"[System: {regenerate_hint}]\n\n{full_message}"

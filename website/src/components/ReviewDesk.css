@@ -78,6 +78,13 @@
 .pair-bar .pair-read, .pair-bar .pair-dismiss { margin-inline-start: auto; }
 .pair-bar .pair-read, .pair-phase svg, .pair-route [data-live] { color: var(--accent); }
 .pair-bar p { margin: 4px 0; color: var(--muted); max-width: 82ch; }
+.pair-bar .pair-speed {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  color: var(--accent);
+}
 .pair-bar .pair-summary {
   display: block;
   text-align: start;

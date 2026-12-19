@@ -13230,6 +13230,7 @@
     "capacity": "{{value}} GiB",
     "clean": "Serve un progetto Git inattivo senza modifiche ai file tracciati. Attività non inviata.",
     "disk": "Volume dati: {{free}} su {{total}} GiB liberi",
+    "faster": "Riduci lo sforzo di ragionamento per questa chat: {{model}}",
     "filter": "Filtra chat per attività",
     "free": "{{value}} GiB liberi",
     "handoff": "Al termine, {{agent}} riceve tutte le modifiche ai file tracciati della cartella, non la chat. Usa un progetto pulito ed evita altre modifiche. Il fornitore potrebbe applicare costi.",

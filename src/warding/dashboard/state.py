@@ -2690,6 +2690,7 @@ class _ChatSlot:
         "_stop_escalated_card_id",
         "_pending_reset_history_key",
         "_eager_spawn_task",
+        "_eager_handshake",
         "_prefetch_ttl_task",
         "_dirty_flag",
         "_dirty_gen",
@@ -2963,6 +2964,8 @@ class _ChatSlot:
         # At most one per slot: scheduling a new one cancels the previous, so
         # rapid signals (create + project set) collapse into a single spawn.
         self._eager_spawn_task: asyncio.Task[None] | None = None
+        # Only populated after debounce, while the first turn can reuse an in-flight start.
+        self._eager_handshake: asyncio.Task[None] | None = None
         # Unclaimed-prefetch teardown timer (resume prefetch). At most one per
         # slot: a newer resumed prefetch cancels the previous timer.
         self._prefetch_ttl_task: asyncio.Task[None] | None = None

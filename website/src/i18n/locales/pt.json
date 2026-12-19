@@ -13230,6 +13230,7 @@
     "capacity": "{{value}} GiB",
     "clean": "A dupla precisa de um projeto Git inativo sem alterações em arquivos rastreados. Tarefa não enviada.",
     "disk": "Volume de dados: {{free}} de {{total}} GiB livres",
+    "faster": "Reduzir o esforço de raciocínio nesta conversa: {{model}}",
     "filter": "Filtrar conversas por atividade",
     "free": "{{value}} GiB livres",
     "handoff": "Após este turno, {{agent}} receberá todas as alterações em arquivos rastreados desta pasta, sem a conversa. Use um projeto limpo e evite outras edições. O provedor pode cobrar.",

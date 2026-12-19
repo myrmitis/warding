@@ -2998,6 +2998,27 @@ class AcpClient:
             self._acp_config_options = config_options
             logger.debug("ACP config options updated: %d entries", len(config_options))
             self._sync_effort_levels()
+            if self.backend == ACP_BACKEND_CODEX:
+                self._sync_codex_resolved_model(config_options)
+
+    def _sync_codex_resolved_model(self, config_options: list) -> None:
+        """Codex reports post-startup effort changes via options, not currentModelId."""
+        values: dict[str, str] = {}
+        for opt in config_options:
+            if not isinstance(opt, dict):
+                continue
+            key = opt.get("id")
+            if key not in ("model", "reasoning_effort"):
+                continue
+            value = opt.get("currentValue")
+            if key in values or not isinstance(value, str) or not value:
+                return
+            values[key] = value
+        if len(values) != 2:
+            return
+        candidate = f"{values['model']}[{values['reasoning_effort']}]"
+        if candidate in self._advertised_model_ids():
+            self._resolved_model_id = candidate
 
     def _sync_effort_levels(self) -> None:
         """Push ACP-reported effort levels to the global validation set."""
