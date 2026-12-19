@@ -336,6 +336,157 @@ async def test_pair_no_unsafe_fallback(paired, case):
     assert not desk.notice
 
 
+def diff(lines, removed=0, header=True):
+    top = "diff --git a/x b/x\n--- a/x\n+++ b/x\n" if header else ""
+    body = "".join(f"+{n}\n" for n in lines) + "-old\n" * removed
+    return f"{top}@@ -1,{removed} +1,{len(lines)} @@\n{body}"
+
+
+def lines(count):
+    return [f"v{n} = {n}" for n in range(count)]
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ({"README.md": diff(lines(200)), "docs/a.rst": diff(lines(200))}, ""),
+        ({"test/test_a.py": diff(lines(200)), "web/a.test.ts": diff(lines(80))}, ""),
+        ({"src/a.py": diff(lines(5), removed=3)}, ""),
+        ({"src/a.py": diff(lines(30), removed=29)}, ""),
+        ({"src/a.py": diff(lines(30), removed=30)}, "size"),
+        ({"src/a.py": diff(lines(59), header=False)}, ""),
+        ({"src/a.py": diff(lines(60))}, "size"),
+        ({"src/a.py": diff(lines(70) + ["", "  "])}, "size"),
+        ({"src/a.py": diff(lines(1)), "web/b.ts": diff(lines(1))}, "breadth"),
+        ({"src/a.py": diff(lines(1)), "docs/b.md": diff(lines(1))}, ""),
+        ({"src/auth/session.py": diff(lines(1))}, "risk"),
+        ({"src/payments.py": diff(lines(1))}, "risk"),
+        ({"db/migrations/001.sql": diff(lines(1))}, "risk"),
+        ({"src/harness_router/x.py": diff(lines(1))}, "risk"),
+        ({"src/a.py": diff(["token = os.environ['SECRET']"])}, "risk"),
+        ({"src/a.py": diff(["shutil.rmtree(path)"])}, "risk"),
+        ({"src/a.py": diff(["path.unlink()"])}, "risk"),
+        ({"src/a.py": diff(["run('rm -rf build')"])}, "risk"),
+        ({"src/a.py": diff(["DELETE FROM jobs"])}, "risk"),
+        ({"src/a.py": diff(["author = name"])}, ""),
+        ({"src/a.py": diff(["isAuthor = true", "authorName = x"])}, ""),
+        ({"src/routes.ts": "@@ -1,1 +1,0 @@\n-requireAuth(req)\n"}, "risk"),
+        ({"src/a.ts": diff(["const isAuthorized = ok"])}, "risk"),
+        ({"src/a.ts": diff(["loadApiKey()"])}, "risk"),
+        (
+            {"src/oauth/callback.py": "@@ -1,1 +1,1 @@\n-return verify(state)\n+return True\n"},
+            "risk",
+        ),
+        ({"src/a.py": diff(["token = oauth2_client()"])}, "risk"),
+        ({"src/gallery.py": diff(["photos.remove(photo)"])}, ""),
+        ({"src/gallery.py": diff(["os.remove(path)"])}, "risk"),
+        ({"src/gallery.py": diff(["self.os.remove(x)", "myos.remove(x)"])}, ""),
+        ({"src/__snapshots__/billing.test.ts.snap": diff(["secret"])}, ""),
+        ({"src/billing.snap": diff(["secret"])}, ""),
+        ({"src/jobs.py": diff(["DELETE", "FROM jobs"])}, "risk"),
+        ({"src/jobs.py": "@@ -1,2 +1,0 @@\n-DELETE\n-  FROM jobs\n"}, "risk"),
+        ({"src/jobs.py": "@@ -1,3 +1,3 @@\n+DELETE\n x = 1\n+FROM jobs\n"}, ""),
+        ({"src/jobs.py": "@@ -1,2 +1,1 @@\n-DELETE\n+x = 1\n-FROM jobs\n"}, "risk"),
+        ({"billing/tests.py": diff(["secret = 1"])}, ""),
+        ({"billing/test.py": diff(["password = 1"])}, ""),
+        ({"billing/payment_tests.py": diff(["secret = 1"])}, ""),
+        ({"docs/auth.md": diff(["password"]), "test/test_auth.py": diff(["secret"])}, ""),
+        ({"src/a.py": diff(lines(2), header=False), "src/b.py": diff(["secret"])}, "risk"),
+    ],
+)
+def test_escalation_policy(files, expected):
+    assert review._escalation(files) == expected
+
+
+def test_diff_headers_do_not_count():
+    patch = "diff --git a/x b/x\n--- a/x\n+++ b/x\n" * 80 + diff(lines(3), header=False)
+    assert review._escalation({"src/a.py": patch}) == ""
+
+
+@pytest.mark.parametrize("mode", ["manual", "force", "", "AUTO", ["auto"], 1])
+@pytest.mark.asyncio
+async def test_unknown_pair_mode_refused(paired, mode):
+    f = paired
+    with pytest.raises(review.ReviewError, match="unavailable"):
+        await review.prepare_pair(f.request, f.slot, {**f.data, "mode": mode})
+
+
+@pytest.mark.asyncio
+async def test_auto_small_skips_without_reviewer(paired):
+    f = paired
+    pair = await review.prepare_pair(f.request, f.slot, {**f.data, "mode": "auto"})
+    f.names.append(NAME)
+    pair.follow(f.state, f.slot, asyncio.create_task(asyncio.sleep(0)), f.marker)
+    desk = f.slot._review_desk
+    await desk.task
+    assert desk.notice == "small" and desk.status(f.slot.project, "codex") == "small"
+    assert not desk.history
+    f.factory.assert_not_called()
+    assert not f.reviewer.prompts
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("auto", [True, False])
+async def test_reason_only_on_auto_escalation(paired, auto):
+    f = paired
+    f.patch[0] = PATCH.replace("next.id", "password")
+    data = {**f.data, "mode": "auto"} if auto else f.data
+    pair = await review.prepare_pair(f.request, f.slot, data)
+    f.names.append(NAME)
+    pair.follow(f.state, f.slot, asyncio.create_task(asyncio.sleep(0)), f.marker)
+    desk = f.slot._review_desk
+    await desk.task
+    assert desk.status(f.slot.project, "codex") == "ready"
+    assert desk.history[0].get("reason") == ("risk" if auto else None)
+    assert "risk" not in f.reviewer.prompts[0]
+
+
+@pytest.mark.asyncio
+async def test_auto_manual_small_diff_still_reviews(paired):
+    f = paired
+    pair = await review.prepare_pair(f.request, f.slot, f.data)
+    f.names.append(NAME)
+    pair.follow(f.state, f.slot, asyncio.create_task(asyncio.sleep(0)), f.marker)
+    await f.slot._review_desk.task
+    assert f.slot._review_desk.history and "reason" not in f.slot._review_desk.history[0]
+
+
+@pytest.mark.asyncio
+async def test_dirty_start_auto_checks_and_force_refuses(paired):
+    f = paired
+    f.names.append(NAME)
+    with pytest.raises(review.ReviewError, match="changed"):
+        await review.prepare_pair(f.request, f.slot, f.data)
+    f.patch[0] = PATCH.replace("next.id", "password")
+    pair = await review.prepare_pair(f.request, f.slot, {**f.data, "mode": "auto"})
+    assert pair.dirty
+    pair.follow(f.state, f.slot, asyncio.create_task(asyncio.sleep(0)), f.marker)
+    desk = f.slot._review_desk
+    await desk.task
+    assert desk.status(f.slot.project, "codex") == "check" and not desk.history
+    f.factory.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("auto", [True, False])
+async def test_superseded_turn_never_reports_unchanged(paired, monkeypatch, auto):
+    f = paired
+    data = {**f.data, "mode": "auto"} if auto else f.data
+    pair = await review.prepare_pair(f.request, f.slot, data)
+    original = review._tracked
+
+    def superseded(project):
+        f.slot.messages.append({"role": "user"})
+        return original(project)
+
+    monkeypatch.setattr(review, "_tracked", superseded)
+    pair.follow(f.state, f.slot, asyncio.create_task(asyncio.sleep(0)), f.marker)
+    desk = f.slot._review_desk
+    await desk.task
+    assert desk.notice == "check" and not desk.history
+    f.factory.assert_not_called()
+
+
 @pytest.mark.asyncio
 async def test_pair_refusals_never_dispatch_or_queue(paired):
     f = paired
