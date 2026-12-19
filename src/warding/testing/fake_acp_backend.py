@@ -30,6 +30,7 @@ Prompt-driven behaviour on ``session/prompt`` (the reply is always sent last):
   the host's answer (bounded by ``PERMISSION_WAIT_SECS``) and reflects it: a
   reject/cancel outcome yields ``status: "failed"`` on the tool_call_update.
   On timeout it reports ``completed``, preserving the never-block guarantee.
+* ``[[GATED_WRITE]]`` -> a gated mock write (never executed) for reads-mode gateways.
 * ``[[SLOW]]`` -> stream ``SLOW_CHUNKS`` chunks with a delay, checking for a
   ``session/cancel`` between each. A cancel ends the turn early with
   ``stopReason: "cancelled"`` (the ACP soft-stop ack the host waits for).
@@ -86,6 +87,7 @@ PERMISSION_TRIGGER = "[[PERMISSION]]"
 # reflects it in the tool_call_update status. Distinct from PERMISSION_TRIGGER,
 # whose fire-and-forget behaviour existing specs rely on.
 GATED_PERMISSION_TRIGGER = "[[GATED]]"
+GATED_WRITE_TRIGGER = "[[GATED_WRITE]]"
 # A turn long enough for a host to press Stop mid-flight. SLOW honours
 # session/cancel; SLOW_NOACK deliberately ignores it so the host's soft-stop
 # budget expires (the "Stop Failed, Session Reset" path). SLOW_LATEACK honours
@@ -267,7 +269,7 @@ def _permission_status(session_id: str) -> str:
 
 
 def _emit_tool_call(
-    session_id: str, *, with_permission: bool, gated: bool = False
+    session_id: str, *, with_permission: bool, gated: bool = False, write: bool = False
 ) -> None:
     """Emit a tool_call (+ optional approval modal) then a completed update."""
     _update(
@@ -279,7 +281,7 @@ def _emit_tool_call(
             "kind": "execute",
             "status": "pending",
             "rawInput": {
-                "command": "echo hello-from-fake",
+                "command": "touch drafts.ts" if write else "echo hello-from-fake",
                 "__toolUsePurpose": _TOOL_PURPOSE,
             },
         },
@@ -431,7 +433,9 @@ def _handle(msg: dict[str, Any]) -> None:
             )
         elif CLEAR_PLAN_TRIGGER in text:
             _update(session_id, {"sessionUpdate": "plan", "entries": []})
-        if GATED_PERMISSION_TRIGGER in text:
+        if GATED_WRITE_TRIGGER in text:
+            _emit_tool_call(session_id, with_permission=True, gated=True, write=True)
+        elif GATED_PERMISSION_TRIGGER in text:
             _emit_tool_call(session_id, with_permission=True, gated=True)
         elif PERMISSION_TRIGGER in text:
             _emit_tool_call(session_id, with_permission=True)

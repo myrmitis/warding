@@ -642,7 +642,9 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
     # finish (chat_done). Runs on an isolated background kiro-cli session
     # concurrent with the turn. No-ops once titled / in-flight; the instant
     # 60-char provisional stays as the fallback if the LLM SKIPs or errors.
-    if not slot._titled and not slot._title_in_flight:
+    # For a pair, keep the instant title and let the normal turn-end hook refine it.
+    # A second cold harness for the title competes with the writer at startup.
+    if paired is None and not slot._titled and not slot._title_in_flight:
         _tt = asyncio.create_task(_maybe_auto_title(state, slot))
         state._background_tasks.add(_tt)
         _tt.add_done_callback(state._background_tasks.discard)
