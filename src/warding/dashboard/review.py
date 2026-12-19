@@ -62,6 +62,7 @@ _AUTO = "auto"
 _BREADTH_FILES = 2
 _SIZE_LINES = 60
 _EDIT_SETTLE_SECONDS = 0.4
+_WARM_GRACE_SECONDS = 20
 _NON_RUNTIME = re.compile(
     r"(^|/)(?:docs?|tests?|__tests__|__snapshots__|spec|specs|e2e)/|\.snap$"
     r"|(^|/)test_[^/]*$|(^|/)tests?\.[a-z]+$|_tests?\.[a-z]+$|\.(?:test|spec)\.[a-z]+$"
@@ -508,7 +509,9 @@ class _Warm:
 async def _opinion(scope: dict, warm: _Warm | None = None) -> dict:
     # No shared session, inherited transcript, project cwd or author model override.
     if warm is not None and warm.task is not None:
-        provider = await asyncio.shield(warm.task)
+        # Reserve the rest of the review budget for a fresh process if startup stalls.
+        done, _ = await asyncio.wait((warm.task,), timeout=_WARM_GRACE_SECONDS)
+        provider = warm.task.result() if done else None
         if provider is not None and provider.is_process_alive():
             return await _ask(provider, scope)
         await warm.close()
