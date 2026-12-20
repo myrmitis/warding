@@ -5525,6 +5525,42 @@ async def _run_chat(
         _user_span: list[int] = []
         _span_probe = ""
         _span_base_len = -1
+        desk = getattr(slot, "_review_desk", None)
+        paired_context = None
+        if desk is not None and desk.pairing and not is_slash:
+            local_check = (
+                "Warding checks the final tracked patch with git diff --check; don't repeat "
+                "it, fetch stats or reread unchanged files to summarize unless asked. "
+                if desk.warm is not None
+                else ""
+            )
+            paired_context = (
+                "[System: Warding paired turn: You write; Warding handles independent review "
+                "when needed. Respect user and project instructions. For bounded code edits, "
+                "aim for one lookup and one native patch with focused regression tests. "
+                "In the first tool call, read small targets with helpers, fixtures, "
+                "call sites and full shared type declarations (including aliases). Use "
+                "scoped searches with surrounding definitions, not just matches. Follow "
+                "the existing data path; add only missing behavior. Favor short, readable "
+                "changes: reuse builders, validate once at the boundary where safe and "
+                "share setup across cases. Test distinct behaviors with a representative "
+                "fixture and table-driven edge cases rather than repeating the pipeline. "
+                "Keep precise assertions; never cut coverage for brevity. Avoid delegation, "
+                "branch changes and commits unless requested or required. "
+                "Self-review against the constraints using the applied hunks and tool "
+                "results. Inspect further or revise whenever needed. "
+                "For external data, trace one malformed value through existing helpers "
+                "before coding. Validate once before first use: guard null rows and nested "
+                "members, check each public field's runtime type, and never pass through "
+                "private or unchecked objects. Check every numeric input before arithmetic, "
+                "including missing values, and keep required results finite through "
+                "aggregation and serialization even on overflow. Preserve valid fields, "
+                "error behavior and precision. Include implicit library costs. "
+                f"{local_check}"
+                "Run all relevant checks and tests unless instructed otherwise. Report "
+                "results and gaps briefly; never claim unrun tests.]"
+            )
+
         if is_slash:
             full_message = message
             sel().log_tool_invocation(
@@ -5739,6 +5775,7 @@ async def _run_chat(
                     quick_prompt=_is_quick_prompt,
                     prompt_expanded=prompt_expanded,
                 ),
+                action_context=paired_context,
                 user_span_out=_user_span,
                 needs_reinjection=_needs_reinjection,
             )
@@ -5756,7 +5793,7 @@ async def _run_chat(
                 _span_base_len = len(full_message)
             full_message = _apply_incognito_prefix(slot, full_message)
         else:
-            full_message = message
+            full_message = f"{paired_context}\n\n{message}" if paired_context else message
 
         # Re-inject history if session was reset but messages haven't been
         # saved to JSONL yet (e.g. stop button killed the process mid-chat).
@@ -5802,33 +5839,6 @@ async def _run_chat(
             hook_ctx = "\n\n".join(all_injected)
             full_message = f"[Hook context]\n{hook_ctx}\n[End hook context]\n\n{full_message}"
 
-        desk = getattr(slot, "_review_desk", None)
-        if desk is not None and desk.pairing and not is_slash:
-            local_check = (
-                "Warding checks the final tracked patch with git diff --check; don't repeat "
-                "it, fetch stats or reread unchanged files to summarize unless asked. "
-                if desk.warm is not None
-                else ""
-            )
-            full_message = (
-                "[Warding paired turn: You write; Warding handles independent review "
-                "when needed. Respect user and project instructions. For bounded code edits, "
-                "bundle context in the FIRST tool call: small target files, their shared "
-                "types (complete declarations including adjacent aliases), fixtures and "
-                "test helpers together. Use a scoped search with context across neighboring "
-                "modules, not a list of locations. Put implementation AND focused regression "
-                "tests in one minimal native patch. Reuse helpers and compact table cases "
-                "instead of repeating setup. Avoid delegation or brittle shortcuts. Inspect "
-                "and revise further whenever needed. "
-                "Preserve valid output and fields. At data boundaries check null members, "
-                "wrong nested types, missing numbers and finite-input overflow through "
-                "serialization. Keep required numeric results finite, not exceptions or "
-                "nulls; honor error and precision contracts. Validate before projecting; "
-                f"never leak nested private data. Count implicit library costs. {local_check}"
-                "Self-review the applied changes against each constraint. Run all relevant "
-                "checks and tests unless instructed otherwise. Report results and gaps in "
-                "one sentence when appropriate; never claim unrun tests.]\n\n" + full_message
-            )
         if regenerate_hint:
             full_message = f"[System: {regenerate_hint}]\n\n{full_message}"
 
