@@ -203,6 +203,7 @@ def test_dashboard_playwright_suite() -> None:
                         # so its slots are disposable.
                         "WARDING_E2E_EPHEMERAL": "1",
                         "WARDING_E2E_STUB_SPEC": "1",
+                        "WARDING_E2E_REVIEW_EVENTS": str(gw.home / "review-events"),
                         # CI mode: serial workers + retries:2 (absorbs gateway-load
                         # timeout flakes) + html reporter, per playwright.config.ts.
                         "CI": "1",

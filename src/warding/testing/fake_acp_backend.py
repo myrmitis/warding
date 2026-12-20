@@ -64,6 +64,7 @@ offline gateway exercises the same first-run readiness gate as production.
 from __future__ import annotations
 
 import json
+import os
 import queue
 import sys
 import threading
@@ -372,6 +373,15 @@ def _stream_slowly(
     return bool(cancelled or (cancel_aware and _cancel_requested(session_id)))
 
 
+def _review_event(event: str) -> None:
+    # Record ordering only, never prompt text, in the disposable browser fixture.
+    if os.environ.get("WARDING_FAKE_ACP_TEST_MODE") == "1":
+        with open(
+            os.path.join(os.environ["WARDING_HOME"], "review-events"), "a", encoding="utf-8"
+        ) as log:
+            print(event, file=log)
+
+
 def _handle(msg: dict[str, Any]) -> None:
     method = msg.get("method")
     if method is None:
@@ -382,6 +392,11 @@ def _handle(msg: dict[str, Any]) -> None:
     if req_id is None:
         # Notification (e.g. session/cancel): nothing to answer.
         return
+
+    if method in ("session/new", "session/prompt") and os.environ.get(
+        "WARDING_SESSION_KEY", ""
+    ).startswith("review:"):
+        _review_event(method)
 
     if method == "initialize":
         _result(
@@ -479,6 +494,8 @@ def _handle(msg: dict[str, Any]) -> None:
                 stop_reason = "refusal"
             else:
                 stop_reason = "end_turn"
+        if GATED_WRITE_TRIGGER in text and "[[REVIEW_ORDER]]" in text:
+            _review_event("writer-complete")
         _result(req_id, {"stopReason": stop_reason})
     else:
         # session/set_mode, session/set_model, or any other awaited request:

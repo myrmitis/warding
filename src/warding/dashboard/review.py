@@ -66,6 +66,22 @@ _EDIT_SETTLE_SECONDS = 0.4
 _WARM_GRACE_SECONDS = 20
 _CHECK_SECONDS = 8
 _CHECK_CAP = 16384
+_EDIT_TARGETS = re.compile(
+    r"(?:^|[.!?][ \t]+)(?:please\s+)?(?:"
+    r"(?:only\s+)?(?:change|edit|modify|refactor|replace|update)(?:\s+only)?"
+    r"|(?:limit|restrict)\s+(?:edits|changes|modifications)\s+to"
+    r")[:\s]+",
+    re.IGNORECASE,
+)
+_READ_ONLY = re.compile(
+    r"\b(?:read[ -]?only|(?:no|do not|don't|without)\s+(?:(?:make|making|any)\s+)*"
+    r"(?:edits?|changes?|modify|write|changing|modifying|editing|writing))\b",
+    re.IGNORECASE,
+)
+_SOURCE_PATH = re.compile(
+    r"""[`'"]?((?:[\w-][\w.-]*/)+[\w-][\w.-]*\.[a-zA-Z]\w*)[`'"]?(?=[,.;:!?\s]|$)"""
+)
+_LIST_SEPARATOR = re.compile(r",\s*(?:and\s+)?|\s+(?:and|&)\s+", re.IGNORECASE)
 _NON_RUNTIME = re.compile(
     r"(^|/)(?:docs?|tests?|__tests__|__snapshots__|spec|specs|e2e)/|\.snap$"
     r"|(^|/)test_[^/]*$|(^|/)tests?\.[a-z]+$|_tests?\.[a-z]+$|\.(?:test|spec)\.[a-z]+$"
@@ -471,6 +487,27 @@ class _Warm:
         self.starting: asyncio.Task | None = None
         self.resources = AsyncExitStack()
         self.cleanup: asyncio.Task | None = None
+
+    def anticipate(self, message: str) -> None:
+        # This hint starts only an empty transport. Never open named paths or send a draft.
+        if self.task or self.probe or self.cleanup or not isinstance(message, str):
+            return
+        directive = _EDIT_TARGETS.search(message)
+        if not directive or _READ_ONLY.search(message):
+            return
+        targets: set[str] = set()
+        pos = directive.end()
+        while match := _SOURCE_PATH.match(message, pos):
+            name = match[1]
+            if not _NON_RUNTIME.search(name) and not _PRIVATE.search(name):
+                targets.add(name)
+                if len(targets) >= _BREADTH_FILES:
+                    self.task = asyncio.create_task(self._start())
+                    return
+            separator = _LIST_SEPARATOR.match(message, match.end())
+            if not separator:
+                break
+            pos = separator.end()
 
     def approved(self) -> None:
         # ACP can show one hunk for a multi-file tool, or no paths for a shell edit.
