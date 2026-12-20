@@ -237,6 +237,7 @@ def paired(fixture, monkeypatch):
     f.slot.messages = [f.marker, {"role": "assistant", "content": "author only"}]
     f.head = "a" * 40
     f.names = []
+    f.git_check = (0, "", False)
     f.request = SimpleNamespace(app=f.app, headers={}, get=lambda name, default: default)
     f.data = {"author": f.author.backend, "project": f.slot.project}
     previous = review._run_git_bounded
@@ -244,6 +245,10 @@ def paired(fixture, monkeypatch):
     def tracked(args, cwd, env, timeout, cap=100000):
         if "--verify" in args:
             return 0, f.head + "\n", False
+        if "--check" in args:
+            assert args[-3:] == ["HEAD", "--", NAME]
+            assert {"--no-ext-diff", "--no-textconv", "--literal-pathspecs"} <= set(args)
+            return f.git_check
         if "--name-only" in args:
             assert "--no-ext-diff" in args and "--no-textconv" in args
             return 0, "".join(name + "\0" for name in f.names), False
@@ -412,14 +417,27 @@ async def test_unknown_pair_mode_refused(paired, mode):
 
 
 @pytest.mark.asyncio
-async def test_auto_small_skips_without_reviewer(paired):
+@pytest.mark.parametrize(
+    ("case", "notice"), [("clean", "small"), ("whitespace", "check"), ("saved", "check")]
+)
+async def test_auto_small_skips_without_reviewer(paired, monkeypatch, case, notice):
     f = paired
+    if case == "whitespace":
+        f.git_check = (2, "", False)
+    elif case == "saved":
+        check = review._diff_check
+
+        def save_during_check(project, paths):
+            f.patch[0] = PATCH.replace("next.id", "password")
+            return check(project, paths)
+
+        monkeypatch.setattr(review, "_diff_check", save_during_check)
     pair = await review.prepare_pair(f.request, f.slot, {**f.data, "mode": "auto"})
     f.names.append(NAME)
     pair.follow(f.state, f.slot, asyncio.create_task(asyncio.sleep(0)), f.marker)
     desk = f.slot._review_desk
     await desk.task
-    assert desk.notice == "small" and desk.status(f.slot.project, "codex") == "small"
+    assert desk.notice == notice and desk.status(f.slot.project, "codex") == notice
     assert not desk.history
     f.factory.assert_not_called()
     assert not f.reviewer.prompts
@@ -442,13 +460,29 @@ async def test_reason_only_on_auto_escalation(paired, auto):
 
 
 @pytest.mark.asyncio
-async def test_auto_manual_small_diff_still_reviews(paired):
+@pytest.mark.parametrize(
+    ("git_check", "warning"),
+    [
+        ((0, "", False), ""),
+        ((2, f"{NAME}:13: trailing whitespace.\n+private source  \n", False), f"{NAME}:13"),
+        ((2, f"other.ts:7: trailing whitespace.\n+{NAME}:13: private source\n", False), "2"),
+        ((2, f"{NAME}:13: truncated", True), "?"),
+        ((128, "private diagnostic", False), "?"),
+    ],
+)
+async def test_auto_manual_small_diff_still_reviews(paired, git_check, warning):
     f = paired
+    f.git_check = git_check
     pair = await review.prepare_pair(f.request, f.slot, f.data)
     f.names.append(NAME)
     pair.follow(f.state, f.slot, asyncio.create_task(asyncio.sleep(0)), f.marker)
     await f.slot._review_desk.task
     assert f.slot._review_desk.history and "reason" not in f.slot._review_desk.history[0]
+    result = f.slot._review_desk.history[0]
+    prefix = f"git diff --check HEAD: {warning}\n" if warning else ""
+    assert result["summary"] == prefix + ANSWER["summary"]
+    assert result["findings"] == ANSWER["findings"]
+    assert "private source" not in f.reviewer.prompts[0]
 
 
 @pytest.mark.asyncio
