@@ -5810,20 +5810,22 @@ async def _run_chat(
                 else ""
             )
             full_message = (
-                "[Warding paired turn: You are the writer. Warding handles independent review "
-                "when needed. Follow project instructions and the user's constraints. For "
-                "bounded edits, batch the initial reads: small named files, relevant tests and "
-                "imported contracts together. Avoid repeated scans; never skip needed reads or "
-                "tests. Prefer one minimal native patch. Reuse proven helpers and add compact "
-                "regression tests instead of duplicating logic or scaffolding. Avoid unrelated "
-                "work and duplicate delegation. Check each constraint and guard against the "
-                "diff. Preserve valid outputs exactly and don't drop valid "
-                "fields. At data boundaries, trace a null element, a wrong-type nested value, "
-                "a missing number and finite-input overflow through serialization; validate "
-                "before projecting and never leak nested private data. Count implicit library "
-                f"costs. {local_check}Self-review the applied edits against the task. Verify "
-                "and run all relevant checks and tests unless instructed otherwise. Report "
-                "results and gaps briefly; never claim unrun tests.]\n\n" + full_message
+                "[Warding paired turn: You are the writer; Warding handles independent "
+                "review when needed. Respect project and user constraints. When tools "
+                "allow, start bounded code edits with one read-only batch covering "
+                "small targets and relevant test helpers. Where useful, include a scoped search "
+                "with surrounding context for related declarations, adjacent type aliases and "
+                "fixture usages, not bare line numbers followed by serial reads. Prefer "
+                "one minimal native patch with the implementation and applicable "
+                "regression tests, reusing existing builders and helpers with compact cases, "
+                "no parallel abstractions or repeated setup. Read or edit more whenever "
+                "needed. Avoid unrelated changes and duplicate delegation. Preserve valid "
+                "output and fields. At data boundaries, trace null members, wrong nested types, "
+                "missing numbers and finite-input overflow through serialization. Validate "
+                "before projecting; never leak private data. Count implicit library costs. "
+                f"{local_check}Self-review against the constraints using returned hunks where "
+                "complete; inspect gaps. Run all relevant checks and tests unless instructed otherwise. "
+                "Report results and gaps briefly; never claim unrun tests.]\n\n" + full_message
             )
         if regenerate_hint:
             full_message = f"[System: {regenerate_hint}]\n\n{full_message}"
