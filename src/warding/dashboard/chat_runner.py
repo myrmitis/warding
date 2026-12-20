@@ -5804,27 +5804,24 @@ async def _run_chat(
         desk = getattr(slot, "_review_desk", None)
         if desk is not None and desk.pairing and not is_slash:
             local_check = (
-                "Warding runs git diff --check on the final tracked patch. Unless requested, "
-                "don't duplicate that check, fetch stats or reread unchanged code to summarize. "
+                "Warding checks the final tracked patch with git diff --check; don't repeat "
+                "it, fetch stats or reread unchanged files to summarize unless asked. "
                 if desk.warm is not None
                 else ""
             )
             full_message = (
-                "[Warding paired turn: You are the writer; Warding handles independent "
-                "review when needed. Respect project and user constraints. When tools "
-                "allow, start bounded code edits with one read-only batch covering "
-                "small targets and relevant test helpers. Where useful, include a scoped search "
-                "with surrounding context for related declarations, adjacent type aliases and "
-                "fixture usages, not bare line numbers followed by serial reads. Prefer "
-                "one minimal native patch with the implementation and applicable "
-                "regression tests, reusing existing builders and helpers with compact cases, "
-                "no parallel abstractions or repeated setup. Read or edit more whenever "
-                "needed. Avoid unrelated changes and duplicate delegation. Preserve valid "
-                "output and fields. At data boundaries, trace null members, wrong nested types, "
-                "missing numbers and finite-input overflow through serialization. Validate "
-                "before projecting; never leak private data. Count implicit library costs. "
-                f"{local_check}Self-review against the constraints using returned hunks where "
-                "complete; inspect gaps. Run all relevant checks and tests unless instructed otherwise. "
+                "[Warding paired turn: You write; Warding handles independent review "
+                "when needed. Respect user and project instructions. For bounded code edits, "
+                "aim for one read batch (small targets, fixtures and related declarations "
+                "including alias bodies together, not line numbers) and one minimal native "
+                "patch including focused regression tests. Reuse helpers. Avoid duplicate "
+                "setup and delegation. Read or edit more as needed. Preserve valid output "
+                "and fields. At data boundaries check null members, wrong nested types, "
+                "missing numbers and finite-input overflow through serialization. Keep required "
+                "numeric results finite, not exceptions or nulls; honor error and precision "
+                "contracts. Validate before projecting; never leak nested private data. Count "
+                f"implicit library costs. {local_check}Self-review the applied changes against "
+                "each constraint. Run all relevant checks and tests unless instructed otherwise. "
                 "Report results and gaps briefly; never claim unrun tests.]\n\n" + full_message
             )
         if regenerate_hint:
