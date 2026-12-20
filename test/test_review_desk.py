@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -470,13 +471,43 @@ async def test_reason_only_on_auto_escalation(paired, auto):
         ((128, "private diagnostic", False), "?"),
     ],
 )
-async def test_auto_manual_small_diff_still_reviews(paired, git_check, warning):
+@pytest.mark.parametrize("preheat", [False, True])
+async def test_auto_manual_small_diff_still_reviews(paired, git_check, warning, preheat):
     f = paired
     f.git_check = git_check
     pair = await review.prepare_pair(f.request, f.slot, f.data)
-    f.names.append(NAME)
-    pair.follow(f.state, f.slot, asyncio.create_task(asyncio.sleep(0)), f.marker)
-    await f.slot._review_desk.task
+    release = asyncio.Event()
+    turn = asyncio.create_task(release.wait())
+    pair.follow(f.state, f.slot, turn, f.marker)
+    desk = f.slot._review_desk
+    try:
+        await asyncio.sleep(0)
+        warm = desk.warm
+        warm.anticipate("Compare src/a.py and src/b.py")
+        warm.anticipate("Edit only src/a.py. src/b.py must remain untouched.")
+        warm.anticipate("Inspect without changing anything. Update src/a.py and src/b.py.")
+        warm.anticipate("Write a summary of src/a.py and src/b.py")
+        warm.anticipate("Update docs/guide.md with examples from src/a.py and src/b.py")
+        warm.anticipate("Update src/a.py and src/b.py. Do not make changes.")
+        warm.anticipate("Update src/a.py and src/b.py. Read only.")
+        warm.anticipate("Edit src/a.py, src/a.py, docs/b.md and test/b.py")
+        assert warm.task is None
+        if preheat:
+            f.state.sessions.cold_start = Mock(return_value=nullcontext())
+            f.state.sessions._discard_pool_provider = AsyncMock()
+            f.reviewer.is_process_alive = Mock(return_value=True)
+            warm.anticipate("Fix the parser. Limit edits to `src/a.py` and `src/b.py`.")
+            warm.approved()
+            assert await asyncio.wait_for(warm.task, 4) is f.reviewer
+            assert not f.reviewer.prompts and not warm.probe
+        f.names.append(NAME)
+    finally:
+        release.set()
+        await desk.task
+    if preheat:
+        f.state.sessions._discard_pool_provider.assert_awaited_once()
+    f.factory.assert_called_once()
+    assert len(f.reviewer.prompts) == 1
     assert f.slot._review_desk.history and "reason" not in f.slot._review_desk.history[0]
     result = f.slot._review_desk.history[0]
     prefix = f"git diff --check HEAD: {warning}\n" if warning else ""
@@ -546,7 +577,8 @@ async def test_pair_refusals_never_dispatch_or_queue(paired):
 
 
 @pytest.mark.asyncio
-async def test_cancelling_pair_keeps_author_running(paired):
+@pytest.mark.parametrize("preheat", [False, True])
+async def test_cancelling_pair_keeps_author_running(paired, preheat):
     f = paired
     pair = await review.prepare_pair(f.request, f.slot, f.data)
     release = asyncio.Event()
@@ -554,10 +586,20 @@ async def test_cancelling_pair_keeps_author_running(paired):
     pair.follow(f.state, f.slot, turn, f.marker)
     await asyncio.sleep(0)
     job = f.slot._review_desk.task
+    if preheat:
+        f.state.sessions.cold_start = Mock(return_value=nullcontext())
+        f.state.sessions._discard_pool_provider = AsyncMock()
+        warm = f.slot._review_desk.warm
+        warm.anticipate("Edit src/a.py, src/b.py")
+        assert await asyncio.wait_for(warm.task, 4) is f.reviewer
     job.cancel()
     await asyncio.gather(job, return_exceptions=True)
     assert not turn.done()
     assert not f.slot._review_desk.task
     release.set()
     await turn
-    f.factory.assert_not_called()
+    if preheat:
+        f.state.sessions._discard_pool_provider.assert_awaited_once()
+        assert not f.reviewer.prompts
+    else:
+        f.factory.assert_not_called()

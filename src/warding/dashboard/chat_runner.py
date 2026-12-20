@@ -5421,6 +5421,7 @@ async def _run_chat(
         # attributable_user_chars. Transform-side corrections (marker
         # neutralization, the multibyte fold, a rewriting hook) are NOT applied
         # here — build_message maps these bounds to their final position itself.
+        user_request = message
         user_typed_len = len(message)
         # A quick prompt is a REPLACING expansion, the same class as @prompt: the
         # instruction the model receives is injected content, not the user's typing,
@@ -5812,17 +5813,21 @@ async def _run_chat(
             full_message = (
                 "[Warding paired turn: You write; Warding handles independent review "
                 "when needed. Respect user and project instructions. For bounded code edits, "
-                "aim for one read batch (small targets, fixtures and related declarations "
-                "including alias bodies together, not line numbers) and one minimal native "
-                "patch including focused regression tests. Reuse helpers. Avoid duplicate "
-                "setup and delegation. Read or edit more as needed. Preserve valid output "
-                "and fields. At data boundaries check null members, wrong nested types, "
-                "missing numbers and finite-input overflow through serialization. Keep required "
-                "numeric results finite, not exceptions or nulls; honor error and precision "
-                "contracts. Validate before projecting; never leak nested private data. Count "
-                f"implicit library costs. {local_check}Self-review the applied changes against "
-                "each constraint. Run all relevant checks and tests unless instructed otherwise. "
-                "Report results and gaps briefly; never claim unrun tests.]\n\n" + full_message
+                "bundle context in the FIRST tool call: small target files, their shared "
+                "types (complete declarations including adjacent aliases), fixtures and "
+                "test helpers together. Use a scoped search with context across neighboring "
+                "modules, not a list of locations. Put implementation AND focused regression "
+                "tests in one minimal native patch. Reuse helpers and compact table cases "
+                "instead of repeating setup. Avoid delegation or brittle shortcuts. Inspect "
+                "and revise further whenever needed. "
+                "Preserve valid output and fields. At data boundaries check null members, "
+                "wrong nested types, missing numbers and finite-input overflow through "
+                "serialization. Keep required numeric results finite, not exceptions or "
+                "nulls; honor error and precision contracts. Validate before projecting; "
+                f"never leak nested private data. Count implicit library costs. {local_check}"
+                "Self-review the applied changes against each constraint. Run all relevant "
+                "checks and tests unless instructed otherwise. Report results and gaps in "
+                "one sentence when appropriate; never claim unrun tests.]\n\n" + full_message
             )
         if regenerate_hint:
             full_message = f"[System: {regenerate_hint}]\n\n{full_message}"
@@ -6109,6 +6114,13 @@ async def _run_chat(
                 _turn_thought = True
             elif event.kind == EVENT_TOOL_CALL:
                 _turn_tool_calls += 1
+                if (
+                    _turn_tool_calls == 1
+                    and not is_slash
+                    and desk is not None
+                    and desk.warm is not None
+                ):
+                    desk.warm.anticipate(user_request)
                 # Flush pre-tool text silently (no broadcast) so it persists,
                 # but keep the streaming message in place for correct tool ordering.
                 _flush_text_stream()
