@@ -64,6 +64,8 @@ _BREADTH_FILES = 2
 _SIZE_LINES = 60
 _EDIT_SETTLE_SECONDS = 0.4
 _WARM_GRACE_SECONDS = 20
+_CHECK_SECONDS = 8
+_CHECK_CAP = 16384
 _NON_RUNTIME = re.compile(
     r"(^|/)(?:docs?|tests?|__tests__|__snapshots__|spec|specs|e2e)/|\.snap$"
     r"|(^|/)test_[^/]*$|(^|/)tests?\.[a-z]+$|_tests?\.[a-z]+$|\.(?:test|spec)\.[a-z]+$"
@@ -673,6 +675,43 @@ def _tracked(project: str) -> tuple[str, list[str]]:
     return head.strip(), names.rstrip("\0").split("\0") if names else []
 
 
+def _diff_check(project: str, paths: list[str]) -> str:
+    """Return a local warning for the validated paths. Never forward Git's quoted source."""
+    try:
+        _, repo, git, env = _repository(project)
+        rc, out, bad = _run_git_bounded(
+            [
+                *git,
+                "diff",
+                "--check",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+                "--no-relative",
+                "--no-renames",
+                "HEAD",
+                "--",
+                *paths,
+            ],
+            str(repo),
+            env,
+            _CHECK_SECONDS,
+            cap=_CHECK_CAP,
+        )
+    except (OSError, ReviewError):
+        return "git diff --check HEAD: ?"
+    if bad or rc not in (0, 2):
+        return "git diff --check HEAD: ?"
+    if rc == 0:
+        return ""
+    # Only expose a location we can tie to one of the files in the reviewed scope.
+    for name in paths:
+        match = re.search(rf"^{re.escape(name)}:([0-9]+): ", out, re.MULTILINE)
+        if match:
+            return f"git diff --check HEAD: {name}:{match[1]}"
+    return "git diff --check HEAD: 2"
+
+
 def _pair_idle(state: Any, slot: Any, project: str) -> bool:
     key = effective_session_key(slot)
     return (
@@ -741,6 +780,7 @@ class Pair:
 
         warm = None if self.dirty else _Warm(self, state)
         desk.warm = warm
+        check: asyncio.Task[str] | None = None
         try:
             # Cancelling the handoff must never cancel the writer.
             await asyncio.shield(turn)
@@ -770,12 +810,17 @@ class Pair:
                 raise ReviewError("changed")
             if not current():
                 raise ReviewError("changed")
+            check = asyncio.create_task(asyncio.to_thread(_diff_check, self.project, paths))
             reason = _escalation(scope["files"]) if self.auto else ""
             if self.auto and not reason:
-                desk.notice = "small"
+                warning = await check
+                desk.notice = "check" if warning or not current() else "small"
                 return
             pending = _opinion(scope, warm) if warm and warm.task else _opinion(scope)
             opinion = await asyncio.wait_for(pending, _TIMEOUT)
+            warning = await check
+            if warning:
+                opinion = {**opinion, "summary": f"{warning}\n{opinion['summary']}"}
             refreshed = await asyncio.to_thread(_snapshot, self.project, self.author, paths, "")
             if (
                 refreshed["revision"] != scope["revision"]
@@ -793,6 +838,9 @@ class Pair:
             logger.warning("Paired review did not complete for slot %s", slot.key)
         finally:
             desk.warm = None
+            if check and not check.done():
+                # The git child is bounded by _CHECK_SECONDS; nobody awaits its result now.
+                check.cancel()
             if warm:
                 await warm.close()
 

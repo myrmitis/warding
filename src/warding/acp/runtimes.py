@@ -105,11 +105,16 @@ def builtin_specs(
             "@agentclientprotocol/claude-agent-acp@^0.118.0",
         )
 
-    codex_argv = (
-        "npx",
-        "-y",
-        "@agentclientprotocol/codex-acp@^2.16.0",
-    )
+    codex_argv: tuple[str, ...]
+    codex_bin = find("codex-acp")
+    if codex_bin:
+        codex_argv = (codex_bin,)
+    else:
+        codex_argv = (
+            "npx",
+            "-y",
+            "@agentclientprotocol/codex-acp@^2.16.0",
+        )
     pi_argv = ("npx", "-y", "pi-acp@^0.0.31")
 
     return {
