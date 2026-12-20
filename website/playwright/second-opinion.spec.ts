@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -159,7 +159,16 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           }
           await autoTurn('Use the active draft', 'editor.clear(active.id)\n')
           await expect(page.locator('.pair-bar')).toContainText('Stayed solo', { timeout: 30000 })
-          await autoTurn('Enforce draft permissions [[GATED_WRITE]]', 'drafts.set(next.id, text) // permissions\n')
+          const trace = process.env.WARDING_E2E_REVIEW_EVENTS!
+          const events = () => readFileSync(trace, 'utf8').trim().split(/\r?\n/)
+          const offset = events().length
+          const reviewEvents = () => events().slice(offset)
+          await autoTurn(
+            'Edit src/drafts.ts and src/editor.ts. Enforce permissions [[GATED_WRITE]] [[REVIEW_ORDER]]',
+            'drafts.set(next.id, text) // permissions\n',
+          )
+          // The first tool call must start the empty transport before any write approval.
+          await expect.poll(reviewEvents, { timeout: 15000 }).toEqual(['session/new'])
           await page.getByRole('button', { name: 'Allow once', exact: true }).click()
           // The fake writer streams after approval. The final patch, not the draft
           // that qualified for warm-up, is the only one the fake reviewer can answer.
@@ -171,9 +180,11 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
             .toContain('fake slow chunk 2 ')
           const during = await (await request.get('/api/chat/slots')).json()
           expect(during.find((s: { key: string }) => s.key === slot).review_status).toBe('writing')
+          expect(reviewEvents()).toEqual(['session/new'])
           writeFileSync(source, 'drafts.set(next.id, text) // permissions [[REVIEW_DESK]]\n')
           await expect(page.getByText(/touches a sensitive operation/)).toBeVisible({ timeout: 30000 })
           await expect(page.getByRole('button', { name: 'See review' })).toBeVisible()
+          expect(reviewEvents()).toEqual(['session/new', 'writer-complete', 'session/prompt'])
           await composer.fill('Summarize the change')
           const followUp = page.waitForResponse(
             r => r.url().includes('/api/chat?ws=1') && r.request().method() === 'POST',
