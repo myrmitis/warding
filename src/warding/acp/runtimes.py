@@ -12,7 +12,9 @@ gateway.
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import shutil
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -84,6 +86,25 @@ def dsh_launcher_override(env: Mapping[str, str] | None = None) -> str:
     return environ.get(DSH_LAUNCHER_ENV, "")
 
 
+def _codex_adapter(find: WhichFn) -> str | None:
+    """Reuse the npm launcher only if it satisfies the same range as npx."""
+    binary = find("codex-acp")
+    if not binary:
+        return None
+    try:
+        entry = Path(binary).resolve(strict=True)
+        if entry.parts[-2:] != ("dist", "index.js"):
+            return None
+        package = entry.parent.parent / "package.json"
+        data = json.loads(package.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or data.get("name") != "@agentclientprotocol/codex-acp":
+            return None
+        match = re.fullmatch(r"2\.([0-9]+)\.[0-9]+", str(data.get("version")))
+        return binary if match and int(match[1]) >= 16 else None
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
 def builtin_specs(
     *,
     which: WhichFn | None = None,
@@ -106,7 +127,7 @@ def builtin_specs(
         )
 
     codex_argv: tuple[str, ...]
-    codex_bin = find("codex-acp")
+    codex_bin = _codex_adapter(find)
     if codex_bin:
         codex_argv = (codex_bin,)
     else:
@@ -225,7 +246,7 @@ def runtime_available(
     if spec.id == ACP_BACKEND_PI:
         return bool(environ.get("PI_ACP") or find("pi") or find("pi-acp"))
     if spec.id == ACP_BACKEND_CODEX:
-        return bool(find("codex") and (find("npx") or find("codex-acp")))
+        return bool(find("codex") and (find("npx") or _codex_adapter(find)))
     if spec.id == ACP_BACKEND_KIRO:
         # kiro-cli's spawn path tries ``WARDING_KIRO_BIN`` before ``PATH``
         # (``kiro_cli.resolve_kiro_cli``), so an explicit override counts as

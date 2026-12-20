@@ -704,11 +704,10 @@ def _diff_check(project: str, paths: list[str]) -> str:
         return "git diff --check HEAD: ?"
     if rc == 0:
         return ""
-    # Only expose a location we can tie to one of the files in the reviewed scope.
-    for name in paths:
-        match = re.search(rf"^{re.escape(name)}:([0-9]+): ", out, re.MULTILINE)
-        if match:
-            return f"git diff --check HEAD: {name}:{match[1]}"
+    # Only the first line is guaranteed to be a diagnostic, not quoted source.
+    match = re.match(r"^(.+?):([0-9]+): ", out)
+    if match and match[1] in paths:
+        return f"git diff --check HEAD: {match[1]}:{match[2]}"
     return "git diff --check HEAD: 2"
 
 
@@ -813,7 +812,11 @@ class Pair:
             check = asyncio.create_task(asyncio.to_thread(_diff_check, self.project, paths))
             reason = _escalation(scope["files"]) if self.auto else ""
             if self.auto and not reason:
-                warning = await check
+                try:
+                    warning = await asyncio.wait_for(check, timeout=2)
+                except asyncio.TimeoutError:
+                    desk.notice = "check"
+                    return
                 desk.notice = "check" if warning or not current() else "small"
                 return
             pending = _opinion(scope, warm) if warm and warm.task else _opinion(scope)
