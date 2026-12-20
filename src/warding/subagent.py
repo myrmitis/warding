@@ -1211,6 +1211,9 @@ class SubagentInfo:
     # SUCCESS). One flag cannot be both early and late; this one is the early
     # half — "do not respawn, a reap is in flight".
     _reap_started: bool = False
+    _reap_lock: asyncio.Lock = field(
+        default_factory=asyncio.Lock, init=False, repr=False, compare=False
+    )
     # Set by the gateway on the wave's FINAL member only: the held OK member
     # ids whose delivery tombstones must be settled once the digest has been
     # successfully handed off (i.e. after _on_done returns without raising —
@@ -2096,7 +2099,7 @@ class SubagentManager:
             except Exception:
                 logger.debug("Reaper: cost-log compaction failed", exc_info=True)
             for agent_id, info in list(self._agents.items()):
-                if info.done:
+                if info.done or self._agents.get(agent_id) is not info:
                     continue
                 elapsed = now - info.started
                 # Startup watchdog: a subagent that entered execution but is
@@ -2129,7 +2132,11 @@ class SubagentManager:
                 # (users close it from the UX), so we always fall through to
                 # the wall-clock check below.
                 await self._maybe_flag_stall(agent_id, info, now)
-                if elapsed <= self._default_timeout:
+                if (
+                    elapsed <= self._default_timeout
+                    or info.done
+                    or self._agents.get(agent_id) is not info
+                ):
                     continue
                 logger.warning(
                     "Reaper: subagent %s exceeded %ds (ran %.0fs), force-killing",
@@ -2753,10 +2760,9 @@ class SubagentManager:
         info._slot_released = True
         return True
 
-    async def _force_reap(
-        self, agent_id: str, info: SubagentInfo, elapsed: float, *, reason: str = ""
+    async def _reset_for_reap(
+        self, agent_id: str, info: SubagentInfo, owner: SubagentInfo | None
     ) -> None:
-        """Kill a subagent's session process and mark it done."""
         session_key = f"subagent:{agent_id}"
 
         # Reap-in-flight marker + recovery cancel BEFORE ANY await in this
@@ -2817,11 +2823,36 @@ class SubagentManager:
             try:
                 await asyncio.wait_for(self._sessions.reset(session_key), timeout=_RESET_TIMEOUT)
             except asyncio.TimeoutError:
+                if self._agents.get(agent_id) is not owner:
+                    return
                 logger.warning("Reaper: reset hung for %s, attempting SIGKILL", agent_id)
                 await self._sigkill_session(session_key)
             except Exception:
                 logger.exception("Reaper: reset failed for %s", agent_id)
 
+    async def _force_reap(
+        self, agent_id: str, info: SubagentInfo, elapsed: float, *, reason: str = ""
+    ) -> None:
+        """Kill a subagent's session process and mark it done."""
+        # Stop and the deadline can overlap while reset yields. A cancelled
+        # owner leaves the lock free for a waiter to finish the teardown.
+        # Detached runs still need finalization. A change of registration
+        # during cleanup must never hand us a new worker's task or session.
+        owner = self._agents.get(agent_id)
+        if owner is not None and owner is not info:
+            return
+        async with info._reap_lock:
+            if info.reaped or self._agents.get(agent_id) is not owner:
+                return
+            await self._reset_for_reap(agent_id, info, owner)
+            if self._agents.get(agent_id) is not owner:
+                return
+
+        # No await until reaped is set. Slow parent delivery stays outside
+        # the lock. A Stop received during a watchdog reset takes precedence.
+        session_key = f"subagent:{agent_id}"
+        if info.user_stopped:
+            reason = "user_stop"
         task = self._tasks.pop(agent_id, None)
         if task and not task.done():
             # `reaped` is set HERE — late, immediately before the intentional
