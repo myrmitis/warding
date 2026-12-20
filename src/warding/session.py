@@ -100,6 +100,7 @@ from warding.acp.client import advertised_model_ids, model_is_unusable
 from warding.acp.types import (
     ACP_BACKEND_AUTO,
     ACP_BACKEND_CLAUDE,
+    ACP_BACKEND_CODEX,
     ACP_BACKEND_KIRO,
     ACP_BACKENDS_ACP_RUNTIME,
     ACP_BACKENDS_SPEC_FAMILY,
@@ -1344,6 +1345,13 @@ class SessionManager:
         if not blocking:
 
             async def _start_bg_and_pool() -> None:
+                # A second Codex app server competes with the interactive writer
+                # for file watchers. With no pool, let the first consumer start it.
+                if (
+                    not self._pool_size
+                    and await asyncio.to_thread(self.resolved_backend) == ACP_BACKEND_CODEX
+                ):
+                    return
                 await self._ensure_background()
                 await self._fill_warm_pool()
                 if self._pool_size:
@@ -2998,6 +3006,11 @@ class SessionManager:
         # below, which reads ``self._cfg``) instead of waiting for a restart.
         await self._adopt_persisted_backend()
         factory = self._provider_factory or factory
+
+        # Match _ensure_background when the first caller is a lightweight
+        # background prompt rather than get_bg_session().
+        if key == BACKGROUND_KEY and agent is None and self.resolved_backend() == ACP_BACKEND_CODEX:
+            agent = BACKGROUND_AGENT
 
         # Resolve the session model here — on the cold-start path only.
         # Existing-session reuse returns above via the fast path without needing

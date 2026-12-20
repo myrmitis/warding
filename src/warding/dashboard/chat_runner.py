@@ -5803,6 +5803,12 @@ async def _run_chat(
 
         desk = getattr(slot, "_review_desk", None)
         if desk is not None and desk.pairing and not is_slash:
+            local_check = (
+                "Warding runs git diff --check on the final tracked patch. Unless requested, "
+                "don't duplicate that check, fetch stats or reread unchanged code to summarize. "
+                if desk.warm is not None
+                else ""
+            )
             full_message = (
                 "[Warding paired turn: You are the writer. Warding handles independent review "
                 "when needed. Follow project instructions and the user's constraints. For "
@@ -5815,8 +5821,9 @@ async def _run_chat(
                 "fields. At data boundaries, trace a null element, a wrong-type nested value, "
                 "a missing number and finite-input overflow through serialization; validate "
                 "before projecting and never leak nested private data. Count implicit library "
-                "costs. Self-review, verify, and run relevant checks unless instructed "
-                "otherwise. Report results and gaps briefly.]\n\n" + full_message
+                f"costs. {local_check}Self-review the applied edits against the task. Verify "
+                "and run all relevant checks and tests unless instructed otherwise. Report "
+                "results and gaps briefly; never claim unrun tests.]\n\n" + full_message
             )
         if regenerate_hint:
             full_message = f"[System: {regenerate_hint}]\n\n{full_message}"
