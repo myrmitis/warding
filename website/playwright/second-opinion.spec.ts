@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -51,13 +51,24 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           await page.route('**/api/models*', route => route.fulfill({
             json: [{ model_name: 'fixture-writer[high]' }, { model_name: fastModel }],
           }))
+          const projectReady = page.waitForResponse(response => {
+            const url = new URL(response.url())
+            return url.pathname === '/api/project/git' && url.searchParams.get('path') === project
+          })
           await page.goto('/chat?slot=' + slot)
+          expect((await (await projectReady).json()).repo).toBe(true)
           const composer = page.getByPlaceholder(/message/i)
-          await composer.fill('Read the draft fixture')
+          const trace = process.env.WARDING_E2E_REVIEW_EVENTS!
+          const events = () => existsSync(trace)
+            ? readFileSync(trace, 'utf8').split(/\r?\n/).filter(Boolean)
+            : []
+          const soloOffset = events().length
+          await composer.fill('Read the draft fixture [[SOLO_ORDER]]')
           await composer.press('Enter')
           await expect(page.getByText('pong from the fake ACP backend').first()).toBeVisible({
             timeout: 20000,
           })
+          await expect.poll(() => events().slice(soloOffset)).toEqual(['solo-context'])
           const trigger = page.getByRole('button', { name: 'Second opinion' })
           await expect(trigger).toBeVisible({ timeout: 15000 })
           await trigger.locator('..').getByRole('button', { name: 'More options', exact: true }).click()
@@ -159,8 +170,6 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           }
           await autoTurn('Use the active draft', 'editor.clear(active.id)\n')
           await expect(page.locator('.pair-bar')).toContainText('Stayed solo', { timeout: 30000 })
-          const trace = process.env.WARDING_E2E_REVIEW_EVENTS!
-          const events = () => readFileSync(trace, 'utf8').trim().split(/\r?\n/)
           const offset = events().length
           const reviewEvents = () => events().slice(offset)
           await autoTurn(
@@ -168,7 +177,7 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
             'drafts.set(next.id, text) // permissions\n',
           )
           // The first tool call must start the empty transport before any write approval.
-          await expect.poll(reviewEvents, { timeout: 15000 }).toEqual(['session/new'])
+          await expect.poll(reviewEvents, { timeout: 15000 }).toEqual(['paired-context', 'session/new'])
           await page.getByRole('button', { name: 'Allow once', exact: true }).click()
           // The fake writer streams after approval. The final patch, not the draft
           // that qualified for warm-up, is the only one the fake reviewer can answer.
@@ -180,11 +189,13 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
             .toContain('fake slow chunk 2 ')
           const during = await (await request.get('/api/chat/slots')).json()
           expect(during.find((s: { key: string }) => s.key === slot).review_status).toBe('writing')
-          expect(reviewEvents()).toEqual(['session/new'])
+          expect(reviewEvents()).toEqual(['paired-context', 'session/new'])
           writeFileSync(source, 'drafts.set(next.id, text) // permissions [[REVIEW_DESK]]\n')
           await expect(page.getByText(/touches a sensitive operation/)).toBeVisible({ timeout: 30000 })
           await expect(page.getByRole('button', { name: 'See review' })).toBeVisible()
-          expect(reviewEvents()).toEqual(['session/new', 'writer-complete', 'session/prompt'])
+          expect(reviewEvents()).toEqual([
+            'paired-context', 'session/new', 'writer-complete', 'session/prompt',
+          ])
           await composer.fill('Summarize the change')
           const followUp = page.waitForResponse(
             r => r.url().includes('/api/chat?ws=1') && r.request().method() === 'POST',
