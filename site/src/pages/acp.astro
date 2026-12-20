@@ -15,8 +15,8 @@ import { softwareApplication } from "../lib/seo";
  * src/data/harnesses.ts, and what this product adds on top. Runtimes that are
  * not docked are named only in a "not yet" sentence.
  */
-const title = "An always-on Agent Client Protocol (ACP) client";
-const description = "Warding speaks ACP to Claude Code, Codex, Cursor, Goose, OpenCode, Kimi, Grok, Pi, Droid and kiro-cli, adding schedules, chat apps and a sandbox.";
+const title = "Agent Client Protocol (ACP) for the Warding Mac beta";
+const description = "Connect a local coding agent to Warding on macOS. Check the adapter command for each runtime and see which capabilities have been tested.";
 
 /** The command line each runtime is spawned with over stdio, from the runtime registry. */
 const spawn: Record<string, string> = {
@@ -47,7 +47,7 @@ const notDockedLine = `No ${notDocked.join(", no ")} yet.`;
   title={title}
   description={description}
   h1="One ACP client for the agent you already use"
-  lead={`${site.name} does not ship its own coding agent. It starts the one you already use, talks to it over the Agent Client Protocol, and keeps it running on your machine with schedules, chat channels and a policy it cannot edit. Chat runs the one harness you choose in one setting; a spawned subagent can be routed to another installed one.`}
+  lead={`${site.name} starts a coding agent you already have installed and connects to it over the Agent Client Protocol. The Mac beta is for supervised use. Start with one agent and a project you can review.`}
   breadcrumbs={[{ label: "ACP", href: "/acp/" }]}
   jsonLd={[softwareApplication()]}
 >
@@ -55,13 +55,14 @@ const notDockedLine = `No ${notDocked.join(", no ")} yet.`;
     <section class="block" aria-labelledby="what-h">
       <WardBars align="left" />
       <h2 id="what-h">What ACP is</h2>
-      <p class="measure">The <a href="https://agentclientprotocol.com" rel="noopener">Agent Client Protocol</a> is an open protocol between a coding agent and the program that drives it: the client starts the agent as a process, speaks JSON-RPC to it over stdio, sends prompts, and receives the agent's messages, tool calls and permission requests. An editor is one kind of client. {site.name} is another: a client that runs as a service, so the agent keeps going when no editor is open, and the permission requests the agent sends can be answered from the dashboard or a chat app.</p>
+      <p class="measure">The <a href="https://agentclientprotocol.com" rel="noopener">Agent Client Protocol</a> is an open protocol between a coding agent and the program that drives it: the client starts the agent as a process, speaks JSON-RPC to it over stdio, sends prompts, and receives the agent's messages, tool calls and permission requests. In {site.name}, a local service acts as the client.</p>
+      <p class="measure"><a href="/quickstart/">Start a supervised chat on Mac</a> or <a href="/verified/">check the test results</a> for your agent. Scheduled jobs, chat integrations and overnight runs remain unverified.</p>
     </section>
 
     <section class="block" aria-labelledby="dock-h">
       <WardBars align="left" />
       <h2 id="dock-h">The eleven runtimes it can dock</h2>
-      <p class="measure">Each runtime is one entry in the registry: the command that starts it, and what it needs installed. A check appears only where a dated row exists on <a href="/verified/">the verification log</a>. Today that is Claude Code, for chat. Every other cell is registered and unverified, and says so.</p>
+      <p class="measure">Each runtime is one entry in the registry: the command that starts it, and what it needs installed. A check appears only where a dated row exists on <a href="/verified/">the verification log</a>. A registered command tells you how the client starts an agent. Check the machine and feature in each test before relying on it.</p>
       <ChTable head={["Runtime", "Started with", "Verified"]} rows={rows} />
       <p class="caption">{notDockedLine} The full matrix, capability by capability, is on <a href="/registry/">the registry</a>.</p>
     </section>
@@ -81,8 +82,8 @@ const notDockedLine = `No ${notDocked.join(", no ")} yet.`;
       <WardBars align="left" />
       <h2 id="adds-h">What {site.name} adds around the agent</h2>
       <ul class="adds" role="list">
-        <li class="tile"><h3>Schedules</h3><p>Cron jobs and a template gallery, created from the dashboard or the CLI. <a href="/schedule/">Schedule</a></p></li>
-        <li class="tile"><h3>Chat channels</h3><p>{channelCounts.total} apps: {channelCounts.buttons} with approve buttons, {channelCounts.typed} with typed approvals, {channelCounts.chatOnly} chat-only. <a href="/channels/">Channels</a></p></li>
+        <li class="tile"><h3>Schedules</h3><p>Unverified in the Mac beta. The dashboard and CLI include schedule controls. <a href="/schedule/">Schedule</a></p></li>
+        <li class="tile"><h3>Chat channels</h3><p>Unverified in the Mac beta. {channelCounts.total} apps: {channelCounts.buttons} with approve buttons, {channelCounts.typed} with typed approvals, {channelCounts.chatOnly} chat-only. <a href="/channels/">Channels</a></p></li>
         <li class="tile"><h3>A gate in front of tool calls</h3><p>Tool calls go through {site.name}'s own gate: built-in deny rules and POLICY ∩ PROFILE are checked there, and a gated call waits for your answer. <a href="/security/">Security</a></p></li>
         <li class="tile"><h3>A policy it cannot open</h3><p>The policy files sit on the keystone deny list, so the agent can neither read nor write them.</p></li>
         <li class="tile"><h3>A sandbox and an audit log</h3><p>An OS sandbox where the host supports one, and a hash-chained log of what was allowed and refused.</p></li>
@@ -96,7 +97,7 @@ const notDockedLine = `No ${notDocked.join(", no ")} yet.`;
       <ul class="facts measure">
         <li><strong>Chat runs the one harness you choose.</strong> Every chat session, channel and scheduled job uses it. Switching is one setting (<code>agent.acp_backend</code>), and your schedules, memory and channels stay.</li>
         <li><strong>A spawned subagent can run elsewhere.</strong> The {router.name.toLowerCase()} (<code>{router.command}</code>) {router.what} <a href="/verified/#notyet-h">Registered · unverified</a>.</li>
-        <li><strong>The agent's own tools reach kiro-cli only today.</strong> On the other harnesses, the agent cannot create a scheduled job, spawn a subagent or ask you a question mid-turn from chat. Schedules still work from the dashboard and the CLI. <StatusChip kind="coming" label="Being extended" /></li>
+        <li><strong>The agent's own tools reach kiro-cli only today.</strong> On the other harnesses, the agent cannot create a scheduled job, spawn a subagent or ask you a question mid-turn from chat. The dashboard and CLI expose schedule controls. Scheduled runs remain unverified. <StatusChip kind="coming" label="Being extended" /></li>
         <li><strong>Mostly unverified.</strong> The runtimes are registered; which features have been run on each is on <a href="/verified/">the verification log</a>, with dates.</li>
       </ul>
     </section>
