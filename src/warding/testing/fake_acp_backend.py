@@ -456,6 +456,17 @@ def _handle(msg: dict[str, Any]) -> None:
             ):
                 _error(req_id)
                 return
+            rules = text.partition("\n")[0]
+            if all(
+                instruction in rules
+                for instruction in (
+                    "infer intent from the tests",
+                    "not behavioral differences alone",
+                    "try a null member in EACH external collection",
+                    "Don't assume unseen validation",
+                )
+            ):
+                _review_event("grounded-review")
             title = "Draft goes to the wrong chat"
             finding = {
                 "file": name,

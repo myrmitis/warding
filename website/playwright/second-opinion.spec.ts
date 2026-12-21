@@ -194,7 +194,7 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           await expect(page.getByText(/touches a sensitive operation/)).toBeVisible({ timeout: 30000 })
           await expect(page.getByRole('button', { name: 'See review' })).toBeVisible()
           expect(reviewEvents()).toEqual([
-            'paired-context', 'session/new', 'writer-complete', 'session/prompt',
+            'paired-context', 'session/new', 'writer-complete', 'session/prompt', 'grounded-review',
           ])
           await composer.fill('Summarize the change')
           const followUp = page.waitForResponse(
