@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
-import { Hourglass, ClipboardList, ClipboardCheck, RefreshCw, CheckCircle, XCircle, Square, Sparkles, FileText, Settings, X, MessageSquare, Pencil, Clock, Pause, Play, RotateCcw, Plus, PanelLeftOpen, Zap } from 'lucide-react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Workflow, Hourglass, ClipboardList, ClipboardCheck, RefreshCw, CheckCircle, XCircle, Square, Sparkles, FileText, Settings, X, MessageSquare, Pencil, Clock, Pause, Play, RotateCcw, Plus, PanelLeftOpen, Zap } from 'lucide-react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAppSelector, useAppDispatch } from '../store'
 import { setPendingInput, switchSlot } from '../store/chatSlice'
 import { api } from '../api/client'
@@ -19,7 +19,9 @@ import {
 
 import { i18nT } from '../i18n/t'
 import { useImeGuard } from '../hooks/useImeGuard'
-type Mode = 'compose' | 'spec' | 'yaml'
+import { DeliveryComposer } from './Delivery'
+
+type Mode = 'compose' | 'spec' | 'yaml' | 'delivery'
 
 // Module-level so the resize hook's memoised resolver isn't invalidated every render.
 // `whenNarrow` because this page implements the whole mobile drill-down
@@ -59,7 +61,10 @@ export default function ProjectsPage() {
   const dispatch = useAppDispatch()
   const [data, setData] = useState<TaskRunnerStatus | null>(null)
   const [selectedRun, setSelectedRun] = useState<ProjectRun | null>(null)
-  const [mode, setMode] = useState<Mode>(() => (sessionStorage.getItem('tr-mode') as Mode) || 'compose')
+  const launch = useLocation().state?.deliveryWorkspace
+  const workspace = typeof launch === 'string' ? launch : ''
+  const [mode, setMode] = useState<Mode>(() =>
+    typeof launch === 'string' ? 'delivery' : (sessionStorage.getItem('tr-mode') as Mode) || 'compose')
   const [userInput, setUserInput] = useState(() => sessionStorage.getItem('tr-input') || '')
   const [specText, setSpecText] = useState(() => sessionStorage.getItem('tr-spec') || '')
   const [yamlText, setYamlText] = useState(() => sessionStorage.getItem('tr-yaml') || '')
@@ -71,10 +76,11 @@ export default function ProjectsPage() {
   // override" so the backend keeps its per-run isolated scratch dir (and
   // Execute/Resume can never silently re-target an existing plan). The backend
   // default is shown as a placeholder only (defaultWorkspaceDir), never as a value.
-  const [workspaceDir, setWorkspaceDir] = useState('')
+  const [workspaceDir, setWorkspaceDir] = useState(workspace)
   const [defaultWorkspaceDir, setDefaultWorkspaceDir] = useState('')
   const [isPlanning, setIsPlanning] = useState(() => sessionStorage.getItem('tr-planning') === '1')
   const [planError, setPlanError] = useState('')
+  const [startError, setStartError] = useState('')
   const [editingName, setEditingName] = useState(false)
   const [editNameValue, setEditNameValue] = useState('')
   const [refined, setRefined] = useState('')
@@ -131,6 +137,7 @@ export default function ProjectsPage() {
   const railBar = isMobile && rail.collapsed
   const selectRun = useCallback((next: ProjectRun | null) => {
     setSelectedRun(next)
+    setStartError('')
     setEditingName(false)
     if (isMobile) rail.collapse()
   }, [isMobile, rail.collapse])
@@ -249,7 +256,8 @@ export default function ProjectsPage() {
     try {
       const r = await api.planTask(input, source, spec, agent, workspaceDir)
       if (r.ok) {
-        if (autoRun && r.task_id) {
+        const deliver = autoRun && r.task_id && source === 'delivery'
+        if (autoRun && r.task_id && !deliver) {
           autoRunRef.current = r.task_id
           // Guard the ref-write with the SAME planTask-success branch as
           // `autoRunRef`, keyed to the originating task_id. A URL-triggered
@@ -266,7 +274,8 @@ export default function ProjectsPage() {
         const d = await api.taskRunnerStatus()
         setData(d)
         const planned = d.runs?.find((run: ProjectRun) => run.task_id === r.task_id)
-        if (planned) setSelectedRun(planned)
+        if (planned) selectRun(planned)
+        if (deliver && r.task_id) await executeProject(r.task_id, false)
       } else setPlanError(r.error || i18nT('pages.projectsPage.failed_to_generate_plan'))
     } catch (e) { setPlanError(e instanceof Error ? e.message : i18nT('pages.projectsPage.planning_request_failed'))
     } finally { sessionStorage.removeItem('tr-planning'); activePlanRef.current = false; if (mountedRef.current) setIsPlanning(false) }
@@ -437,9 +446,23 @@ export default function ProjectsPage() {
     </span>
   )
 
+  const executeProject = async (id: string, approve: boolean) => {
+    setStartError('')
+    try {
+      const result = await api.executePlan(id, agent, approve)
+      if (result.ok) await load()
+      else setStartError(result.error || i18nT('pages.projectsPage.planning_request_failed'))
+    } catch (e) {
+      setStartError(e instanceof Error ? e.message : i18nT('pages.projectsPage.planning_request_failed'))
+    }
+  }
+
   const composePanel = (
     <div className="px-4 md:px-6 py-4">
       <div className="flex flex-col sm:flex-row items-stretch gap-1.5 sm:gap-1 mb-4">
+        <button type="button" onClick={() => setMode('delivery')} disabled={anyPlanning} aria-pressed={mode === 'delivery'} className={modeRowClass(mode === 'delivery')}>
+          <ModeDot on={mode === 'delivery'} /><Workflow className="lucide-inline" /> {i18nT('delivery.title')}
+        </button>
         <button onClick={() => setMode('compose')} disabled={anyPlanning} aria-pressed={mode === 'compose'} className={modeRowClass(mode === 'compose')}><ModeDot on={mode === 'compose'} /><Sparkles className="lucide-inline" /> {i18nT('pages.projectsPage.compose')}</button>
         <button onClick={() => setMode('spec')} disabled={anyPlanning} aria-pressed={mode === 'spec'} className={modeRowClass(mode === 'spec')}><ModeDot on={mode === 'spec'} /><FileText className="lucide-inline" /> {i18nT('pages.projectsPage.from_spec')}</button>
         <button onClick={() => setMode('yaml')} disabled={anyPlanning} aria-pressed={mode === 'yaml'} className={modeRowClass(mode === 'yaml')}><ModeDot on={mode === 'yaml'} /><Settings className="lucide-inline" /> {i18nT('pages.projectsPage.from_yaml')}</button>
@@ -466,7 +489,13 @@ export default function ProjectsPage() {
           className={`min-w-[200px] flex-1 sm:flex-initial px-2.5 py-1.5 text-[13px] font-mono ${anyPlanning ? 'opacity-50 cursor-not-allowed' : ''}`}
         />
       </div>
-      {mode === 'compose' ? (
+      {mode === 'delivery' ? (
+        <DeliveryComposer workspace={workspaceDir} busy={anyPlanning} error={planError}
+          submit={(brief, execute) => {
+            setComposeAutoApprove(false)
+            void doPlan(brief, 'delivery', undefined, execute)
+          }} />
+      ) : mode === 'compose' ? (
         <div className="space-y-3">
           <textarea aria-label={i18nT('pages.projectsPage.describe_your_task')} className="w-full bg-bg-elevated border border-border rounded-md px-3 py-2.5 text-text text-sm font-body outline-none transition-colors focus-ring resize-y min-h-[80px]" rows={3} placeholder={i18nT('pages.projectsPage.describe_your_task_2')} value={userInput} onChange={e => setUserInput(e.target.value)} disabled={isRefining || anyPlanning} />
           <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
@@ -590,21 +619,21 @@ export default function ProjectsPage() {
                   <Checkbox checked={autoApprove} onChange={e => setAutoApprove(e.target.checked)} />
                   {i18nT('pages.projectsPage.auto_approve_tool_calls')}
                 </label>
-                <button className="btn-sweep bg-accent text-accent-fg border-none rounded-lg px-4 h-8 text-[13px] font-semibold cursor-pointer hover:bg-accent-hover transition-all" onClick={async () => { const r = await api.executePlan(selectedRun.task_id, agent, autoApprove); if (r.ok) load() }}><Play className="lucide-inline" /> {i18nT('pages.projectsPage.execute')}</button>
-                <button className="px-3 h-8 rounded-md border border-border text-muted text-[13px] cursor-pointer hover:text-accent hover:border-accent transition-all" onClick={async () => { const res = await api.planContext(selectedRun.task_id); if (res.ok && res.context) { dispatch(setPendingInput("Let's optimize this plan:\n\n" + res.context)); navigate('/chat?autoSend=1&newSession=1') } }}><MessageSquare className="lucide-inline" /> {i18nT('pages.projectsPage.chat')}</button>
+                <button className="btn-sweep bg-accent text-accent-fg border-none rounded-lg px-4 h-8 text-[13px] font-semibold cursor-pointer hover:bg-accent-hover transition-all" disabled={anyPlanning} onClick={() => executeProject(selectedRun.task_id, autoApprove)}><Play className="lucide-inline" /> {i18nT('pages.projectsPage.execute')}</button>
+                {selectedRun.source !== 'delivery' && <button className="px-3 h-8 rounded-md border border-border text-muted text-[13px] cursor-pointer hover:text-accent hover:border-accent transition-all" onClick={async () => { const res = await api.planContext(selectedRun.task_id); if (res.ok && res.context) { dispatch(setPendingInput("Let's optimize this plan:\n\n" + res.context)); navigate('/chat?autoSend=1&newSession=1') } }}><MessageSquare className="lucide-inline" /> {i18nT('pages.projectsPage.chat')}</button>}
                 <button className="px-3 h-8 rounded-md border border-border text-muted text-[13px] cursor-pointer hover:text-danger hover:border-danger transition-all" onClick={async () => { await api.deleteTaskRun(selectedRun.task_id); setSelectedRun(null); load() }}><X className="lucide-inline" /> {i18nT('pages.projectsPage.discard')}</button>
               </>}
               {selectedRun.status === 'planning' && <button className="px-3 h-8 rounded-md border border-border text-muted text-[13px] cursor-pointer hover:text-danger hover:border-danger transition-all" onClick={async () => { await api.cancelPlan(); setSelectedRun(null) }}><X className="lucide-inline" /> {i18nT('pages.projectsPage.cancel')}</button>}
               {selectedRun.running && <button className="px-3 h-8 rounded-md border border-border text-muted text-[13px] cursor-pointer hover:text-warn hover:border-warn transition-all" onClick={async () => { await api.pauseTaskRun(selectedRun.task_id); load() }}><Pause className="lucide-inline" /> {i18nT('pages.projectsPage.pause')}</button>}
               {selectedRun.running && <button className="px-3 h-8 rounded-md border border-border text-muted text-[13px] cursor-pointer hover:text-danger hover:border-danger transition-all" onClick={async () => { await api.cancelTaskRunner(selectedRun.task_id); load() }}><Square className="lucide-inline" /> {i18nT('pages.projectsPage.cancel')}</button>}
               {!selectedRun.running && selectedRun.status !== 'planned' && selectedRun.status !== 'planning' && <>
-                {selectedRun.status === 'paused' && (
+                {(selectedRun.status === 'paused' || (selectedRun.source === 'delivery' && ['failed', 'cancelled'].includes(selectedRun.status))) && (
                   <>
                     <label className="flex items-center gap-1.5 text-[12px] text-muted cursor-pointer select-none" title={i18nT('pages.projectsPage.run_unattended_auto_approve_this_run_s_tool_call')}>
                       <Checkbox checked={autoApprove} onChange={e => setAutoApprove(e.target.checked)} />
                       {i18nT('pages.projectsPage.auto_approve_tool_calls')}
                     </label>
-                    <button className="btn-sweep bg-accent text-accent-fg border-none rounded-lg px-4 h-8 text-[13px] font-semibold cursor-pointer hover:bg-accent-hover transition-all" onClick={async () => { const r = await api.executePlan(selectedRun.task_id, agent, autoApprove); if (r.ok) load() }}><Play className="lucide-inline" /> {i18nT('pages.projectsPage.resume')}</button>
+                    <button className="btn-sweep bg-accent text-accent-fg border-none rounded-lg px-4 h-8 text-[13px] font-semibold cursor-pointer hover:bg-accent-hover transition-all" disabled={anyPlanning} onClick={() => executeProject(selectedRun.task_id, autoApprove)}><Play className="lucide-inline" /> {i18nT('pages.projectsPage.resume')}</button>
                   </>
                 )}
                 {(selectedRun.status === 'completed' || selectedRun.status === 'cancelled') && (
@@ -613,16 +642,17 @@ export default function ProjectsPage() {
                     if (res.slot) { dispatch(switchSlot(res.slot)); navigate('/chat') }
                   }}><MessageSquare className="lucide-inline" /> {i18nT('pages.projectsPage.chat')}</button>
                 )}
-                {selectedRun.status !== 'paused' && <button className="px-3 h-8 rounded-md border border-accent bg-transparent text-accent text-[13px] font-semibold cursor-pointer hover:bg-accent hover:text-accent-fg transition-all" onClick={async () => { await api.retryTaskRun(selectedRun.task_id, 1); load() }}><RotateCcw className="lucide-inline" /> {i18nT('pages.projectsPage.restart')}</button>}
-                <button className="px-3 h-8 rounded-md border border-border text-muted text-[13px] cursor-pointer hover:text-accent hover:border-accent transition-all" onClick={async () => {
+                {selectedRun.status !== 'paused' && selectedRun.source !== 'delivery' && <button className="px-3 h-8 rounded-md border border-accent bg-transparent text-accent text-[13px] font-semibold cursor-pointer hover:bg-accent hover:text-accent-fg transition-all" onClick={async () => { await api.retryTaskRun(selectedRun.task_id, 1); load() }}><RotateCcw className="lucide-inline" /> {i18nT('pages.projectsPage.restart')}</button>}
+                {selectedRun.source !== 'delivery' && <button className="px-3 h-8 rounded-md border border-border text-muted text-[13px] cursor-pointer hover:text-accent hover:border-accent transition-all" onClick={async () => {
                   const name = selectedRun.name || selectedRun.spec_name || selectedRun.task_id
                   const spec = selectedRun.spec_content || selectedRun.original_input || ''
                   if (!spec) { alert(i18nT('pages.projectsPage.no_spec_idea_to_schedule')); return }
                   await api.createCron({ name: `Project: ${name}`, message: `run __inline__:${spec}`, every: 86400 })
                   alert(i18nT('pages.projectsPage.scheduled_as_daily_cron_job'))
-                }}><Clock className="lucide-inline" /> {i18nT('pages.projectsPage.schedule')}</button>
+                }}><Clock className="lucide-inline" /> {i18nT('pages.projectsPage.schedule')}</button>}
               </>}
             </div>
+            {startError && <p role="alert" className="px-4 py-2 text-danger break-words">{startError}</p>}
             <div className="flex-1 min-h-0 min-w-0 flex">
               <ProjectDetailPage run={selectedRun} onRetry={async (idx) => { await api.retryTaskRun(selectedRun.task_id, idx); load() }} onRefresh={load} />
             </div>

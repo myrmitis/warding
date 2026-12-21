@@ -96,9 +96,13 @@ async def api_taskrunner_status(request: web.Request) -> web.Response:
     if not state.task_runner:
         return web.json_response({"running": False, "available": False})
     data = state.task_runner.status()
-    visible_sources = {"text", "spec", "file", "chat", "dashboard", "mcp", "yaml"}
+    visible_sources = {"text", "spec", "file", "chat", "dashboard", "mcp", "yaml", "delivery"}
     data["runs"] = [r for r in data["runs"] if r.get("source") in visible_sources]
     for run in data["runs"]:
+        if run.get("source") == "delivery":
+            for field in ("name", "original_input"):
+                if run.get(field):
+                    run[field] = redact_credentials(redact_exfiltration_urls(run[field])[0])[0]
         if run.get("error"):
             run["error"] = redact_exfiltration_urls(run["error"])[0]
             run["error"] = redact_credentials(run["error"])[0]

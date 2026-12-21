@@ -5428,5 +5428,31 @@
     "waiting": "Needs you",
     "working": "Running",
     "writing": "Writing…"
+  },
+  "delivery": {
+    "title": "Delivery",
+    "start": "Start a delivery",
+    "feature": "Feature",
+    "fix": "Bug fix",
+    "goal": "What should change?",
+    "acceptance": "How will you know it works?",
+    "checks": "Checks to run (optional)",
+    "observe": "Pause for approval after release preparation, then check the live rollout.",
+    "hint": "Git projects start from the last commit in a separate worktree. Other folders are edited in place. No deployment.",
+    "scope": "Scope",
+    "reproduce": "Reproduce",
+    "build": "Build",
+    "verify": "Verify",
+    "review": "Review",
+    "handoff": "Handoff",
+    "monitor": "Observe",
+    "plan": "Preview plan",
+    "run": "Run locally",
+    "evidence": "Download report",
+    "agentReport": "Agent-reported results. Confirm the evidence before release.",
+    "workspace": "Choose a workspace for this delivery.",
+    "ready": "Release preparation",
+    "waiting": "Waiting for evidence",
+    "status": "Delivery progress"
   }
 }

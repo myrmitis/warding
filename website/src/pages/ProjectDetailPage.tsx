@@ -6,6 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAppDispatch } from '../store';
 import { setPendingInput } from '../store/chatSlice';
 import type { ProjectRun, RunStatus } from '../types';
+import { DeliveryReport } from './Delivery';
 import DagView from './aidlc/DagView';
 import PhasedView from './aidlc/PhasedView';
 import TaskDetailPanel from './aidlc/TaskDetailPanel';
@@ -57,7 +58,9 @@ export default function ProjectDetailPage({ run, onRetry, onRefresh }: Props) {
       const map: Record<number, string> = {};
       for (const a of list) {
         const m = a.id?.match(/^task-gate-(\d+)-/);
-        if (m) map[Number(m[1])] = a.id;
+        if (m && (run.source === 'delivery' ? a.id.endsWith('-' + run.task_id) : !a.id.includes('-plan_'))) {
+          map[Number(m[1])] = a.id;
+        }
       }
       return map;
     },
@@ -111,7 +114,7 @@ export default function ProjectDetailPage({ run, onRetry, onRefresh }: Props) {
   }, [toggleApprovalMut]);
   const isPlanning = run.status === 'planning';
   const editableStatuses: RunStatus[] = ['planned', 'failed', 'cancelled', 'running', 'paused'];
-  const editable = editableStatuses.includes(run.status);
+  const editable = run.source !== 'delivery' && editableStatuses.includes(run.status);
   const pendingEditIds = useMemo(() => new Set(Object.keys(pendingEdits)), [pendingEdits]);
   const pendingEditIndexes = useMemo(() => new Set(Object.keys(pendingEdits).map(Number)), [pendingEdits]);
 
@@ -169,7 +172,7 @@ export default function ProjectDetailPage({ run, onRetry, onRefresh }: Props) {
           DAG's own layout, and rotating a phone crosses the breakpoint. */}
       <div className={`flex-1 min-w-0 flex flex-col min-h-0 ${isMobile && selected ? 'hidden' : ''}`}>
         {/* Tab bar */}
-        <div className="px-4 py-2 border-b border-border flex gap-1 items-center shrink-0">
+        <div className="px-4 py-2 border-b border-border flex flex-wrap gap-1 items-center shrink-0">
           <button onClick={() => setTab('idea')} className={tabCls(tab === 'idea')}>{i18nT('pages.projectDetailPage.idea')}</button>
           <button onClick={() => setTab('tasks')} className={tabCls(tab === 'tasks')}>{i18nT('pages.projectDetailPage.tasks')}</button>
           {tab === 'tasks' && !isPlanning && (
@@ -208,7 +211,7 @@ export default function ProjectDetailPage({ run, onRetry, onRefresh }: Props) {
               </span>
             </Badge>
           )}
-          {!isPlanning && (run.task_details || []).length > 0 && (
+          {run.source !== 'delivery' && !isPlanning && (run.task_details || []).length > 0 && (
             <button
               onClick={() => exportMutation.mutate()}
               disabled={exportMutation.isPending}
@@ -219,6 +222,8 @@ export default function ProjectDetailPage({ run, onRetry, onRefresh }: Props) {
             </button>
           )}
         </div>
+
+        {run.source === 'delivery' && <DeliveryReport run={run} />}
 
         {/* Approval banner */}
         {run.status === 'running' && Object.keys(approvalMap).length > 0 && (() => {
@@ -279,7 +284,7 @@ export default function ProjectDetailPage({ run, onRetry, onRefresh }: Props) {
             // full-width class would resolve against a 42px box at a 390px row.
             className={`overflow-hidden h-full ${isMobile ? 'flex-1 min-w-0' : 'shrink-0'}`}
           >
-            <TaskDetailPanel task={selected} allTasks={tasks} onClose={() => setSelectedTask(null)} onRetry={onRetry} onApprove={approvalMap[selected.index] ? handleApprove : undefined} onToggleApproval={editable ? handleToggleApproval : undefined} editable={editable && ((run.status === 'running' || run.status === 'paused') ? selected.status === 'pending' : true)} onSave={handleSaveTask} pendingEdits={pendingEdits} onEdit={handleEdit} />
+            <TaskDetailPanel task={selected} allTasks={tasks} onClose={() => setSelectedTask(null)} onRetry={run.source === 'delivery' && run.status === 'planned' ? undefined : onRetry} onApprove={approvalMap[selected.index] ? handleApprove : undefined} onToggleApproval={editable ? handleToggleApproval : undefined} editable={editable && ((run.status === 'running' || run.status === 'paused') ? selected.status === 'pending' : true)} onSave={handleSaveTask} pendingEdits={pendingEdits} onEdit={handleEdit} />
           </motion.div>
         )}
       </AnimatePresence>
