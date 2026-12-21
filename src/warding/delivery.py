@@ -79,14 +79,21 @@ def delivery_plan(text: str) -> tuple[str, list[Task]]:
             "implement",
             "Implement with regression tests",
             "Plan the smallest change that meets every criterion, then implement it with"
-            " regression tests. Follow repository conventions and avoid unrelated edits.",
+            " regression tests. For each criterion, consider a plausible wrong implementation"
+            " and make sure a test would catch it. Use distinct values, cover boundary inputs"
+            " and assert exact results and observable side effects. Follow repository testing"
+            " rules and avoid unrelated edits.",
         ),
         (
             "test",
             "Verify against acceptance criteria",
             "Run the requested checks and relevant project checks. Report each actual command,"
             " exit status and result. Give evidence for every acceptance criterion and edge"
-            " case. Mark anything not run or failing as such.",
+            " case. Identify which test would catch a regression for each criterion. For a"
+            " bug fix, demonstrate the failing case before and passing case after when safe."
+            " Use the original reproduction or an isolated copy, never undo current work."
+            " Distinguish observed results from predictions. Mark anything not run or failing"
+            " as such.",
         ),
         (
             "review",
