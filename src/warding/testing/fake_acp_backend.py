@@ -422,6 +422,27 @@ def _handle(msg: dict[str, Any]) -> None:
                 and prefix.rstrip().rpartition("\n")[2].startswith("[System: Warding paired turn:")
             ):
                 _review_event("paired-context")
+        if "[[DELIVERY_RUN]]" in text:
+            if "## Delivery handoff" in text:
+                _emit_tool_call(session_id, with_permission=False)
+                stage = next((n for n in range(1, 7) if f"## Current Task ({n}/6)" in text), 0)
+                linked = stage == 1 or f'"report": "Checked stage {stage - 1}"' in text
+                reply = (
+                    f"Checked stage {stage}\nDELIVERY:PASS"
+                    if linked and 0 < stage < 6
+                    else "No confirmed deployment.\nDELIVERY:BLOCKED"
+                )
+            else:
+                reply = '{"ok": true}'
+            _update(
+                session_id,
+                {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": reply},
+                },
+            )
+            _result(req_id, {"stopReason": "end_turn"})
+            return
         if "[[REVIEW_DESK]]" in text and "Review only the supplied patch" in text:
             name = "editor/drafts.ts" if "editor/drafts.ts" in text else "drafts.ts"
             try:

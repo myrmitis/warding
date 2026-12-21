@@ -13031,5 +13031,31 @@
       "light": "浅 {{name}}",
       "white": "白色"
     }
+  },
+  "delivery": {
+    "title": "软件交付",
+    "start": "开始交付",
+    "feature": "新功能",
+    "fix": "缺陷修复",
+    "goal": "需要做哪些改动？",
+    "acceptance": "如何确认改动生效？",
+    "checks": "要运行的检查（可选）",
+    "observe": "发布准备就绪后暂停，待批准后检查线上发布情况。",
+    "hint": "Git 项目在独立工作树中从最新提交开始。其他文件夹直接在原处编辑。不会部署。",
+    "scope": "确定范围",
+    "reproduce": "复现问题",
+    "build": "构建",
+    "verify": "验证",
+    "review": "评审",
+    "handoff": "移交",
+    "monitor": "监测",
+    "plan": "预览计划",
+    "run": "在本地运行",
+    "evidence": "下载报告",
+    "agentReport": "结果由智能体报告。发布前请核实相关证据。",
+    "workspace": "请选择本次交付的工作区。",
+    "ready": "发布准备",
+    "waiting": "等待验证材料",
+    "status": "交付进度"
   }
 }

@@ -13367,5 +13367,31 @@
       "light": "{{name}} claro",
       "white": "Branco"
     }
+  },
+  "delivery": {
+    "title": "Entrega",
+    "start": "Iniciar entrega",
+    "feature": "Nova funcionalidade",
+    "fix": "Correção de bug",
+    "goal": "O que deve mudar?",
+    "acceptance": "Como saber se funciona?",
+    "checks": "Verificações a executar (opcional)",
+    "observe": "Pausar para aprovação após preparar a versão e depois verificar a implantação em produção.",
+    "hint": "Em projetos Git, o trabalho começa no último commit em uma árvore de trabalho separada. As demais pastas são editadas diretamente. Sem implantação.",
+    "scope": "Escopo",
+    "reproduce": "Reprodução",
+    "build": "Compilação",
+    "verify": "Verificação",
+    "review": "Revisão",
+    "handoff": "Repasse",
+    "monitor": "Monitoramento",
+    "plan": "Visualizar plano",
+    "run": "Executar localmente",
+    "evidence": "Baixar relatório",
+    "agentReport": "Resultados informados pelo agente. Confira as evidências antes de publicar a versão.",
+    "workspace": "Escolha um espaço de trabalho para esta entrega.",
+    "ready": "Preparação da versão",
+    "waiting": "Aguardando evidências",
+    "status": "Progresso da entrega"
   }
 }

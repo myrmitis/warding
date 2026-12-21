@@ -13199,5 +13199,31 @@
       "light": "{{name}} hell",
       "white": "Weiß"
     }
+  },
+  "delivery": {
+    "title": "Auslieferung",
+    "start": "Auslieferung starten",
+    "feature": "Neue Funktion",
+    "fix": "Fehlerbehebung",
+    "goal": "Was soll sich ändern?",
+    "acceptance": "Woran erkennen Sie, dass es funktioniert?",
+    "checks": "Auszuführende Prüfungen (optional)",
+    "observe": "Nach der Release-Vorbereitung auf Freigabe warten, dann den Rollout in der Produktionsumgebung prüfen.",
+    "hint": "Bei Git-Projekten beginnt die Arbeit beim letzten Commit in einem separaten Worktree. Andere Ordner werden direkt bearbeitet. Kein Deployment.",
+    "scope": "Umfang",
+    "reproduce": "Reproduktion",
+    "build": "Build",
+    "verify": "Verifizierung",
+    "review": "Begutachtung",
+    "handoff": "Übergabe",
+    "monitor": "Überwachung",
+    "plan": "Planvorschau",
+    "run": "Lokal ausführen",
+    "evidence": "Bericht herunterladen",
+    "agentReport": "Vom Agenten gemeldete Ergebnisse. Prüfen Sie die Nachweise vor der Veröffentlichung.",
+    "workspace": "Wählen Sie einen Arbeitsbereich für diese Auslieferung aus.",
+    "ready": "Release-Vorbereitung",
+    "waiting": "Warten auf Nachweise",
+    "status": "Fortschritt der Auslieferung"
   }
 }

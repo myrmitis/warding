@@ -13368,5 +13368,31 @@
       "light": "{{name}} claro",
       "white": "Blanco"
     }
+  },
+  "delivery": {
+    "title": "Entrega",
+    "start": "Iniciar una entrega",
+    "feature": "Nueva función",
+    "fix": "Corrección de errores",
+    "goal": "¿Qué debe cambiar?",
+    "acceptance": "¿Cómo sabrás si funciona?",
+    "checks": "Comprobaciones que ejecutar (opcional)",
+    "observe": "Pausar tras preparar la versión para esperar la aprobación y luego comprobar el despliegue en producción.",
+    "hint": "En proyectos Git, se parte del último commit en un árbol de trabajo independiente. Las demás carpetas se editan directamente. Sin despliegue.",
+    "scope": "Alcance",
+    "reproduce": "Reproducción",
+    "build": "Compilación",
+    "verify": "Verificación",
+    "review": "Revisión",
+    "handoff": "Traspaso",
+    "monitor": "Supervisión",
+    "plan": "Vista previa del plan",
+    "run": "Ejecutar localmente",
+    "evidence": "Descargar informe",
+    "agentReport": "Resultados comunicados por el agente. Verifica las evidencias antes de publicar la versión.",
+    "workspace": "Elige un espacio de trabajo para esta entrega.",
+    "ready": "Preparación de la versión",
+    "waiting": "Esperando evidencias",
+    "status": "Progreso de la entrega"
   }
 }
