@@ -313,3 +313,249 @@ async def test_missing_in_place_workspace_is_refused(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError):
         await delivery.open_workspace(run)
+
+
+@pytest.mark.asyncio
+async def test_compare_tracks_saved_ranges_without_editing_the_checkout(tmp_path, monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+
+    from warding.dashboard.handlers.taskrunner import api_taskrunner_changes
+    from warding.taskrunner import TaskRunner
+
+    root = tmp_path / "repo"
+    root.mkdir()
+    work = tmp_path / ".warding-work" / "cart"
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "empty-gitconfig"))
+
+    def git(*args: str, cwd=root) -> str:
+        return subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
+            cwd=cwd,
+            capture_output=True,
+            check=True,
+            encoding="utf-8",
+        ).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "original")
+    start = git("rev-parse", "HEAD")
+    branch = "warding/task/cart"
+    git("worktree", "add", "-q", "-b", branch, str(work))
+    (work / "cart.py").write_text("old\n")
+    git("add", "cart.py", cwd=work)
+    git("commit", "-qm", "implementation", cwd=work)
+    verified = git("rev-parse", "HEAD", cwd=work)
+    (work / "cart.py").write_text("new\nmore\n")
+    git("commit", "-qam", "after verification", cwd=work)
+    last = git("rev-parse", "HEAD", cwd=work)
+    runner = TaskRunner(sessions=Mock(), auto_test=False, work_dir=tmp_path)
+    runner._runs["cart"] = _project(
+        task_id="cart",
+        source="delivery",
+        status="completed",
+        work_dir=str(work),
+        branch_name=branch,
+        tasks=[
+            _task(
+                index=1,
+                kind="implement",
+                status=TaskStatus.PASSED,
+                checkpoint_base=start,
+                checkpoint_head=verified,
+            ),
+            _task(
+                index=2,
+                kind="test",
+                status=TaskStatus.PASSED,
+                checkpoint_base=verified,
+                checkpoint_head=verified,
+            ),
+            _task(
+                index=3,
+                kind="review",
+                status=TaskStatus.PASSED,
+                checkpoint_base=verified,
+                checkpoint_head=last,
+            ),
+        ],
+    )
+    runner._persist_runs()
+    restored = TaskRunner(sessions=Mock(), auto_test=False, work_dir=tmp_path)
+    run = restored._runs["cart"]
+    assert restored.status()["runs"][0]["task_details"][2]["checkpoint_head"] == last
+
+    async def compare(stage):
+        req = SimpleNamespace(
+            app={"state": SimpleNamespace(task_runner=restored)},
+            match_info={"task_id": "cart"},
+            query={"stage": stage},
+        )
+        result = await api_taskrunner_changes(req)
+        return result.status, json.loads(result.text)
+
+    status, full = await compare("all")
+    assert status == 200
+    assert full == {
+        "base": start,
+        "head": last,
+        "dirty": False,
+        "files": [{"path": "cart.py", "added": 2, "removed": 0}],
+    }
+    assert (await compare("2"))[1]["files"] == []
+    since = (await compare("since"))[1]
+    assert since["base"] == verified and since["head"] == last
+    assert since["files"] == [{"path": "cart.py", "added": 2, "removed": 1}]
+    assert (await compare("3"))[1] == since
+    (work / "scratch").write_text("not committed\n")
+    assert (await compare("all"))[1] == {**full, "dirty": True}
+    assert (await compare("HEAD"))[0] == 400
+    run.tasks[1].status = TaskStatus.FAILED
+    assert (await compare("since"))[0] == 409
+    run.tasks[0].checkpoint_base = "HEAD~2"
+    assert (await compare("all"))[0] == 409
+    run.tasks[0].checkpoint_base = start
+    git("switch", "-q", "-c", "other", cwd=work)
+    assert (await compare("all"))[0] == 409
+    run.tasks = []
+    assert (await compare("all"))[0] == 409
+    run.source = "text"
+    assert (await compare("all"))[0] == 404
+    assert git("status", "--porcelain") == ""
+    assert git("rev-parse", "HEAD") == start
+    assert (work / "scratch").read_text() == "not committed\n"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("source,expected", [("delivery", False), ("text", True)])
+async def test_no_routed_review_verdict_never_approves_delivery(monkeypatch, source, expected):
+    from unittest.mock import AsyncMock
+
+    from warding import task_executor
+
+    monkeypatch.setattr(task_executor, "_lanes_for", lambda harness: [])
+    route = Mock(pick=AsyncMock(return_value=None), failed=AsyncMock(return_value=False))
+    monkeypatch.setattr(task_executor, "StepRoute", Mock(return_value=route))
+    sessions = Mock(
+        open_task_session=AsyncMock(side_effect=RuntimeError("reviewer down")), reset=AsyncMock()
+    )
+    run = _project(route_steps=True, source=source, task_id="review")
+    task = _task()
+    assert await task_executor.self_review(run, task, sessions, "default") is expected
+    route.failed.assert_awaited_once()
+    if source == "delivery":
+        assert "unavailable" in task.error
+
+
+@pytest.mark.asyncio
+async def test_failed_review_retries_from_original_commit_after_reload(tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from warding import task_executor
+    from warding.taskrunner import TaskRunner
+
+    before, after = "1" * 40, "2" * 40
+    run = _project(
+        task_id="resume",
+        status="running",
+        source="delivery",
+        work_dir=str(tmp_path),
+        branch_name="warding/task/resume",
+        route_steps=False,
+        tasks=[_task(kind="implement")],
+    )
+    runner = TaskRunner(sessions=Mock(), auto_test=False, work_dir=tmp_path)
+    runner._runs[run.task_id] = run
+    monkeypatch.setattr(delivery, "verify_workspace", AsyncMock())
+    git = AsyncMock(side_effect=[before, after])
+    monkeypatch.setattr(git_coord, "_git", git)
+    monkeypatch.setattr(git_coord, "commit_step", AsyncMock(side_effect=[after, ""]))
+
+    async def write(run, task, *args, **kwargs):
+        stored = TaskRunner(sessions=Mock(), auto_test=False, work_dir=tmp_path)
+        assert stored._runs["resume"].tasks[0].checkpoint_base == before
+        return True
+
+    monkeypatch.setattr(task_executor, "execute_task", write)
+    bases = []
+
+    async def review(run, task, *args, stage_base, **kwargs):
+        bases.append(stage_base)
+        if len(bases) == 1:
+            task.error = "Independent review unavailable. Retry this stage."
+            return False
+        return True
+
+    monkeypatch.setattr(task_executor, "self_review", review)
+
+    async def execute(runner):
+        run = runner._runs["resume"]
+        return await task_executor.execute_single_task(
+            run,
+            run.tasks[0],
+            "resume",
+            Mock(),
+            None,
+            "default",
+            AsyncMock(),
+            None,
+            None,
+            False,
+            None,
+            tmp_path,
+            Mock(),
+            AsyncMock(),
+            persist=runner._apersist_runs,
+        )
+
+    assert not await execute(runner)
+    await runner._apersist_runs()
+    resumed = TaskRunner(sessions=Mock(), auto_test=False, work_dir=tmp_path)
+    assert resumed._runs["resume"].tasks[0].checkpoint_head == after
+    assert await execute(resumed)
+    assert bases == [before, before]
+    assert resumed._runs["resume"].tasks[0].checkpoint_head == after
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("routed", [False, True])
+@pytest.mark.parametrize("request_tool", [False, True])
+async def test_delivery_review_verdict_requires_tool_free_turn(monkeypatch, routed, request_tool):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from warding import task_executor
+    from warding.providers.base import (
+        EVENT_COMPLETE,
+        EVENT_PERMISSION_REQUEST,
+        EVENT_TEXT_CHUNK,
+        LLMEvent,
+    )
+
+    async def stream(_message):
+        if request_tool:
+            yield LLMEvent(kind=EVENT_PERMISSION_REQUEST, title="Read", request_id="one")
+        yield LLMEvent(kind=EVENT_TEXT_CHUNK, text='{"ok": true}')
+        yield LLMEvent(kind=EVENT_COMPLETE)
+
+    client = Mock(stream=stream, approve_tool=AsyncMock(), reject_tool=AsyncMock())
+    route = Mock(
+        pick=AsyncMock(return_value=SimpleNamespace(harness="codex", model="m")),
+        succeeded=AsyncMock(),
+        failed=AsyncMock(return_value=False),
+    )
+    monkeypatch.setattr(task_executor, "_lanes_for", lambda harness: [])
+    monkeypatch.setattr(task_executor, "StepRoute", Mock(return_value=route))
+    monkeypatch.setattr("warding.model_router.routing.apply_role_model", AsyncMock())
+    sessions = Mock(open_task_session=AsyncMock(return_value=(client,)), reset=AsyncMock())
+    run = _project(route_steps=routed, source="delivery", task_id="review")
+    task = _task()
+    assert await task_executor.self_review(run, task, sessions, "default") is not request_tool
+    client.approve_tool.assert_not_awaited()
+    if request_tool:
+        client.reject_tool.assert_awaited_once_with("one")
+        route.succeeded.assert_not_awaited()
+        assert "unavailable" in task.error
+    elif routed:
+        route.succeeded.assert_awaited_once()

@@ -13393,6 +13393,18 @@
     "workspace": "Elige un espacio de trabajo para esta entrega.",
     "ready": "Preparación de la versión",
     "waiting": "Esperando evidencias",
-    "status": "Progreso de la entrega"
+    "status": "Progreso de la entrega",
+    "compare": "Comparar cambios",
+    "since": "Desde la verificación",
+    "all": "Entrega completa",
+    "history": "Puntos de control",
+    "drift": "El código cambió tras la verificación. Revísalo antes de publicar.",
+    "dirty": "El árbol de trabajo tiene ediciones más recientes. La comparación solo muestra commits guardados.",
+    "same": "Sin cambios en archivos",
+    "missing": "No se pueden comparar estos puntos de control. Revisa el árbol de trabajo y la rama.",
+    "copy": "Copiar comando diff",
+    "copied": "Copiado",
+    "next": "Requiere atención",
+    "compareNote": "Solo commits guardados. No incluye archivos sin seguimiento."
   }
 }

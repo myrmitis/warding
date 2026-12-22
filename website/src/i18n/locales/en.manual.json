@@ -5453,6 +5453,18 @@
     "workspace": "Choose a workspace for this delivery.",
     "ready": "Release preparation",
     "waiting": "Waiting for evidence",
-    "status": "Delivery progress"
+    "status": "Delivery progress",
+    "compare": "Compare changes",
+    "since": "Since verification",
+    "all": "Entire delivery",
+    "history": "Checkpoints",
+    "drift": "Code changed since verification. Recheck before release.",
+    "dirty": "The worktree has newer edits. The comparison shows saved commits only.",
+    "same": "No file changes",
+    "missing": "Cannot compare these checkpoints. Check the worktree and branch.",
+    "copy": "Copy diff command",
+    "copied": "Copied",
+    "next": "Needs attention",
+    "compareNote": "Saved commits only. Untracked files are not included."
   }
 }

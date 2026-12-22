@@ -13224,6 +13224,18 @@
     "workspace": "Wählen Sie einen Arbeitsbereich für diese Auslieferung aus.",
     "ready": "Release-Vorbereitung",
     "waiting": "Warten auf Nachweise",
-    "status": "Fortschritt der Auslieferung"
+    "status": "Fortschritt der Auslieferung",
+    "compare": "Änderungen vergleichen",
+    "since": "Seit der Prüfung",
+    "all": "Gesamte Lieferung",
+    "history": "Checkpoints",
+    "drift": "Code seit der Prüfung geändert. Vor dem Release erneut prüfen.",
+    "dirty": "Der Worktree enthält neuere Änderungen. Der Vergleich zeigt nur gespeicherte Commits.",
+    "same": "Keine Dateiänderungen",
+    "missing": "Diese Checkpoints können nicht verglichen werden. Worktree und Branch prüfen.",
+    "copy": "Diff-Befehl kopieren",
+    "copied": "Kopiert",
+    "next": "Handlungsbedarf",
+    "compareNote": "Nur gespeicherte Commits. Nicht verfolgte Dateien fehlen."
   }
 }

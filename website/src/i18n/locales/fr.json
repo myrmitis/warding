@@ -13393,6 +13393,18 @@
     "workspace": "Choisissez un espace de travail pour cette livraison.",
     "ready": "Préparation de la version",
     "waiting": "En attente de preuves",
-    "status": "Progression de la livraison"
+    "status": "Progression de la livraison",
+    "compare": "Comparer les changements",
+    "since": "Depuis la vérification",
+    "all": "Livraison complète",
+    "history": "Points de contrôle",
+    "drift": "Code modifié depuis la vérification. Revérifiez avant publication.",
+    "dirty": "L’arbre de travail contient des modifications plus récentes. La comparaison affiche uniquement les commits enregistrés.",
+    "same": "Aucun fichier modifié",
+    "missing": "Impossible de comparer ces points de contrôle. Vérifiez l’arbre de travail et la branche.",
+    "copy": "Copier la commande diff",
+    "copied": "Copié",
+    "next": "À traiter",
+    "compareNote": "Commits enregistrés uniquement. Fichiers non suivis exclus."
   }
 }

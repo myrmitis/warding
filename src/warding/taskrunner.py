@@ -1204,6 +1204,8 @@ class TaskRunner:
                 task.error = ""
                 task.result = ""
                 task.attempts = 0
+                # Retain the original base for the retried change, not its unreviewed HEAD.
+                task.checkpoint_head = ""
                 # An explicit retry may take the step to a different lane.
                 task.lane_id = task.lane_model = ""
         run.status = "running"
@@ -1547,6 +1549,8 @@ class TaskRunner:
                                 "harness": t.harness,
                                 "lane_id": t.lane_id,
                                 "lane_model": t.lane_model,
+                                "checkpoint_base": t.checkpoint_base,
+                                "checkpoint_head": t.checkpoint_head,
                             }
                             for t in run.tasks
                         ],
@@ -1657,6 +1661,8 @@ class TaskRunner:
                         harness=str(t.get("harness") or ""),
                         lane_id=str(t.get("lane_id") or ""),
                         lane_model=str(t.get("lane_model") or ""),
+                        checkpoint_base=str(t.get("checkpoint_base") or ""),
+                        checkpoint_head=str(t.get("checkpoint_head") or ""),
                     )
                     for t in item.get("task_details", item.get("tasks", []))
                 ]

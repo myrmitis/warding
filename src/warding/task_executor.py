@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time as _time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
@@ -21,6 +22,7 @@ from warding.harness_router.limits import HarnessLaneFailure, limit_notice_failu
 from warding.harness_router.service import RoutingError
 from warding.hooks import TOOL_AUTO_APPROVE, TOOL_DENY, fire_tool_hooks, get_global_hook_store
 from warding.llm_helpers import (
+    ToolApprovalPolicy,
     parse_llm_json,
     provider_last_turn_usage,
     stream_and_collect,
@@ -272,9 +274,15 @@ async def execute_single_task(
     review_args: dict[str, str] = {}
     if run.source == "delivery" and run.branch_name:
         await delivery.verify_workspace(run)
-        review_args["stage_base"] = (
-            await git_coord._git(run.work_dir, "rev-parse", "--verify", "HEAD")
-        ).strip()
+        # Persist before dispatch: a reviewer failure may leave a committed but
+        # unapproved edit at HEAD, which must still be in the retry's diff.
+        if not task.checkpoint_base:
+            task.checkpoint_base = (
+                await git_coord._git(run.work_dir, "rev-parse", "--verify", "HEAD")
+            ).strip()
+        if persist:
+            await persist()
+        review_args["stage_base"] = task.checkpoint_base
     success = await execute_task(
         run,
         task,
@@ -299,6 +307,10 @@ async def execute_single_task(
             try:
                 sha = await git_coord.commit_step(run, task)
                 committed = bool(sha)
+                if run.source == "delivery":
+                    task.checkpoint_head = sha or (
+                        await git_coord._git(run.work_dir, "rev-parse", "--verify", "HEAD")
+                    ).strip()
             except Exception:
                 if run.source == "delivery":
                     task.status = TaskStatus.FAILED
@@ -340,7 +352,12 @@ async def execute_single_task(
                     await delivery.verify_workspace(run)
                 if run.branch_name:
                     try:
-                        retry_committed = bool(await git_coord.commit_step(run, task))
+                        sha = await git_coord.commit_step(run, task)
+                        retry_committed = bool(sha)
+                        if run.source == "delivery":
+                            task.checkpoint_head = sha or (
+                                await git_coord._git(run.work_dir, "rev-parse", "--verify", "HEAD")
+                            ).strip()
                     except Exception:
                         if run.source == "delivery":
                             task.status = TaskStatus.FAILED
@@ -1106,11 +1123,13 @@ async def self_review(
 
     def track_review_tool(_title: str, approved: bool, _blocked: bool) -> None:
         nonlocal _review_tool_ran
-        _review_tool_ran = _review_tool_ran or approved
+        _review_tool_ran = _review_tool_ran or approved or run.source == "delivery"
 
     try:
         diff = ""
         if run.source == "delivery" and stage_base:
+            if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", stage_base):
+                raise ValueError("Invalid saved delivery checkpoint")
             # Include the whole stage if a rejected checkpoint needed a second edit.
             diff = await git_coord._git(
                 run.work_dir, "diff", "--no-ext-diff", "--no-textconv", stage_base, "HEAD", "--"
@@ -1180,17 +1199,22 @@ async def self_review(
                     routed=lane is not None,
                     harness=lane.harness if lane is not None else "",
                     on_tool_gate=track_review_tool,
+                    delivery_review=run.source == "delivery",
                 )
+                if run.source == "delivery" and _review_tool_ran:
+                    raise ValueError("Independent delivery review must be tool-free")
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
                 if route is None:
                     raise
                 # Only a review that has done no tool work may move for free.
-                # Other failures retain the existing non-blocking behavior.
                 moved = await route.failed(exc, tool_ran=_review_tool_ran)
                 if not moved:
                     logger.debug("Self-review failed", exc_info=True)
+                    if run.source == "delivery":
+                        task.error = "Independent review unavailable. Retry this stage."
+                        return False
                     return True
                 logger.info("Self-review for task %d: moving to another agent", task.index)
                 sessions.release(review_key)
@@ -1258,6 +1282,7 @@ async def _collect_review(
     prompt: str,
     *,
     routed: bool,
+    delivery_review: bool = False,
     harness: str = "",
     on_tool_gate: Callable[[str, bool, bool], None] | None = None,
 ) -> dict | None:
@@ -1267,15 +1292,21 @@ async def _collect_review(
     raises ``HarnessLaneFailure``, so the review moves instead of passing; a
     real verdict is JSON and never matches a notice.
     """
-    if not routed:
+    if not routed and not delivery_review:
         return await stream_and_collect_json(client, prompt)
     # The gate observer includes upstream-approved tool calls and is delivered
     # before errors propagate. Disable the inner transient replay: this caller
     # owns lane failover and must retain all tool activity from this turn.
     text = await stream_and_collect(
-        client, prompt, on_tool_gate=on_tool_gate, retry_transient=False
+        client,
+        prompt,
+        approval_policy=(
+            ToolApprovalPolicy.REJECT_ALL if delivery_review else ToolApprovalPolicy.AUTO_APPROVE
+        ),
+        on_tool_gate=on_tool_gate,
+        retry_transient=False,
     )
-    notice = limit_notice_failure(text, harness=harness)
+    notice = limit_notice_failure(text, harness=harness) if routed else None
     if notice:
         raise HarnessLaneFailure(notice, redact_credentials(redact_exfiltration_urls(text)[0])[0])
     return parse_llm_json(text)

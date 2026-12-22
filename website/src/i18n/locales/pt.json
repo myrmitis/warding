@@ -13392,6 +13392,18 @@
     "workspace": "Escolha um espaço de trabalho para esta entrega.",
     "ready": "Preparação da versão",
     "waiting": "Aguardando evidências",
-    "status": "Progresso da entrega"
+    "status": "Progresso da entrega",
+    "compare": "Comparar alterações",
+    "since": "Desde a verificação",
+    "all": "Entrega completa",
+    "history": "Checkpoints",
+    "drift": "O código mudou após a verificação. Revise antes de publicar.",
+    "dirty": "A worktree tem edições mais recentes. A comparação mostra apenas commits salvos.",
+    "same": "Nenhum arquivo alterado",
+    "missing": "Não é possível comparar estes checkpoints. Verifique a worktree e o branch.",
+    "copy": "Copiar comando diff",
+    "copied": "Copiado",
+    "next": "Requer atenção",
+    "compareNote": "Apenas commits salvos. Arquivos não rastreados não são incluídos."
   }
 }

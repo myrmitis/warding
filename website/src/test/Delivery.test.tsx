@@ -1,3 +1,4 @@
+import { api } from '../api/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen } from '@testing-library/react'
 import { DeliveryComposer, DeliveryReport } from '../pages/Delivery'
@@ -101,5 +102,38 @@ describe('Delivery evidence', () => {
       expect(text).toContain(expected)
     }
     expect(text).not.toContain('[passed] Review')
+  })
+it('highlights changes since verification and fetches only the selected stage of this delivery', async () => {
+    const a = 'a'.repeat(40), b = 'b'.repeat(40), c = 'c'.repeat(40)
+    const changes = vi.spyOn(api, 'deliveryChanges')
+      .mockResolvedValueOnce({ base: b, head: c, dirty: true, files: [{ path: 'cart.py', added: 2, removed: 1 }] })
+      .mockResolvedValueOnce({ base: b, head: b, dirty: false, files: [] })
+      .mockRejectedValueOnce(new Error('wrong branch'))
+    const copy = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText: copy } })
+    renderWithProviders(<DeliveryReport run={{ ...run, task_details: [
+      { ...step(1, 'Implement', 'passed', 'Saved'), kind: 'implement', checkpoint_base: a, checkpoint_head: b },
+      { ...step(2, 'Verify', 'passed', 'Checked'), kind: 'test', checkpoint_base: b, checkpoint_head: b },
+      { ...step(3, 'Review', 'passed', 'Revised'), kind: 'review', checkpoint_base: b, checkpoint_head: c },
+    ] }} />)
+    expect(screen.getByText(/Code changed since verification/)).toBeVisible()
+    expect(changes).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /Compare changes/ }))
+    expect(await screen.findByText('cart.py')).toBeVisible()
+    expect(changes).toHaveBeenCalledWith('cart', 'since')
+    expect(screen.getByText('+2')).toBeVisible()
+    expect(screen.getByText('−1')).toBeVisible()
+    expect(screen.getByText(/worktree has newer edits/)).toBeVisible()
+    fireEvent.click(screen.getByText('Copy diff command'))
+    expect(await screen.findByText('Copied')).toBeVisible()
+    expect(copy).toHaveBeenCalledWith('git diff --no-ext-diff --no-textconv ' + b + ' ' + c + ' --')
+    fireEvent.click(screen.getByRole('button', { name: '2. Verify' }))
+    expect(await screen.findByText('No file changes')).toBeVisible()
+    expect(changes).toHaveBeenLastCalledWith('cart', '2')
+    fireEvent.click(screen.getByRole('button', { name: 'Entire delivery' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot compare')
+    expect(screen.queryByText('cart.py')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Compare changes/ }))
+    expect(screen.queryByLabelText('Checkpoints')).not.toBeInTheDocument()
   })
 })

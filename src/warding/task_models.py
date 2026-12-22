@@ -64,6 +64,8 @@ class Task:
     started_at: float = 0.0
     finished_at: float = 0.0
     delivery_id: str = ""
+    checkpoint_base: str = ""
+    checkpoint_head: str = ""
 
 
 @dataclass

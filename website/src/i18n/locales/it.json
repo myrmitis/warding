@@ -13392,6 +13392,18 @@
     "workspace": "Scegli un’area di lavoro per questa consegna.",
     "ready": "Preparazione del rilascio",
     "waiting": "In attesa di evidenze",
-    "status": "Avanzamento della consegna"
+    "status": "Avanzamento della consegna",
+    "compare": "Confronta modifiche",
+    "since": "Dalla verifica",
+    "all": "Intera consegna",
+    "history": "Checkpoint",
+    "drift": "Codice modificato dopo la verifica. Ricontrolla prima del rilascio.",
+    "dirty": "Il worktree ha modifiche più recenti. Il confronto mostra solo i commit salvati.",
+    "same": "Nessuna modifica ai file",
+    "missing": "Impossibile confrontare questi checkpoint. Controlla worktree e branch.",
+    "copy": "Copia comando diff",
+    "copied": "Copiato",
+    "next": "Richiede attenzione",
+    "compareNote": "Solo commit salvati. I file non tracciati sono esclusi."
   }
 }

@@ -1,6 +1,8 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../api/client'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, Check, Download, LockKeyhole, LoaderCircle } from 'lucide-react'
+import { ArrowRight, Check, Download, GitCompareArrows, LockKeyhole, LoaderCircle } from 'lucide-react'
 import { Btn, Checkbox } from '../components/ui'
 import type { ProjectRun } from '../types'
 import './Delivery.css'
@@ -79,7 +81,9 @@ function download(run: ProjectRun, note: string) {
     run.name || run.task_id, run.status, run.branch_name, run.work_dir,
     note, run.original_input,
     ...run.task_details.map(step => [
-      '[' + step.status + '] ' + step.title, step.description, step.harness, step.result, step.error,
+      '[' + step.status + '] ' + step.title,
+      step.checkpoint_head && [step.checkpoint_base, step.checkpoint_head].join(' → '),
+      step.description, step.harness, step.result, step.error,
     ].filter(Boolean).join('\n')),
     run.error,
   ].filter(Boolean).join('\n\n')
@@ -89,6 +93,81 @@ function download(run: ProjectRun, note: string) {
   link.download = 'warding-' + run.task_id + '.txt'
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function Checkpoints({ run }: { run: ProjectRun }) {
+  const { t } = useTranslation()
+  const [selected, setSelected] = useState('')
+  const [copied, setCopied] = useState('')
+  const stages = run.task_details.filter(s => s.checkpoint_base && s.checkpoint_head)
+  const latest = stages.at(-1)?.checkpoint_head
+  const verified = stages.find(s => s.kind === 'test' && s.status === 'passed')
+  const changed = verified && verified.checkpoint_head !== latest
+  const attention = run.task_details.find(s => s.status === 'failed') ??
+    (run.status === 'paused' ? run.task_details.find(s => s.status === 'pending') : undefined)
+  const delta = useQuery({
+    queryKey: ['delivery', run.task_id, latest, selected],
+    queryFn: () => api.deliveryChanges(run.task_id, selected),
+    enabled: !!selected && !!latest,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+  const diff = delta.data
+  const command = diff && [diff.base, diff.head].every(ref => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(ref))
+    ? 'git diff --no-ext-diff --no-textconv ' + diff.base + ' ' + diff.head + ' --' : ''
+  const [fallback, setFallback] = useState('')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(command)
+      setCopied(command)
+      setFallback('')
+    } catch {
+      setFallback(command)
+    }
+  }
+  return <>
+    {attention && <p className="delivery-caution"><strong>{t('delivery.next')}</strong> · {attention.title}</p>}
+    {changed && <p className="delivery-caution" role="status">{t('delivery.drift')}</p>}
+    {latest && <div className="delivery-compare">
+      <button type="button" className="delivery-disclosure" aria-expanded={!!selected}
+        onClick={() => setSelected(selected ? '' : changed ? 'since' : 'all')}>
+        <GitCompareArrows size={15} aria-hidden />
+        {t('delivery.compare')} <code>{latest.slice(0, 8)}</code>
+      </button>
+      {selected && <>
+        <div className="delivery-revisions">
+          <div className="delivery-ranges" role="group" aria-label={t('delivery.history')}>
+            {[
+              { value: 'all', label: t('delivery.all') },
+              ...(verified ? [{ value: 'since', label: t('delivery.since') }] : []),
+              ...stages.map(s => ({ value: String(s.index), label: s.index + '. ' + s.title })),
+            ].map(item => <button type="button" key={item.value} aria-pressed={selected === item.value}
+              onClick={() => setSelected(item.value)}>{item.label}</button>)}
+          </div>
+          {diff && !delta.isFetching && !delta.isError && <>
+            <code dir="ltr">{diff.base.slice(0, 8)} → {diff.head.slice(0, 8)}</code>
+            {command && <button type="button" className="delivery-disclosure" onClick={copy}>
+              {copied === command ? t('delivery.copied') : t('delivery.copy')}
+            </button>}
+          </>}
+        </div>
+        {delta.isFetching ? <LoaderCircle size={14} role="status" aria-label={t('delivery.compare')} className="motion-safe:animate-spin" />
+          : delta.isError ? <p role="alert">{t('delivery.missing')}</p>
+          : diff && <>
+            {fallback === command && command && <code className="break-all select-all">{command}</code>}
+            {diff.dirty && <p className="delivery-caution" role="status">{t('delivery.dirty')}</p>}
+            {diff.files.length ? <ul aria-label={t('delivery.compare')}>
+              {diff.files.map((file, i) => <li key={file.path + ':' + i}>
+                <bdi>{file.path}</bdi>
+                <span>{file.added == null ? '—' : '+' + file.added}</span>
+                <span>{file.removed == null ? '—' : '−' + file.removed}</span>
+              </li>)}
+            </ul> : <p>{t('delivery.same')}</p>}
+            <p>{t('delivery.compareNote')}</p>
+          </>}
+      </>}
+    </div>}
+  </>
 }
 
 export function DeliveryReport({ run }: { run: ProjectRun }) {
@@ -111,6 +190,7 @@ export function DeliveryReport({ run }: { run: ProjectRun }) {
           <Download className="lucide-inline" aria-hidden />{t('delivery.evidence')}
         </Btn>
       </div>
+      <Checkpoints key={run.task_id + ':' + run.task_details.map(s => s.checkpoint_head).join(':')} run={run} />
       <details>
         <summary>{t('delivery.ready')}</summary>
         <p>{t('delivery.agentReport')}</p>
