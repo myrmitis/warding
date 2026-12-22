@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const HARNESS_GATEWAY = !!process.env.WARDING_E2E_EPHEMERAL
 
@@ -47,15 +50,105 @@ test.describe('Projects (Task Runner) Page', () => {
     await expect(page.getByRole('separator', { name: 'Resize sidebar' })).toBeAttached()
   })
 
-  test('compose panel shows three mode tabs', async ({ page }) => {
+  test('compose panel shows four mode tabs', async ({ page }) => {
     await page.goto('/projects', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Task Runner').first()).toBeVisible({ timeout: 10000 })
 
-    // Three mode tabs are visible as buttons
+    await expect(page.getByRole('button', { name: 'Delivery', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: /Compose/i })).toBeVisible()
     await expect(page.getByRole('button', { name: /From Spec/i })).toBeVisible()
     await expect(page.getByRole('button', { name: /From YAML/i })).toBeVisible()
   })
+
+  if (HARNESS_GATEWAY) {
+    test('preview a delivery, protect the observation gate and download the handoff', async ({ page, request }) => {
+      const workspace = mkdtempSync(join(tmpdir(), 'warding-delivery-'))
+      let taskId = ''
+      try {
+        await page.goto('/projects', { waitUntil: 'domcontentloaded' })
+        await page.getByRole('button', { name: 'Delivery', exact: true }).click()
+        const run = page.getByRole('button', { name: 'Run locally' })
+        await expect(run).toBeDisabled()
+        await page.getByLabel('Workspace folder', { exact: true }).fill(workspace)
+        await page.getByLabel('What should change?').fill('Handle an empty cart')
+        await expect(run).toBeDisabled()
+        await page.getByLabel('How will you know it works?').fill('Total is zero for an empty cart')
+        await page.getByLabel('Checks to run').fill('npm test')
+        await page.getByRole('button', { name: 'Bug fix' }).click()
+        await page.getByText('Pause for approval after release preparation', { exact: false }).click()
+        await expect(page.getByText('Observe', { exact: true })).toBeVisible()
+        await expect(run).toBeEnabled()
+        const plan = page.waitForResponse(r => r.url().endsWith('/api/taskrunner/plan') && r.request().method() === 'POST')
+        await page.getByRole('button', { name: 'Preview plan' }).click()
+        const data = await (await plan).json()
+        taskId = data.task_id
+        expect(data.steps).toHaveLength(6)
+        expect(data.steps[0].title).toContain('Reproduce')
+        expect(data.steps.map((s: { depends_on: number[] }) => s.depends_on)).toEqual([[], [1], [2], [3], [4], [5]])
+        expect(data.steps[5].force_approval).toBe(true)
+        const endpoint = '/api/taskrunner/' + encodeURIComponent(taskId)
+        expect((await request.patch(endpoint + '/tasks/6', { data: { force_approval: false } })).status()).toBe(409)
+        expect((await request.put(endpoint + '/plan', { data: { steps: data.steps.slice(0, 2) } })).status()).toBe(400)
+        await expect(page.getByText('planned', { exact: true })).toBeVisible()
+        const download = page.waitForEvent('download')
+        await page.getByRole('button', { name: 'Download report' }).click()
+        const file = await download
+        expect(file.suggestedFilename()).toBe('warding-' + taskId + '.txt')
+        const report = readFileSync(await file.path(), 'utf8')
+        expect(report).toContain('Total is zero for an empty cart')
+        expect(report).toContain('npm test')
+        expect(report).toContain('Observe the release')
+        expect(report).toContain('rollback')
+        expect(report).not.toContain('[passed]')
+      } finally {
+        if (taskId) await deleteRun(request, taskId)
+        rmSync(workspace, { recursive: true, force: true })
+      }
+    })
+  }
+
+  if (HARNESS_GATEWAY && process.env.WARDING_E2E_STUB_SPEC === '1') {
+    test('local delivery passes reports between stages and cannot observe without approval', { tag: '@needs-agent' }, async ({ page, request }) => {
+      test.setTimeout(120000)
+      const workspace = mkdtempSync(join(tmpdir(), 'warding-delivery-'))
+      let taskId = ''
+      try {
+        await page.goto('/projects', { waitUntil: 'domcontentloaded' })
+        await page.getByRole('button', { name: 'Delivery', exact: true }).click()
+        await page.getByLabel('Workspace folder', { exact: true }).fill(workspace)
+        await page.getByLabel('What should change?').fill('[[DELIVERY_RUN]] Handle an empty cart')
+        await page.getByLabel('How will you know it works?').fill('Total is zero')
+        await page.getByText('Pause for approval after release preparation', { exact: false }).click()
+        const execution = page.waitForResponse(r => r.url().endsWith('/execute') && r.request().method() === 'POST')
+        await page.getByRole('button', { name: 'Run locally' }).click()
+        const started = await execution
+        expect(started.request().postDataJSON().auto_approve).toBe(false)
+        taskId = (await started.json()).task_id
+        expect(taskId).toBeTruthy()
+        const run = async () => (await (await request.get('/api/taskrunner')).json()).runs.find((r: {task_id: string}) => r.task_id === taskId)
+        const gate = async () => (await (await request.get('/api/approvals')).json()).find((a: {id: string}) =>
+          a.id.startsWith('task-gate-6-') && a.id.endsWith('-' + taskId))
+        await expect.poll(async () => (await gate())?.id, { timeout: 70000 }).toBeTruthy()
+        const data = await run()
+        expect(data.task_details.slice(0, 5).map((s: {result: string}) => s.result)).toEqual(
+          [1, 2, 3, 4, 5].map(n => 'Checked stage ' + n),
+        )
+        const pending = (await gate()).id
+        await request.post('/api/approvals/' + encodeURIComponent(pending) + '/reject', { data: {} })
+        await expect.poll(async () => (await run()).status).toBe('paused')
+        await page.getByRole('button', { name: 'Resume', exact: true }).click({ timeout: 12000 })
+        await expect.poll(async () => (await gate())?.id, { timeout: 12000 }).toBeTruthy()
+        const next = (await gate()).id
+        expect(next).not.toBe(pending)
+        await request.post('/api/approvals/' + encodeURIComponent(next) + '/approve', { data: {} })
+        await expect.poll(async () => (await run()).status, { timeout: 18000 }).toBe('failed')
+        expect((await run()).task_details[5].error).toContain('Delivery stopped')
+      } finally {
+        if (taskId) await deleteRun(request, taskId)
+        rmSync(workspace, { recursive: true, force: true })
+      }
+    })
+  }
 
   test('compose tab (default) has textarea and action buttons', async ({ page }) => {
     await page.goto('/projects', { waitUntil: 'domcontentloaded' })

@@ -2832,6 +2832,11 @@ export const api = {
   logLevel: () => fetch('/api/logs/level').then(j),
   setLogLevel: (level: string) => post('/api/logs/level', { level }).then(j),
   // Task runner
+  deliveryChanges: (id: string, stage: string) =>
+    fetch('/api/taskrunner/' + encodeURIComponent(id) + '/changes?stage=' + encodeURIComponent(stage)).then(j) as Promise<{
+      base: string; head: string; dirty: boolean
+      files: { path: string; added: number | null; removed: number | null }[]
+    }>,
   taskRunnerStatus: () => fetch('/api/taskrunner').then(j),
   startTaskRunner: (spec: string, agent?: string, workspaceDir?: string) => post('/api/taskrunner', { spec, agent: agent || '', workspace_dir: workspaceDir || '' }).then(j),
   cancelTaskRunner: (taskId?: string) => post('/api/taskrunner/cancel', taskId ? { task_id: taskId } : undefined).then(j),

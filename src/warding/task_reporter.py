@@ -243,6 +243,14 @@ def build_status(
                         "force_approval": t.force_approval,
                         "kind": t.kind,
                         "harness": t.harness,
+                        **(
+                            {
+                                "checkpoint_base": t.checkpoint_base,
+                                "checkpoint_head": t.checkpoint_head,
+                            }
+                            if run.source == "delivery" and t.checkpoint_head
+                            else {}
+                        ),
                         "created_at": t.created_at or None,
                         "started_at": t.started_at or None,
                         "finished_at": t.finished_at or None,
