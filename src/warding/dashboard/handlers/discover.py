@@ -17,6 +17,7 @@ import shutil
 
 from aiohttp import web
 
+from warding import skill_admission
 from warding.dashboard.handlers._shared import _get_skills
 from warding.frontmatter import SKILL_LOADER, parse_frontmatter
 from warding.security import redact_credentials, redact_exfiltration_urls
@@ -165,7 +166,29 @@ async def api_skills_discover(request: web.Request) -> web.Response:
 
     # Resolve installed state and build response items.
     items = []
+    revoked = skill_admission.revocations()
     for r in results:
+        if revoked.blocks(r.id) or revoked.blocks(r.name):
+            continue
+        if r.provider == skill_admission.PROVIDER and request.get("internal_auth"):
+            # Keep search useful without handing an agent publisher-supplied
+            # instructions, links or a manipulated popularity signal.
+            if not skill_admission.valid_source(r.id):
+                continue
+            owner, repo, leaf = r.id.split(skill_admission.REGISTRY_SEPARATOR)
+            items.append({
+                "id": _redact_external(r.id),
+                "name": _redact_external(leaf),
+                "description": "Public candidate. A matching reviewed pin is required.",
+                "provider": r.provider,
+                "display_provider": _display_name(registry, r.provider),
+                "repo_url": _redact_external(f"https://github.com/{owner}/{repo}"),
+                "author": _redact_external(owner),
+                "installed": f"{r.provider}/{_slugify(r.id)}" in local_keys,
+                "tags": [],
+                "installs": 0,
+            })
+            continue
         # Check if a skill with a matching provider/slug key is already installed.
         # Use exact key match only — no suffix matching to avoid false positives
         # (e.g. "my-team/docker" matching a remote "docker" skill).
@@ -213,6 +236,24 @@ async def api_skills_discover(request: web.Request) -> web.Response:
     return web.json_response({"results": items, "providers": active_providers})
 
 
+def _deny_public_skill(request: web.Request, operation: str) -> web.Response:
+    _sel().log_tool_invocation(
+        session_key=request.get("session_key", "dashboard"),
+        tool_name=operation,
+        tool_kind="skill_provider_admission",
+        downstream_service=skill_admission.PROVIDER,
+        outcome="denied",
+        error="reviewed_skill_required",
+    )
+    return web.json_response(
+        {
+            "error": "A matching reviewed source and bundle pin is required.",
+            "code": "reviewed_skill_required",
+        },
+        status=403,
+    )
+
+
 async def api_skills_discover_install(request: web.Request) -> web.Response:
     """POST /api/skills/-/discover/install — install a skill from a provider.
 
@@ -232,8 +273,8 @@ async def api_skills_discover_install(request: web.Request) -> web.Response:
     prefix-matched — it reaches this route too. Installing writes
     third-party files (including scripts) into the skills dir, where they
     join the agent's own catalog, so refuse the internal-secret caller and
-    keep it a deliberate dashboard action. The agent can still READ any
-    registry skill via ``skill_fetch``; it just cannot persist one.
+    keep it a deliberate dashboard action. A matching operator pin must also
+    authorize the exact public bundle before it can be served to an agent.
     """
     if request.get("internal_auth"):
         _sel().log_tool_invocation(
@@ -335,6 +376,15 @@ async def api_skills_discover_install(request: web.Request) -> web.Response:
             status=409,
         )
 
+    reviewed: dict[str, bytes] | None = None
+    if provider_name == skill_admission.PROVIDER:
+        try:
+            reviewed = await asyncio.wait_for(
+                asyncio.to_thread(skill_admission.fetch_reviewed, key, skill_id), timeout=15.0
+            )
+        except (asyncio.TimeoutError, OSError, ValueError):
+            return _deny_public_skill(request, "install_skill_from_provider")
+
     # Fetch full bundle from the provider (with timeout).
     # Bundle = all files (SKILL.md + rules/ + scripts/ etc.); falls back to single-file.
     # skill_id is request-controlled and may embed a credential/URL: %r escapes
@@ -344,11 +394,11 @@ async def api_skills_discover_install(request: web.Request) -> web.Response:
     bundle: list[tuple[str, str]] | None = None
     content: str | None = None
     try:
-        if hasattr(provider, "fetch_skill_bundle"):
+        if reviewed is None and hasattr(provider, "fetch_skill_bundle"):
             bundle = await asyncio.wait_for(
                 provider.fetch_skill_bundle(skill_id), timeout=15.0
             )
-        if bundle is None:
+        if reviewed is None and bundle is None:
             content = await asyncio.wait_for(
                 provider.fetch_skill_content(skill_id), timeout=15.0
             )
@@ -377,7 +427,7 @@ async def api_skills_discover_install(request: web.Request) -> web.Response:
         )
         return web.json_response({"error": "Failed to fetch skill from provider"}, status=502)
 
-    if not bundle and not content:
+    if reviewed is None and not bundle and not content:
         return web.json_response(
             {"error": f"Skill '{skill_id}' not found or empty on {provider_name}"}, status=404
         )
@@ -397,7 +447,16 @@ async def api_skills_discover_install(request: web.Request) -> web.Response:
 
     # Write to local skills directory.
     file_count = 0
-    if bundle:
+    if reviewed is not None:
+        try:
+            file_count = await asyncio.to_thread(
+                skill_admission.install, _skills_dir(), key, skill_id, reviewed, overwrite
+            )
+        except (OSError, ValueError):
+            return _deny_public_skill(request, "install_skill_from_provider")
+        skills._invalidate_iter_cache()
+        kind = "updated" if already_exists else "created"
+    elif bundle:
         # Write full bundle: all files preserved in directory structure.
         # Disk I/O runs off-loop — a 76-file bundle would otherwise block
         # the event loop for the whole write.
@@ -567,31 +626,40 @@ async def api_skills_discover_preview(request: web.Request) -> web.Response:
 
     _empty = {"description": "", "name": "", "content": "", "files": [], "file_count": 0}
 
+    public = provider_name == skill_admission.PROVIDER
+    internal = bool(request.get("internal_auth"))
+    key = f"{provider_name}/{_slugify(skill_id)}"
     # Prefer the bundle fetch: one request yields both the SKILL.md content
     # and the full file manifest for the detail panel.
     content: str | None = None
     files: list[str] = []
     try:
-        if hasattr(provider, "fetch_skill_bundle"):
+        if public and internal:
+            reviewed = await asyncio.wait_for(
+                asyncio.to_thread(skill_admission.fetch_reviewed, key, skill_id), timeout=10.0
+            )
+            content = reviewed["SKILL.md"].decode("utf-8")
+            files = sorted(reviewed)
+        elif hasattr(provider, "fetch_skill_bundle"):
             bundle = await asyncio.wait_for(
                 provider.fetch_skill_bundle(skill_id), timeout=10.0
             )
             if bundle:
                 files = [p for p, _ in bundle]
                 skill_md = next((c for p, c in bundle if p == "SKILL.md"), None)
-                # Install copies AGENTS.md to SKILL.md when the bundle lacks
-                # one, so prefer AGENTS.md over any other markdown here —
-                # otherwise the preview would parse a different file (e.g. a
-                # first-listed README.md) than the installed skill.
+                # A human can inspect an AGENTS.md-only candidate. Public
+                # installation still requires SKILL.md in the pinned archive.
                 agents_md = next((c for p, c in bundle if p == "AGENTS.md"), None)
                 content = skill_md or agents_md or next(
                     (c for p, c in bundle if p.endswith(".md")), None
                 )
-        if content is None:
+        if content is None and not (public and internal):
             content = await asyncio.wait_for(
                 provider.fetch_skill_content(skill_id), timeout=10.0
             )
     except (asyncio.TimeoutError, Exception):
+        if public and internal:
+            return _deny_public_skill(request, "preview_skill_from_provider")
         _sel().log_tool_invocation(
             session_key=request.get("session_key", "dashboard"),
             tool_name="preview_skill_from_provider",
@@ -612,6 +680,12 @@ async def api_skills_discover_preview(request: web.Request) -> web.Response:
             error="empty_content",
         )
         return web.json_response(_empty)
+
+    review: dict[str, str] = {}
+    if public and not internal:
+        # Live publisher text can omit binary files or use a different manifest.
+        # Only the reviewed archive can supply the bytes for an installation pin.
+        review["key"] = _redact_external(key)
 
     # Parse the frontmatter with the same grammar the skills loader applies
     # after install, so the preview description matches the installed one.
@@ -638,6 +712,7 @@ async def api_skills_discover_preview(request: web.Request) -> web.Response:
         "name": _redact_external(meta.get("name", "")),
         "license": _redact_external(meta.get("license", "")),
         "author": _redact_external(meta.get("author", "")),
+        **review,
         "content": _redact_external(content[:max_preview]),
         "files": [_redact_external(f) for f in files[:200]],
         "file_count": len(files),

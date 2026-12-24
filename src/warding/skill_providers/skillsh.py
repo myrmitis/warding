@@ -35,6 +35,9 @@ _USER_AGENT = "Warding/1.0 (skill-discovery)"
 # Maximum response body size (1 MiB) — prevents disk exhaustion from
 # oversized responses. SKILL.md files are typically <50 KB.
 _MAX_RESPONSE_BYTES = 1 * 1024 * 1024
+# The pinned subtree is limited separately. Its enclosing archive may include
+# unrelated files, so its bounded transport budget is larger.
+_MAX_COMMIT_ARCHIVE = 32 * 1024 * 1024
 
 # Internal/private IP ranges that must never be fetched (SSRF mitigation).
 # NOTE: _API_BASE is hardcoded — if it becomes user-configurable, it must
@@ -223,6 +226,24 @@ class SkillsShProvider:
             result.append((path, contents))
 
         return result if result else None
+
+
+def download_commit(owner: str, repo: str, commit: str) -> bytes | None:
+    """Fetch only the immutable public GitHub source. No auth or branch fallback."""
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return None
+    for part in (owner, repo):
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", part):
+            return None
+    url = f"https://codeload.github.com/{owner}/{repo}/zip/{commit}"
+    req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
+    response = _open_no_internal_redirect(req)
+    if response is None:
+        return None
+    with response:
+        if response.status != 200 or response.geturl() != url:
+            return None
+        return _read_bounded(response, _MAX_COMMIT_ARCHIVE)
 
 
 def _github_raw_url(repo_url: str, file_path: str) -> str | None:

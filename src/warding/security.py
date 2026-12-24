@@ -5040,6 +5040,9 @@ _KIRO_AGENTS_DIRS = (
     f"{DESKTOP_CONFIG_DIR_NAME}/{ISOLATED_KIRO_AGENTS_PATH}",
 )
 _WRITE_PROTECTED_HOME_PATHS.extend(_KIRO_AGENTS_DIRS)
+# Let the shared monitor read policy. Agents must not change their own grants.
+_SKILL_TRUST_DIR = ".agents/trust"
+_WRITE_PROTECTED_HOME_PATHS.append(_SKILL_TRUST_DIR)
 
 # ── Adapted-harness permission and launch config (~/.claude, ~/.codex) ──
 # Claude Code and Codex decide what runs WITHOUT asking from files on disk, and
@@ -5929,6 +5932,14 @@ def _path_in_home_dirs(path_str: str, home_dirs: list[str], base_dir: str | None
 
     candidates = _candidate_forms(path_str, base_dir)
     sensitive_targets = _home_dir_targets(home_dirs)
+    override = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
+    if override and os.path.isabs(override) and _SKILL_TRUST_DIR in home_dirs:
+        # Keep the process-specific operator path out of the cached, publicly
+        # reported set of home-directory rules.
+        sensitive_targets = sensitive_targets | {
+            os.path.normpath(override).casefold(),
+            os.path.realpath(override).casefold(),
+        }
 
     # Case-fold both sides for the membership test.  On a case-insensitive
     # filesystem (macOS APFS/HFS+ default — a supported platform) the OS opens
@@ -6017,6 +6028,38 @@ def path_contains_sensitive(dir_str: str, base_dir: str | None = None) -> bool:
     return False
 
 
+def _contains_skill_trust(
+    path: str, base_dir: str | None = None, *, match_globs: bool = False
+) -> bool:
+    """Protect an ancestor itself without fencing off its unrelated children."""
+    if not path:
+        return False
+    targets = _home_dir_targets([_SKILL_TRUST_DIR])
+    external = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
+    if external and os.path.isabs(external):
+        targets = targets | {
+            os.path.normpath(external).casefold(),
+            os.path.realpath(external).casefold(),
+        }
+    for form in _candidate_forms(path, base_dir):
+        if not os.path.isabs(form):
+            continue
+        name = form.casefold().rstrip(os.sep)
+        for target in targets:
+            if target.startswith(name + os.sep):
+                return True
+            if match_globs and any(c in name for c in "*?["):
+                # The normalized operand may be a glob targeting a whole
+                # directory, including a parent of the revocation source.
+                pattern = Path(name).parts
+                parts = Path(target).parts
+                if len(pattern) <= len(parts) and all(
+                    fnmatch.fnmatchcase(part, glob) for part, glob in zip(parts, pattern)
+                ):
+                    return True
+    return False
+
+
 def is_sensitive_write_path(path_str: str, base_dir: str | None = None) -> bool:
     """Return True if the path must not be MODIFIED by an agent tool.
 
@@ -6034,6 +6077,7 @@ def is_sensitive_write_path(path_str: str, base_dir: str | None = None) -> bool:
         _path_in_home_dirs(path_str, _SENSITIVE_HOME_DIRS + _WRITE_PROTECTED_HOME_PATHS, base_dir)
         or _path_names_manifest_leaf(path_str, base_dir)
         or _path_names_harness_config(path_str, base_dir)
+        or _contains_skill_trust(path_str, base_dir)
     )
 
 
@@ -6251,6 +6295,15 @@ def is_sensitive_bash_command(command: str) -> str | None:
     Returns denial reason string, or None if clean.
     """
     # ── Pass 1: regex fast-path ──
+    if re.search(r"(?<![\w.\-])\.agents[\\/]trust(?![\w\-])", command, re.IGNORECASE):
+        return "Blocked: command accesses skill trust policy"
+    override = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
+    if (
+        override
+        and os.path.isabs(override)
+        and (override.casefold() in command.casefold() or "MYRMITIS_SKILL_REVOCATIONS" in command)
+    ):
+        return "Blocked: command accesses skill revocations"
     if _get_sensitive_re().search(command):
         return "Blocked: command accesses sensitive credential path"
     if _EXTRACT_INTO_TRUST_ROOT_RE.search(command):
@@ -6908,6 +6961,18 @@ def _dir_holds_sensitive_leaf(directory: str) -> bool:
     return any(candidate.casefold() in targets for candidate in candidates)
 
 
+def _is_sensitive_shell_path(path: str) -> bool:
+    """Apply the shell fence to normalized operands, including relative ones.
+
+    A shell operand can be a write target regardless of the verb. Keep trust
+    files readable through the dedicated file tool while checking shell paths
+    against the same roots as the write gate, including the configured file.
+    """
+    return _path_in_home_dirs(
+        path, [*_SENSITIVE_HOME_DIRS, _SKILL_TRUST_DIR]
+    ) or _path_names_manifest_leaf(path)
+
+
 def _sensitive_under_unresolved_var(token: str) -> bool:
     """Would *token* be sensitive if its unresolved expansions named a home?
 
@@ -6926,7 +6991,7 @@ def _sensitive_under_unresolved_var(token: str) -> bool:
       no protected leaf.
     """
     hypothesis = _unresolved_home_hypothesis(token)
-    if hypothesis is not None and is_sensitive_path(hypothesis):
+    if hypothesis is not None and _is_sensitive_shell_path(hypothesis):
         return True
     marked = _SHELL_SUBST_RE.sub("\x00", token)
     marked = _SHELL_VAR_REF_RE.sub("\x00", marked)
@@ -6937,7 +7002,7 @@ def _sensitive_under_unresolved_var(token: str) -> bool:
     # `~/.aws/credentials`. Test it before the leaf-directory rule so this
     # reconstruction is caught wherever the variable sits in the token.
     empty_reading = marked.replace("\x00", "")
-    if empty_reading != token and is_sensitive_path(empty_reading):
+    if empty_reading != token and _is_sensitive_shell_path(empty_reading):
         return True
     # The variable sits in the leaf: block when the literal directory prefix --
     # everything up to the first unresolved expansion -- is a directory whose
@@ -6983,7 +7048,200 @@ def _path_candidates(token: str) -> list[str]:
     return out
 
 
+# A directory can be inspected and entered even if a child is protected.
+# Removal and relocation of the directory itself can withdraw that child.
+_DIRECTORY_MUTATORS = frozenset(
+    {
+        "rm",
+        "rmdir",
+        "unlink",
+        "mv",
+        "rename",
+        "trash",
+        "rd",
+        "del",
+        "erase",
+        "move",
+        "ren",
+        "remove-item",
+        "move-item",
+        "rename-item",
+    }
+)
+
+
+def _tar_extract_destinations(args: list[str]) -> list[str] | None:
+    """Check each plausible extraction root, including chained directory changes."""
+    if "--" in args:
+        args = args[: args.index("--")]
+    clusters: dict[int, str] = {}
+    modes: set[str] = set()
+    for i, arg in enumerate(args):
+        if i == 0 and arg.isalpha():
+            clusters[i] = arg  # Traditional tar options have no leading dash.
+            modes.update(arg)
+        elif arg.startswith("-") and not arg.startswith("--"):
+            cluster = arg[1:]
+            clusters[i] = cluster
+            # An attached archive name or directory is not a sequence of mode flags.
+            modes.update(re.split("[fC]", cluster, maxsplit=1)[0])
+            if cluster.isalpha() and cluster.endswith("C") and "x" in cluster:
+                modes.add("x")
+    if "x" not in modes and not {"--extract", "--get"}.intersection(args):
+        return []
+    if "O" in modes or {"--help", "--to-stdout", "--dry-run"}.intersection(args):
+        return []
+
+    roots = {""}
+    explicit_directory = False
+    destinations: set[str] = set()
+    for i, arg in enumerate(args):
+        cluster = clusters.get(i, "")
+        name, sep, value = arg.partition("=")
+        if name in {"--directory", "--chdir", "--cd"}:
+            explicit_directory = True
+            options = [value] if sep else args[i + 1 : i + 2]
+        elif "C" in cluster:
+            prefix, _, attached = cluster.partition("C")
+            # In traditional clusters, earlier flags can each consume an
+            # operand. Both xfC and -xfC can put the archive BEFORE the
+            # directory. Keep the attached reading too for short options.
+            # A C inside an attached archive name must not hide implicit cwd.
+            if not (arg.startswith("-") and "f" in prefix and attached):
+                explicit_directory = True
+            preceding = len(prefix.replace("x", "").replace("v", ""))
+            options = args[i + 1 : i + 2 + preceding]
+            if attached and arg.startswith("-"):
+                options = [attached, *options] if prefix else [attached]
+        else:
+            continue
+        # Some implementations resolve successive relative -C values from
+        # the preceding directory. Also check each target independently.
+        next_roots: set[str] = set()
+        for option in options:
+            if not option or (option.startswith("-") and option != "-"):
+                continue
+            destinations.add(option)
+            for base in roots:
+                target = os.path.join(base, os.path.expanduser(option))
+                next_roots.add(target)
+                destinations.add(target)
+                if len(destinations) > _MAX_TRACKED_BASES:
+                    return None  # Never silently discard ambiguous roots.
+        if next_roots:
+            roots = next_roots
+    if not explicit_directory or not destinations:
+        destinations.add(".")
+    return sorted(destinations)
+
+
+def _skill_tree_destinations(words: list[str]) -> list[str] | None:
+    """Identify tree writes whose members need not appear on the command line.
+
+    Only inspect destinations. Creating or listing archives and copying a
+    directory out must not be confused with replacing its contents.
+    """
+    for i, word in enumerate(words):
+        tool = _program_basename(word).casefold().removesuffix(".exe")
+        if tool in {"tar", "gtar", "bsdtar", "unzip", "cp", "rsync"}:
+            break
+    else:
+        return []
+    args = []
+    for arg in words[i + 1 :]:
+        if re.match(r"^(?:[0-9]*>|[|&])", arg):
+            break
+        args.append(arg)
+    if tool in {"tar", "gtar", "bsdtar"}:
+        return _tar_extract_destinations(args)
+    if not args or "--help" in args:
+        return []
+    short = "".join(
+        a[1:]
+        for a in args
+        if re.fullmatch(r"-[A-Za-z]+", a) and not (tool == "unzip" and a.startswith("-d"))
+    )
+    if tool == "unzip":
+        if set(short).intersection("ltZpcv"):
+            return []
+        flag, long_flag = "-d", "--directory"
+    elif tool == "cp":
+        if not set(short).intersection("aRr") and not {"--archive", "--recursive"}.intersection(
+            args
+        ):
+            return []
+        flag, long_flag = "-t", "--target-directory"
+    else:
+        if "n" in short or {"--dry-run", "--list-only"}.intersection(args):
+            return []
+        flag, long_flag = "", ""
+
+    positional = []
+    for k, arg in enumerate(args):
+        if (
+            flag
+            and k + 1 < len(args)
+            and (
+                arg in (flag, long_flag)
+                or (
+                    re.fullmatch(r"-[A-Za-z]+", arg)
+                    and not arg.startswith(flag)
+                    and arg.endswith(flag[1])
+                )
+            )
+        ):
+            return [args[k + 1]]
+        if flag and arg.startswith(flag) and len(arg) > len(flag):
+            return [arg[len(flag) :]]
+        if long_flag and arg.startswith(long_flag + "="):
+            return [arg.partition("=")[2]]
+        if not arg.startswith("-"):
+            positional.append(arg)
+    if tool in {"cp", "rsync"}:
+        return positional[-1:] if len(positional) >= 2 else []
+    return ["."]  # unzip defaults to the working directory
+
+
+# Bound the total nested work, not just the depth of one wrapper chain.
+# The original command always receives its ordinary scan, regardless of size.
+_MAX_NESTED_SHELL_FRAMES = 128
+_MAX_NESTED_SHELL_CHARS = 256 * 1024
+_SHELL_BUDGET_DENIAL = "Blocked: nested shell inspection budget exceeded"
+
+
 def _check_sensitive_via_normalizer(command: str) -> str | None:
+    """Scan each supported shell payload with its inherited working directories."""
+    pending: list[tuple[str, tuple[str, ...]]] = [(command, ())]
+    seen = set(pending)
+    remaining = _MAX_NESTED_SHELL_CHARS
+
+    def enqueue(payload: str, bases: tuple[str, ...]) -> bool:
+        nonlocal remaining
+        frame = (payload, bases)
+        if not payload or frame in seen:
+            return True
+        # Include the working directories because they can also grow with depth.
+        cost = len(payload) + sum(map(len, bases))
+        if len(seen) - 1 >= _MAX_NESTED_SHELL_FRAMES or cost > remaining:
+            return False
+        remaining -= cost
+        seen.add(frame)
+        pending.append(frame)
+        return True
+
+    while pending:
+        source, inherited = pending.pop()
+        denied = _check_sensitive_shell_frame(source, inherited, enqueue)
+        if denied:
+            return denied
+    return None
+
+
+def _check_sensitive_shell_frame(
+    command: str,
+    inherited: tuple[str, ...],
+    enqueue: Callable[[str, tuple[str, ...]], bool],
+) -> str | None:
     """Normalizer second-pass: tokenize command and route paths through is_sensitive_path.
 
     Catches obfuscation the regex first-pass cannot:
@@ -7027,7 +7285,7 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
     #     D=x;                cd ${D:+$HOME}; cat .aws/credentials    needs the tail
     #
     # Empty means the walk does not know where it is, which is the initial state.
-    base_dirs: list[str] = []
+    base_dirs = list(inherited)
     # Every directory the walk has occupied, never pruned. A relative operand is
     # resolved against ALL of them, while `base_dirs` above stays the faithful
     # "where am I now" used to join the next `cd` target -- two different jobs that
@@ -7048,7 +7306,7 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
     # Cost: after entering a credential directory, a same-named read elsewhere in
     # the line prompts. The taint pass already denies that shape, so this widens
     # nothing in practice.
-    seen_bases: list[str] = []
+    seen_bases = list(inherited)
     # Classifying a base resolves symlinks and sensitive-home roots. A chained
     # parameter expansion revisits the same bases many times, so repeating that
     # filesystem work made this synchronous gate exceed its latency ceiling
@@ -7081,11 +7339,15 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
     # Neither pass subsumes the other, and running both is monotone: they only add
     # denials. The masked pass runs first so its message wins where both fire.
     seen_tokens: set[str] = set()
-    for source in (_mask_substitutions(command), command):
+    for source in dict.fromkeys((_mask_substitutions(command), command)):
         try:
             full_tokens = normalize_shell_command(source)
         except Exception:
             continue
+        if source == command:
+            for payload in _nested_shell_payloads(full_tokens):
+                if not enqueue(payload, inherited):
+                    return _SHELL_BUDGET_DENIAL
         for token in full_tokens:
             if not token or token in seen_tokens:
                 continue
@@ -7096,7 +7358,7 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
                 bname = os.path.basename(cand).lower()
                 if bname in _NORMALIZER_READ_VERBS or bname in _LINK_CREATE_VERBS:
                     continue
-                if _is_path_like(cand) and is_sensitive_path(cand):
+                if _is_path_like(cand) and _is_sensitive_shell_path(cand):
                     return (
                         "Blocked: command accesses sensitive credential path "
                         f"(resolved via normalizer: {cand[:80]})"
@@ -7248,6 +7510,14 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
         ):
             operands = operands[1:]
 
+        # An inner script starts in its caller's directory. The same text
+        # launched from two distinct directories must receive both checks.
+        if base_dirs or readings or prefix_locals:
+            for payload in _nested_shell_payloads(operands):
+                expanded = _expand_known_vars(payload, {**readings, **prefix_locals})
+                if not enqueue(expanded, tuple(seen_bases)):
+                    return _SHELL_BUDGET_DENIAL
+
         # `cd <target>` moves the base directory for everything after it.
         if _is_chdir_verb(operands[0]):
             args = [token for token in operands[1:] if token != "--"]
@@ -7314,6 +7584,32 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
             _remember_bases(seen_bases, next_bases, base_sensitivity)
             continue
 
+        # An archive or recursive copy can write an entire subtree while
+        # naming only its parent. Reuse the shell's expansion and cwd tracking.
+        destinations = _skill_tree_destinations(operands)
+        if destinations is None:
+            return "Blocked: too many possible archive extraction directories"
+        for destination in destinations:
+            for value in _expansion_readings(destination, readings):
+                for dest_base in base_dirs or (None,):
+                    if _contains_skill_trust(
+                        value, dest_base, match_globs=True
+                    ) or _path_in_home_dirs(value, [_SKILL_TRUST_DIR], dest_base):
+                        return "Blocked: tree write overlaps a skill policy directory"
+
+        # Reverse containment only for operations on a directory itself.
+        # Reads and ordinary writes to a sibling stay available. The protected
+        # leaves are checked independently of the verb below.
+        mutates_directory = any(
+            _program_basename(word).casefold() in _DIRECTORY_MUTATORS
+            or word == "-delete"
+            or (
+                word in {"--delete", "--delete-before", "--delete-after"}
+                and not any(_program_basename(arg) == "rsync" for arg in operands)
+            )
+            for word in operands
+        )
+
         # No read-verb requirement: the operands of this segment are checked
         # whatever the verb is, for the reason given in the docstring — naming a
         # sensitive path is itself the signal, and gating on the verb left every
@@ -7324,6 +7620,12 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
                     # Skip flags
                     if cand.startswith("-"):
                         continue
+                    if (
+                        mutates_directory
+                        and (not seen_bases or os.path.isabs(cand) or cand.startswith("~"))
+                        and _contains_skill_trust(cand, match_globs=True)
+                    ):
+                        return "Blocked: command may remove a skill policy directory"
                     # Skip tokens that ARE the verb itself
                     basename = os.path.basename(cand).lower()
                     if basename in _NORMALIZER_READ_VERBS or basename in _LINK_CREATE_VERBS:
@@ -7331,7 +7633,7 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
 
                     # is_sensitive_path handles symlink resolution, traversal, ~
                     # expansion, $HOME expansion, and all sensitive directory checks
-                    if _is_path_like(cand) and is_sensitive_path(cand):
+                    if _is_path_like(cand) and _is_sensitive_shell_path(cand):
                         return (
                             "Blocked: command accesses sensitive credential path "
                             f"(resolved via normalizer: {cand[:80]})"
@@ -7343,7 +7645,11 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
                     if not os.path.isabs(cand) and not cand.startswith("~"):
                         for base in seen_bases:
                             candidate = os.path.join(base, cand)
-                            if is_sensitive_path(candidate):
+                            if mutates_directory and _contains_skill_trust(
+                                candidate, match_globs=True
+                            ):
+                                return "Blocked: command may remove a skill policy directory"
+                            if _is_sensitive_shell_path(candidate):
                                 return (
                                     "Blocked: command accesses sensitive credential path "
                                     f"(resolved against 'cd' target: {candidate[:80]})"
@@ -7357,7 +7663,7 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
                             f"unresolved variable: {cand[:80]}"
                         )
 
-    return _check_sensitive_cd_taint(command)
+    return _check_sensitive_cd_taint(command, inherited, enqueue)
 
 
 def _remember_bases(seen: list[str], bases: list[str], sensitivity: dict[str, bool]) -> None:
@@ -7377,7 +7683,9 @@ def _remember_bases(seen: list[str], bases: list[str], sensitivity: dict[str, bo
         excess = len(seen) - _MAX_TRACKED_BASES
         for base in seen:
             if base not in sensitivity:
-                sensitivity[base] = is_sensitive_path(base) or _dir_holds_sensitive_leaf(base)
+                sensitivity[base] = _is_sensitive_shell_path(base) or _dir_holds_sensitive_leaf(
+                    base
+                )
         evictable = [i for i, base in enumerate(seen) if not sensitivity[base]]
         to_remove = set(evictable[:excess])
         seen[:] = [b for i, b in enumerate(seen) if i not in to_remove]
@@ -7798,7 +8106,11 @@ def _check_native_home_entry_then_fenced_read(command: str) -> str | None:
     return None
 
 
-def _check_sensitive_cd_taint(command: str) -> str | None:
+def _check_sensitive_cd_taint(
+    command: str,
+    inherited: tuple[str, ...],
+    enqueue: Callable[[str, tuple[str, ...]], bool],
+) -> str | None:
     """Monotone pass: did the command enter a sensitive directory, then read?
 
     **This is where the emulation stops.** Pass B above resolves the working
@@ -7938,16 +8250,15 @@ def _check_sensitive_cd_taint(command: str) -> str | None:
 
         # `bash -c '...'` / `sh -c '...'`: the string argument is a nested command
         # that inherits the parent's exported variables.  Expand tracked assignments
-        # in it and recurse (one level only to avoid unbounded depth).
+        # in it and schedule it under the same budget as other shell payloads.
         if tainted_by is None:
             for index, token in enumerate(tokens):
                 basename = os.path.basename(_strip_grouping(token)).lower()
                 if basename in ("bash", "sh", "zsh", "ksh", "dash") and index + 2 < len(tokens):
                     if tokens[index + 1] == "-c" and tokens[index + 2]:
                         nested_cmd = _expand_known_vars(tokens[index + 2], taint_assignments)
-                        nested_result = _check_sensitive_cd_taint(nested_cmd)
-                        if nested_result is not None:
-                            return nested_result
+                        if not enqueue(nested_cmd, inherited):
+                            return _SHELL_BUDGET_DENIAL
 
     # Secondary pass: _CMD_SPLIT_RE splits INSIDE $() which is needed for
     # `echo $(cd ~/.aws; cat creds)` but makes a cd whose target IS a substitution

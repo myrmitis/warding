@@ -147,6 +147,7 @@ LEAVES: tuple[ProtectedLeaf, ...] = (
         "admission_policy.json", _R, "Signed-plugin admission trust root.", keystone=True
     ),
     ProtectedLeaf("app_admission.json", _R, "App Kit admission ceiling."),
+    ProtectedLeaf("skillsh-policy.json", _R, "Reviewed registry sources and bundle pins."),
     ProtectedLeaf(
         "denied_commands.json",
         _R,

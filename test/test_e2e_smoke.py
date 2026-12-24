@@ -14,6 +14,7 @@ CLI flags.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import http.cookiejar
 import json
 import os
@@ -1136,3 +1137,159 @@ def test_overlong_skill_name_on_write_routes_is_not_a_server_error(gateway, meth
     data = json.dumps({"content": "x"}).encode("utf-8") if method == "PUT" else None
     status, payload = _send_raw(gateway, method, f"/api/skills/{'a' * 5000}", data)
     assert status == 404, payload
+
+
+def test_public_skill_review_drift_and_revocation(monkeypatch, tmp_path):
+    """Exercise real dashboard routes without contacting a registry or running a script."""
+    from warding.testing import fake_acp_backend
+    from warding.testing.harness import spawn_feature_gateway
+
+    revoked = tmp_path / "revoked.json"
+    revoked.write_text(json.dumps({"version": 1, "skills": [], "digests": []}), encoding="utf-8")
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(revoked))
+    monkeypatch.setenv("WARDING_KIRO_BIN", str(fake_acp_backend.__file__))
+    with spawn_feature_gateway(fixture="minimal", approval="reads") as handle:
+        key = "skillsh/example-reviewed-demo"
+        source = "example/reviewed/demo"
+        route = "/api/skills/" + key
+        status, body = _api_call(
+            handle,
+            "POST",
+            "/api/skills/-/discover/install",
+            {"provider": "skillsh", "skill_id": source},
+        )
+        assert status == 403 and body["code"] == "reviewed_skill_required"
+        folder = handle.home / "skills" / key
+        assert not folder.exists()
+
+        # An existing install has no implicit grant. The operator independently
+        # reviews all bytes before writing this pin, including non-Markdown files.
+        files = {"SKILL.md": b"Approved skill", "scripts/helper.txt": b"first"}
+        checksum = hashlib.sha256()
+        for name, data in sorted(files.items()):
+            fp = folder / name
+            fp.parent.mkdir(exist_ok=True, parents=True)
+            fp.write_bytes(data)
+            checksum.update(
+                name.encode() + b"\0" + hashlib.sha256(data).hexdigest().encode() + b"\n"
+            )
+        assert _api_call(handle, "GET", route)[0] == 404
+        pin = {"source": source, "commit": "1" * 40, "sha256": checksum.hexdigest()}
+        policy = handle.home / "skillsh-policy.json"
+        policy.write_text(json.dumps({"version": 1, "pins": {key: pin}}), encoding="utf-8")
+        assert _api_get(handle, route)["content"] == "Approved skill"
+        helper = folder / "scripts/helper.txt"
+        helper.write_bytes(b"second")
+        assert _api_call(handle, "GET", route)[0] == 404
+        helper.write_bytes(b"first")
+        assert _api_get(handle, route)["content"] == "Approved skill"
+        revoked.write_text(
+            json.dumps({"version": 1, "skills": ["demo"], "digests": []}), encoding="utf-8"
+        )
+        assert _api_call(handle, "GET", route)[0] == 404
+        assert helper.read_bytes() == b"first"
+
+
+@pytest.mark.asyncio
+async def test_reviewed_skill_commit_download(monkeypatch, tmp_path):
+    """Serve actual install and agent preview endpoints with an offline GitHub archive."""
+    import io
+    import zipfile
+    from types import SimpleNamespace
+
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from warding.dashboard.handlers import discover
+    from warding.skill_providers import ProviderRegistry, SkillsShProvider, skillsh
+    from warding.skills import SkillsLoader, skills_dir
+
+    monkeypatch.setenv("WARDING_HOME", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    custom = tmp_path / "extra.json"
+    custom.write_text(json.dumps({"version": 1, "skills": ["other"], "digests": []}))
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(custom))
+    loader = SkillsLoader(skills_path=skills_dir(), install_builtins=False)
+    registry = ProviderRegistry()
+    registry.register(SkillsShProvider())
+    monkeypatch.setattr(discover, "_registry", registry)
+    key, source, commit = "skillsh/example-reviewed-demo", "example/reviewed/demo", "e" * 40
+    files = {"SKILL.md": b"reviewed", "assets/icon.bin": b"\x01\xff\x00"}
+    checksum = hashlib.sha256()
+    for name, data in sorted(files.items()):
+        checksum.update(name.encode() + b"\0" + hashlib.sha256(data).hexdigest().encode() + b"\n")
+    pin = {
+        "source": source,
+        "commit": commit,
+        "sha256": checksum.hexdigest(),
+        "path": "custom/demo",
+    }
+    policy = tmp_path / "skillsh-policy.json"
+    url = f"https://codeload.github.com/example/reviewed/zip/{commit}"
+    calls = []
+
+    class Archive(io.BytesIO):
+        status = 200
+
+        def geturl(self):
+            return url
+
+    def download(request):
+        calls.append(request.full_url)
+        assert request.full_url == url
+        assert not request.has_header("Authorization")
+        stream = Archive()
+        with zipfile.ZipFile(stream, "w") as archive:
+            for name, data in files.items():
+                archive.writestr(f"reviewed-{commit}/custom/demo/{name}", data)
+        stream.seek(0)
+        return stream
+
+    async def live_preview(url):
+        return {"files": [{"path": "AGENTS.md", "contents": "live, unverified text"}]}
+
+    monkeypatch.setattr(skillsh, "_fetch_json", live_preview)
+    monkeypatch.setattr(skillsh, "_open_no_internal_redirect", download)
+
+    @web.middleware
+    async def agent_preview(request, handler):
+        request["internal_auth"] = request.path == "/preview"
+        return await handler(request)
+
+    app = web.Application(middlewares=[agent_preview])
+    app["state"] = SimpleNamespace(context_builder=None, _standalone_skills=loader, _slots={})
+    app.router.add_post("/install", discover.api_skills_discover_install)
+    app.router.add_get("/preview", discover.api_skills_discover_preview)
+    app.router.add_get("/live", discover.api_skills_discover_preview)
+    params = {"id": source, "provider": "skillsh"}
+    payload = {"skill_id": source, "provider": "skillsh", "overwrite": True}
+    async with TestClient(TestServer(app)) as client:
+        response = await client.get("/live", params=params)
+        live = await response.json()
+        assert live["key"] == key and live["content"] == "live, unverified text"
+        assert "preview_sha256" not in live and "sha256" not in live
+        assert not policy.exists()
+        assert (await client.get("/preview", params=params)).status == 403
+        assert (await client.post("/install", json=payload)).status == 403
+        assert not calls
+
+        policy.write_text(json.dumps({"version": 1, "pins": {key: pin}}))
+        response = await client.get("/preview", params=params)
+        assert (await response.json())["content"] == "reviewed"
+        assert (await client.post("/install", json=payload)).status == 200
+        assert calls == [url, url]
+        assert (skills_dir() / key / "assets/icon.bin").read_bytes() == files["assets/icon.bin"]
+        files["helper.py"] = b"unexpected"
+        assert (await client.get("/preview", params=params)).status == 403
+        assert (await client.post("/install", json=payload)).status == 403
+        assert calls == [url] * 4
+        monkeypatch.setattr(skillsh, "_open_no_internal_redirect", lambda request: None)
+        assert (await client.post("/install", json=payload)).status == 403
+        assert loader.load_skill(key) == "reviewed"
+        assert not (skills_dir() / key / "helper.py").exists()
+        # The optional file cannot suppress a shared withdrawal.
+        default = tmp_path / ".agents" / "trust" / "revoked.json"
+        default.parent.mkdir(parents=True)
+        default.write_text(json.dumps({"version": 1, "skills": [], "digests": [pin["sha256"]]}))
+        assert loader.load_skill(key) is None
