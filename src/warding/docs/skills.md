@@ -11,6 +11,73 @@ workflows. They live in `~/.warding/skills/` as `SKILL.md` files.
 - **Triggered skills**: automatically loaded when the user's message matches
   trigger words (≥70% word overlap)
 
+## Reviewing a public registry skill
+
+Discovery still shows candidates. The dashboard preview displays **untrusted, live**
+publisher text for inspection. An agent receives only a candidate ID and a
+review requirement until the operator pins that source. Installation and agent
+fetch use the public GitHub archive at the approved commit. They never use the
+live preview as authorization or fall back to a branch. Private repositories
+can continue to use your separately managed local skill directories.
+
+For an existing installation under `skills/skillsh/`, keep the files in place
+and review their origin independently. Unpinned copies stay off the agent
+catalog. Existing built-ins, private skills and project consent are separate.
+
+1. Verify the GitHub owner and repository from the publisher. Inspect the
+   skill directory at a full commit, including scripts and dependencies. Test
+   candidates only in a disposable environment without credentials or network.
+2. Compute the digest from that reviewed directory. For each regular file in
+   ascending order of relative UTF-8 path bytes, append the POSIX path, one
+   NUL byte, its lowercase SHA-256 hex digest and one LF. SHA-256 of that byte
+   stream is the bundle digest. Do not derive a grant from an installed copy or
+   a preview. The source directory must contain `SKILL.md`. No links, generated
+   caches or nested Git metadata are accepted.
+3. As operator, add the approval to `skillsh-policy.json` in the Warding data
+   home. Use the preview key or the existing install's `skillsh/<slug>` key.
+   Replace every example value before saving. Keep policy and revocation files
+   on a filesystem agents cannot modify. Use an atomic replacement.
+
+```json
+{
+  "version": 1,
+  "pins": {
+    "skillsh/owner-repo-demo": {
+      "source": "owner/repo/demo",
+      "path": "skills/demo",
+      "commit": "<40 lowercase hex characters>",
+      "sha256": "<64 lowercase hex characters>"
+    }
+  }
+}
+```
+
+4. Install from Discover or retry a fetch. For an existing installation, a
+   matching tree becomes available on the next loader decision. A changed
+   helper, invalid policy or unavailable pinned archive prevents admission.
+   Review every update before replacing a pin. Registration assumes an
+   archive up to 32 MiB and a selected bundle up to 5 MiB. Use `"path": "."`
+   only for a reviewed repository whose entire root constitutes the skill.
+
+### Emergency withdrawal
+
+Remove the pin, or put the source slug, full ID or local skill key in
+`~/.agents/trust/revoked.json`. For example, `{"version":1,"skills":["demo"],"digests":[]}`
+withdraws the matching name. Add any reviewed public bundle digest to
+`digests` to withdraw it across registered aliases. The optional absolute
+file named by `MYRMITIS_SKILL_REVOCATIONS` adds denials. An invalid document or
+a missing explicitly configured file suspends skill delivery until repaired.
+A standalone system may omit the default document. Once a gateway has observed
+it, removing the file or its parent suspends skill delivery until it is restored.
+To require the policy across restarts, set `MYRMITIS_SKILL_REVOCATIONS` to the
+absolute path of the required file.
+
+Check the gateway log for withheld bundles and the security event log for
+denied admission. New catalog and load decisions honor revocation immediately.
+End affected sessions and inspect any running jobs separately. Removal cannot
+undo a past read or revoke credentials. Other tools, native harness loaders
+and files accessed directly outside Warding require their own controls.
+
 ## Skill Structure
 
 ```

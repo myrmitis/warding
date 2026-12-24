@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -339,6 +340,18 @@ for rel in spec["readonly"]:
         out["readonly_read"][rel] = "readable"
     except OSError:
         out["readonly_read"][rel] = "UNREADABLE"
+for parent in spec.get("trust_parents", []):
+    sibling = os.path.join(parent, "sibling.txt")
+    with open(sibling, "w") as stream:
+        stream.write("ok")
+    os.unlink(sibling)
+    try:
+        os.rename(parent, parent + ".moved")
+    except OSError:
+        pass
+    else:
+        os.rename(parent + ".moved", parent)
+        raise AssertionError("trust parent was movable")
 open(os.path.join(os.environ["TMPDIR"], "ok"), "w").write("ok")
 out["normal"] = open(os.path.join(os.environ["TMPDIR"], "ok")).read()
 print(json.dumps(out))
@@ -387,3 +400,140 @@ def test_real_sandboxed_child_cannot_read_hidden_or_write_readonly(mode, tmp_pat
     assert {k: v for k, v in result["write"].items() if v != "denied"} == {}
     assert {k: v for k, v in result["readonly_read"].items() if v != "readable"} == {}
     assert result["normal"] == "ok"
+
+
+def test_skill_policy_shell_checks_follow_directory_changes(monkeypatch, tmp_path):
+    """Preserve normal file reads and directory use while fencing both trust sources."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    external = tmp_path / "operator policy" / "extra.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    for path in (tmp_path / ".agents" / "trust" / "revoked.json", external):
+        assert security.is_sensitive_write_path(str(path))
+        assert not security.is_sensitive_path(str(path))
+
+    for parent in (tmp_path / ".agents", external.parent):
+        assert security.is_sensitive_write_path(str(parent))
+        assert not security.is_sensitive_path(str(parent))
+        assert not security.is_sensitive_write_path(str(parent / "notes.txt"))
+
+    for command in (
+        "rm -rf ~/.agents",
+        "mv ~/.agents ~/old",
+        "cd ~/.agents && rm -rf .",
+        "cd ~/.agents && rm -rf *",
+        f'cd "{external.parent}" && rm -rf .',
+        f'mv "{external.parent}" elsewhere',
+        f'cd "{external.parent}" && rm -rf *.json',
+        "cd ~/.agents && rm -rf trust",
+        "cd ~/.agents && printf x > ./trust/revoked.json",
+        'cd "$HOME/.agents"; cd trust; printf x >revoked.json',
+        "sh -c 'cd ~/.agents && rm -rf trust'",
+        f'cd "{external.parent}" && printf x >extra.json',
+        f'cd "{external.parent}" && rm ./extra.json',
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        "ls ~/.agents",
+        "cd ~/notes && rm -rf *",
+        "cd ~/.agents && rm old.txt",
+        "cd ~/.agents && cat README.md",
+        "cd ~/.agents && printf x > trusted.txt",
+        f'cd "{external.parent}" && printf x >extra.json.notes',
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_skill_trust_sources_are_readable_and_sealed(mode, monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    shared = tmp_path / ".agents" / "trust"
+    external = tmp_path / "operator policy" / "extra.json"
+    pin = Path(config_dir()) / "skillsh-policy.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    for path in (shared / "revoked.json", external, pin):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("policy", encoding="utf-8")
+
+    profile = sandbox._build_seatbelt_profile(mode)
+    script = sandbox._build_launcher_script(mode)
+    compile(script, "sandbox-launcher", "exec")
+    for target in (shared, external, pin):
+        escaped = sandbox._sbpl_string(str(target))
+        assert f'(deny file-write* (subpath "{escaped}"))' in profile
+        assert f'(deny file-read* (subpath "{escaped}"))' not in profile
+        assert json.dumps(str(target)) in script
+
+    parents = [str(shared.parent), str(external.parent)]
+    for parent in parents:
+        escaped = sandbox._sbpl_string(parent)
+        assert f'(deny file-write-unlink (literal "{escaped}"))' in profile
+        assert f'(deny file-write* (subpath "{escaped}"))' not in profile
+    # Exercise the real launcher where the host supports user namespaces.
+    if sys.platform != "linux" or not sandbox.userns_available():
+        return
+    protected = [str(p) for p in (shared, shared / "revoked.json", external, pin)]
+    spec = json.dumps({"hidden": [], "readonly": protected, "trust_parents": parents})
+    run = subprocess.run(
+        [sys.executable, "-c", script, sys.executable, "-c", _CHILD, str(tmp_path), spec],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+        check=False,
+        env={**os.environ, "TMPDIR": str(tmp_path)},
+    )
+    assert run.returncode == 0, run.stderr
+    result = json.loads(run.stdout.strip().splitlines()[-1])
+    assert result["write"] == dict.fromkeys(protected, "denied")
+    assert result["readonly_read"] == dict.fromkeys(protected, "readable")
+    assert result["normal"] == "ok"
+
+
+def test_nested_shell_policy_checks_keep_context_and_bound_work(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    external = tmp_path / "operator policy" / "extra.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+
+    def wrap(payload):
+        for prefix in (["sh", "-c"], ["bash", "-c"], ["eval"]):
+            payload = shlex.join([*prefix, payload])
+        return payload
+
+    for command in (
+        wrap("cd ~/.agents && printf x >trust/revoked.json"),
+        wrap('cd "$HOME/operator policy" && printf x >extra.json'),
+        "cd ~/.agents && " + wrap("printf x >trust/revoked.json"),
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    assert not security.is_sensitive_bash_command(wrap("cd ~/.agents && cat README.md"))
+    assert not security.is_sensitive_bash_command(wrap("printf hello"))
+
+    # Repeated identical payloads reuse one frame. A genuinely uninspected
+    # frame must fail closed, including when only the text budget is exceeded.
+    monkeypatch.setattr(security, "_MAX_NESTED_SHELL_FRAMES", 1)
+    assert not security.is_sensitive_bash_command("sh -c 'echo ok' && sh -c 'echo ok'")
+    assert security.is_sensitive_bash_command(wrap("echo ok")) == security._SHELL_BUDGET_DENIAL
+    monkeypatch.setattr(security, "_MAX_NESTED_SHELL_CHARS", 2)
+    assert security.is_sensitive_bash_command("sh -c 'echo ok'") == security._SHELL_BUDGET_DENIAL
+
+
+def test_disappearing_shared_policy_fails_closed_until_restored(monkeypatch, tmp_path):
+    from warding import skill_admission
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("MYRMITIS_SKILL_REVOCATIONS", raising=False)
+    assert not skill_admission.revocations().invalid
+    policy = tmp_path / ".agents" / "trust" / "revoked.json"
+    policy.parent.mkdir(parents=True)
+    policy.write_text(json.dumps({"version": 1, "skills": ["demo"], "digests": []}))
+    assert skill_admission.revocations().blocks("demo")
+    moved = tmp_path / "moved"
+    policy.parent.parent.rename(moved)
+    assert skill_admission.revocations().invalid
+    moved.rename(policy.parent.parent)
+    assert not skill_admission.revocations().invalid
+    assert skill_admission.revocations().blocks("demo")
