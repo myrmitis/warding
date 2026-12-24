@@ -56,7 +56,7 @@ const WORKSPACE_LABEL = {
   ambiguous: 'Workspace — this project only (open chats use different projects)',
 }
 const SCOPE_HINT = {
-  set: 'Writes to ~/proj/.kiro/steering.',
+  set: 'Writes to the steering folder under ~/proj.',
   none: 'Workspace scope needs a project. Open a chat, choose a folder with the project button beside the composer, then reopen this dialog.',
   ambiguous: 'Your open chats are on different projects, so no single project applies. Close or re-point one, then reopen this dialog.',
 }
@@ -145,7 +145,7 @@ describe('SteeringTab', () => {
     mockApi.steeringFiles.mockResolvedValue({ files: [], roots: FILES.roots, project: '~/proj' })
     renderTab()
     await waitFor(() => expect(screen.getByText('No steering files yet')).toBeInTheDocument())
-    expect(screen.getByText(/~\/\.kiro\/steering/)).toBeInTheDocument()
+    expect(screen.getByText(/Looked in: ~ · ~\/proj/)).toBeInTheDocument()
   })
 
   it('Edit loads the raw content into a textarea and Save posts it back', async () => {
@@ -257,7 +257,7 @@ describe('SteeringTab', () => {
     // and stop there, naming a scope with no route to reaching it.
     expect(row.hint).toContain(SCOPE_HINT.none)
     // The destination is stated too, so a Global create is never unaddressed.
-    expect(row.hint).toContain('Writes to ~/.kiro/steering.')
+    expect(row.hint).toContain('Writes to the steering folder under ~.')
   })
 
   it('distinguishes chats-disagree from no-project instead of collapsing them', async () => {
@@ -605,12 +605,12 @@ describe('SteeringTab', () => {
 
   it('stops naming the project directory once Global is selected', async () => {
     // Regression: the hint was keyed on project state alone, so with a project set
-    // it kept claiming "Writes to ~/proj/.kiro/steering." directly under a select
+    // it kept claiming "Writes to the steering folder under ~/proj." directly under a select
     // the user had switched to Global — the wrong destination, which is the exact
     // failure the hint exists to prevent.
     renderTab()
     const dialog = await openCreateDialog()
-    expect(within(dialog).getByTestId('steering-scope-hint')).toHaveTextContent('Writes to ~/proj/.kiro/steering.')
+    expect(within(dialog).getByTestId('steering-scope-hint')).toHaveTextContent('Writes to the steering folder under ~/proj.')
 
     const trigger = within(dialog).getByRole('button', { name: 'Scope' })
     fireEvent.click(trigger)
@@ -619,7 +619,7 @@ describe('SteeringTab', () => {
     await waitFor(() => expect(trigger).toHaveTextContent(/Global/))
 
     const hint = within(screen.getByRole('dialog')).getByTestId('steering-scope-hint')
-    expect(hint).toHaveTextContent('Writes to ~/.kiro/steering.')
+    expect(hint).toHaveTextContent('Writes to the steering folder under ~.')
     expect(hint).not.toHaveTextContent('~/proj')
   })
 

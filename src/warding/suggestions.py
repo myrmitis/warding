@@ -36,7 +36,8 @@ _FALLBACK_SUGGESTIONS = [
 ]
 
 _PROMPT_TEMPLATE = """\
-You are generating contextual prompt suggestions for a developer assistant dashboard.
+You are generating contextual prompt suggestions for the Warding dashboard.
+Focus on the project itself. Do not suggest configuring another assistant or its settings.
 
 Based on the user's current context below, generate 4-6 short, actionable prompt suggestions \
 that the user might want to ask right now. Each suggestion should be a single sentence \
@@ -137,6 +138,11 @@ def _build_context(state: DashboardState) -> str:
     return "\n\n".join(parts)
 
 
+def _visible_suggestions(suggestions: list[str]) -> list[str]:
+    """Never turn references from project history into legacy setup prompts."""
+    return [s for s in suggestions if "kiro" not in s.casefold()] or list(_FALLBACK_SUGGESTIONS)
+
+
 def _parse_suggestions(text: str) -> list[str]:
     """Parse LLM response into a list of suggestion strings."""
     text = text.strip()
@@ -168,7 +174,7 @@ def _redact_suggestions(suggestions: list[str]) -> list[str]:
 
 
 async def generate_suggestions(state: DashboardState) -> list[str]:
-    """Generate suggestions using the background kiro-cli session."""
+    """Generate suggestions using the background session."""
     context = _build_context(state)
     if not context or len(context) < 50:
         logger.debug("Insufficient context for suggestions — using fallback")
@@ -192,7 +198,7 @@ async def generate_suggestions(state: DashboardState) -> list[str]:
 
     suggestions = _parse_suggestions(text)
     if suggestions:
-        suggestions = _redact_suggestions(suggestions)
+        suggestions = _visible_suggestions(_redact_suggestions(suggestions))
         logger.info("Generated %d suggestions", len(suggestions))
         return suggestions
 
@@ -266,7 +272,7 @@ async def api_suggestions(request: web.Request) -> web.Response:
         await maybe_refresh(state, cache)
 
     return web.json_response({
-        "suggestions": cache.suggestions,
+        "suggestions": _visible_suggestions(cache.suggestions),
         "generated_at": cache.generated_at,
         "stale": (time.time() - cache.generated_at) > _REFRESH_INTERVAL_SECS if cache.generated_at else True,
     })

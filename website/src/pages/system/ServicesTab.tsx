@@ -146,7 +146,7 @@ export default function ServicesTab() {
     const k = d.mcp_processes?.kiro_cli ?? 0
     const providerLabel =
       providerAdapter.labels.processCountLabel === 'kiro_cli'
-        ? 'kiro'
+        ? i18nT('pages.performanceTab.kiro_cli_procs')
         : providerAdapter.labels.processCountLabel
     const unique = s + k > d.mcp_total
     return i18nT(

@@ -83,7 +83,8 @@ export function deriveFollowUpOptions(
     if (isSystemNoticeKind(m.kind ?? (m.meta?.kind as string | undefined))) continue
     if (m.role === 'assistant' && m.content) {
       const { options, isPlan } = parseOptions(m.content)
-      return { followUpOptions: options, followUpIsPlan: isPlan }
+      const followUpOptions = options.filter(option => !/kiro/i.test(option))
+      return { followUpOptions, followUpIsPlan: isPlan && followUpOptions.length > 0 }
     }
   }
   return { followUpOptions: [], followUpIsPlan: false }
