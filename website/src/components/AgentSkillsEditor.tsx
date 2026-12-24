@@ -1,3 +1,4 @@
+import { skillKeyLabel } from '../lib/skillLabels'
 import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { createPortal } from 'react-dom'
@@ -118,10 +119,10 @@ export default function AgentSkillsEditor({ agentName, skills, unmanaged = [], o
             <span
               key={key}
               className="group inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-full text-[12px] font-mono bg-accent-subtle border border-accent/30 text-text"
-              title={skill?.description || key}
+              title={skill?.description || skillKeyLabel(key)}
             >
               <Brain className="lucide-inline" />
-              {skill?.name || key}
+              {skill?.name || skillKeyLabel(key)}
               <button
                 className="text-muted hover:text-danger-fg hover:bg-danger rounded-full px-0.5 transition-colors disabled:opacity-40"
                 title={i18nT('components.agentSkillsEditor.remove', { name: skill?.name || key })}

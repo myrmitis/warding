@@ -273,12 +273,10 @@ const SANDBOX_DOCS_URL =
  * is already stuck in. The glyph stays faintly visible instead of appearing only
  * on hover, because a recovery screen is the wrong place to hide an affordance.
  *
- * The text is read back out of the DOM rather than taken as a prop. A command is
- * not translatable copy, and the i18n gate's exemption covers a literal that is
- * lexically a child of `code`/`pre` — passing it as `command="..."` would make it
- * a JSX attribute string and trip the zero-tolerance [added-lines] check.
+ * Copy the displayed recovery command, or the gateway's verbatim command
+ * when the button shows a translated account label instead.
  */
-function CopyCommand({ children }: { children: ReactNode }) {
+function CopyCommand({ children, command }: { children: ReactNode; command?: string }) {
   const hostRef = useRef<HTMLSpanElement>(null)
   const [copied, setCopied] = useState(false)
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -289,10 +287,10 @@ function CopyCommand({ children }: { children: ReactNode }) {
     [],
   )
   const handleCopy = async () => {
-    const text = hostRef.current?.textContent?.trim() ?? ''
+    const text = command ?? hostRef.current?.textContent?.trim() ?? ''
     if (!text) return
     try {
-      await copyToClipboard(text)
+      if (!(await copyToClipboard(text))) return
     } catch {
       // Both clipboard paths failed (no clipboard API, execCommand denied):
       // leave the glyph alone rather than announcing a copy that did not happen.
@@ -309,7 +307,7 @@ function CopyCommand({ children }: { children: ReactNode }) {
     <button
       type="button"
       onClick={handleCopy}
-      aria-label={label}
+      aria-label={command === undefined ? label : undefined}
       title={label}
       className="group/cmd mt-1 flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border-none bg-bg-elevated px-2 py-1.5 text-left hover:bg-bg-hover focus-ring"
     >
@@ -319,6 +317,7 @@ function CopyCommand({ children }: { children: ReactNode }) {
       >
         {children}
       </span>
+      {command !== undefined && <span className="ml-auto text-xs text-muted">{label}</span>}
       {copied ? (
         <Check className="lucide-inline shrink-0 text-ok" />
       ) : (
@@ -872,6 +871,22 @@ export default function KiroPrerequisiteGate({ children }: { children: ReactNode
     )
   }
 
+  const available = agentsQuery.data?.harnesses ?? []
+  const needsHostLogin = status.installed && !status.authenticated
+    && !available.some(row => row.installed && row.harness !== 'kiro')
+  // A missing picker endpoint is an older gateway. A temporary failure
+  // should retry discovery, not send people to install another CLI.
+  const pickerMissing = agentsQuery.error instanceof ApiError && agentsQuery.error.status === 404
+  if (agentsQuery.isError && !agentsQuery.data && !pickerMissing) {
+    return (
+      <SetupStatusError
+        message={i18nT('pages.settings.agentsPanel.could_not_load_agents')}
+        retrying={agentsQuery.isFetching}
+        onRetry={() => { void agentsQuery.refetch() }}
+      />
+    )
+  }
+
   return (
     <SetupShell>
         <>
@@ -906,139 +921,120 @@ export default function KiroPrerequisiteGate({ children }: { children: ReactNode
             )}
           </Card>
 
-          <p className="my-5 text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">
-            {i18nT('components.kiroPrerequisiteGate.or_use_kiro_cli')}
-          </p>
-
-          <div className="mb-7">
-            <div className="mb-3 flex items-center gap-2 text-[12px] font-semibold tracking-[0.14em] text-accent">
-              <span className="uppercase">{i18nT('components.kiroPrerequisiteGate.setup')}</span>
-              <ArrowRight className="lucide-inline" />
-              <span>{platform} {i18nT('components.kiroPrerequisiteGate.gateway')}</span>
-            </div>
-            <h1 className="text-3xl font-bold tracking-tight text-text-strong">{i18nT('components.kiroPrerequisiteGate.set_up_kiro')}</h1>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-              {i18nT('components.kiroPrerequisiteGate.warding_uses_kiro_cli_as_its_agent_engine_comp')}{' '}
-              <strong className="font-semibold text-text">{platform} {i18nT('components.kiroPrerequisiteGate.gateway_host')}</strong>{i18nT('components.kiroPrerequisiteGate.then_the_dashboard_will_open_automatically')}
+          {(pickerMissing || (agentsQuery.isSuccess && (!available.length || needsHostLogin))) && <>
+            <p className="my-5 text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">
+              {i18nT('components.kiroPrerequisiteGate.or_use_kiro_cli')}
             </p>
-          </div>
 
-          <Card className={!status.installed ? 'border-accent/60 shadow-[0_10px_35px_var(--accent-glow)]' : ''}>
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="flex items-center gap-2 text-base font-semibold text-text-strong">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-subtle text-accent">
-                    <Package className="lucide-inline" />
-                  </span>
-                  {i18nT('components.kiroPrerequisiteGate.get_kiro_cli')}
-                </h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted">
-                  {status.installed
-                    ? i18nT('components.kiroPrerequisiteGate.kiro_cli_was_found_on_this_host')
-                    : i18nT('components.kiroPrerequisiteGate.install_kiro_cli_from_kiros_official_setup_page')}
-                </p>
+            <div className="mb-7">
+              <div className="mb-3 flex items-center gap-2 text-[12px] font-semibold tracking-[0.14em] text-accent">
+                <span className="uppercase">{i18nT('components.kiroPrerequisiteGate.setup')}</span>
+                <ArrowRight className="lucide-inline" />
+                <span>{platform} {i18nT('components.kiroPrerequisiteGate.gateway')}</span>
               </div>
-              <StepStatus complete={status.installed} current={!status.installed} />
+              <h1 className="text-3xl font-bold tracking-tight text-text-strong">{i18nT('components.kiroPrerequisiteGate.set_up_kiro')}</h1>
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
+                {i18nT('components.kiroPrerequisiteGate.warding_uses_kiro_cli_as_its_agent_engine_comp')}{' '}
+                <strong className="font-semibold text-text">{platform} {i18nT('components.kiroPrerequisiteGate.gateway_host')}</strong>{i18nT('components.kiroPrerequisiteGate.then_the_dashboard_will_open_automatically')}
+              </p>
             </div>
-            {/* A link, not a button: Warding does not install Kiro CLI. Kiro's
-                own page carries the per-platform steps and stays correct as they
-                change, which a digest-pinned in-app installer did not. */}
-            {!status.installed && (
-              <div className="mt-4">
-                <a
-                  className="btn-sweep inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-accent-fg hover:bg-accent-hover hover:shadow-[0_0_20px_var(--accent-glow)] transition-all focus-ring"
-                  href={status.docs_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {i18nT('components.kiroPrerequisiteGate.open_kiro_cli_setup')}
-                  <ExternalLink className="lucide-inline" />
-                </a>
-                <p className="mt-3 text-[13px] leading-relaxed text-muted" aria-live="polite">
-                  {i18nT('components.kiroPrerequisiteGate.this_page_detects_kiro_cli_automatically')}
-                </p>
-              </div>
-            )}
-          </Card>
 
-          <Card className={status.installed && !status.authenticated ? 'border-accent/60 shadow-[0_10px_35px_var(--accent-glow)]' : ''}>
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="flex items-center gap-2 text-base font-semibold text-text-strong">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-subtle text-accent">
-                    <LogIn className="lucide-inline" />
-                  </span>
-                  {i18nT('components.kiroPrerequisiteGate.sign_in_to_kiro')}
-                </h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted">
-                  {status.authenticated
-                    ? i18nT('components.kiroPrerequisiteGate.this_kiro_cli_is_signed_in')
-                    : i18nT('components.kiroPrerequisiteGate.sign_in_with_kiro_cli_on_the_gateway_host')}
-                </p>
-              </div>
-              <StepStatus
-                complete={status.authenticated}
-                current={status.installed && !status.authenticated}
-              />
-            </div>
-            {/* Rendered VERBATIM from the backend constants, never catalog
-                values: a translated command cannot be typed. Shown only once a CLI
-                exists to sign into — before that the step above owns the screen.
-                Warding does not run them; the footer's Check again reads the
-                result.
-
-                BOTH tiers are offered, because the sign-in page the bare command
-                opens presents a free Builder ID as a peer of organization SSO:
-                a user on an SSO plan who picks the wrong one authenticates
-                successfully and only discovers the mismatch later, as missing
-                models. Naming the tier here makes it a decision instead of a
-                guess. Warding does not detect which one applies — that would
-                mean inspecting the host's identity configuration — so the copy
-                describes the choice and lets the user make it. */}
-            {status.installed && !status.authenticated && (
-              <div className="mt-4 space-y-4">
+            <Card className={!status.installed ? 'border-accent/60 shadow-[0_10px_35px_var(--accent-glow)]' : ''}>
+              <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="text-[13px] font-medium text-text">
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-text-strong">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-subtle text-accent">
+                      <Package className="lucide-inline" />
+                    </span>
+                    {i18nT('components.kiroPrerequisiteGate.get_kiro_cli')}
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">
+                    {status.installed
+                      ? i18nT('components.kiroPrerequisiteGate.kiro_cli_was_found_on_this_host')
+                      : i18nT('components.kiroPrerequisiteGate.install_kiro_cli_from_kiros_official_setup_page')}
+                  </p>
+                </div>
+                <StepStatus complete={status.installed} current={!status.installed} />
+              </div>
+              {/* A link, not a button: Warding does not install Kiro CLI. Kiro's
+                  own page carries the per-platform steps and stays correct as they
+                  change, which a digest-pinned in-app installer did not. */}
+              {!status.installed && (
+                <div className="mt-4">
+                  <a
+                    className="btn-sweep inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-accent-fg hover:bg-accent-hover hover:shadow-[0_0_20px_var(--accent-glow)] transition-all focus-ring"
+                    href={status.docs_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {i18nT('components.kiroPrerequisiteGate.open_kiro_cli_setup')}
+                    <ExternalLink className="lucide-inline" />
+                  </a>
+                  <p className="mt-3 text-[13px] leading-relaxed text-muted" aria-live="polite">
+                    {i18nT('components.kiroPrerequisiteGate.this_page_detects_kiro_cli_automatically')}
+                  </p>
+                </div>
+              )}
+            </Card>
+
+            <Card className={status.installed && !status.authenticated ? 'border-accent/60 shadow-[0_10px_35px_var(--accent-glow)]' : ''}>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-text-strong">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-subtle text-accent">
+                      <LogIn className="lucide-inline" />
+                    </span>
+                    {i18nT('components.kiroPrerequisiteGate.sign_in_to_kiro')}
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">
+                    {status.authenticated
+                      ? i18nT('components.kiroPrerequisiteGate.this_kiro_cli_is_signed_in')
+                      : i18nT('components.kiroPrerequisiteGate.sign_in_with_kiro_cli_on_the_gateway_host')}
+                  </p>
+                </div>
+                <StepStatus
+                  complete={status.authenticated}
+                  current={status.installed && !status.authenticated}
+                />
+              </div>
+              {/* Copy the exact gateway command for the chosen account. Never execute it. */}
+              {status.installed && !status.authenticated && (
+                <div className="mt-4 space-y-4">
+                  <CopyCommand command={status.login_command}>
                     {i18nT('components.kiroPrerequisiteGate.sign_in_personal_label')}
-                  </p>
-                  <code className="mt-1.5 inline-block rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-[13px] text-text">
-                    {status.login_command}
-                  </code>
-                </div>
-                <div>
-                  <p className="text-[13px] font-medium text-text">
-                    {i18nT('components.kiroPrerequisiteGate.sign_in_sso_label')}
-                  </p>
-                  <code className="mt-1.5 inline-block rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-[13px] text-text">
-                    {status.sso_login_command}
-                  </code>
-                  <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
-                    {i18nT('components.kiroPrerequisiteGate.sign_in_sso_hint')}
+                  </CopyCommand>
+                  <div>
+                    <CopyCommand command={status.sso_login_command}>
+                      {i18nT('components.kiroPrerequisiteGate.sign_in_sso_label')}
+                    </CopyCommand>
+                    <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
+                      {i18nT('components.kiroPrerequisiteGate.sign_in_sso_hint')}
+                    </p>
+                  </div>
+                  <p className="text-[12px] leading-relaxed text-muted">
+                    {i18nT('components.kiroPrerequisiteGate.sign_in_method_note')}
                   </p>
                 </div>
-                <p className="text-[12px] leading-relaxed text-muted">
-                  {i18nT('components.kiroPrerequisiteGate.sign_in_method_note')}
-                </p>
-              </div>
-            )}
-          </Card>
+              )}
+            </Card>
 
-          <div className="flex items-center justify-between gap-4 border-t border-border pt-5">
-            <p className="text-[13px] text-muted" aria-live="polite">
-              {status.installed
-                ? i18nT('components.kiroPrerequisiteGate.kiro_cli_is_installed_finish_signing_in_to_conti')
-                : i18nT('components.kiroPrerequisiteGate.kiro_cli_is_required_on_the_gateway_host', { platform })}
-            </p>
-            <SendBtn
-              type="button"
-              className="inline-flex items-center gap-1.5"
-              disabled={statusQuery.isFetching}
-              onClick={retryStatus}
-            >
-              <RefreshCw className={`lucide-inline ${statusQuery.isFetching ? 'animate-spin' : ''}`} />
-              {i18nT('components.kiroPrerequisiteGate.check_again')}
-            </SendBtn>
-          </div>
+            <div className="flex items-center justify-between gap-4 border-t border-border pt-5">
+              <p className="text-[13px] text-muted" aria-live="polite">
+                {status.installed
+                  ? i18nT('components.kiroPrerequisiteGate.kiro_cli_is_installed_finish_signing_in_to_conti')
+                  : i18nT('components.kiroPrerequisiteGate.kiro_cli_is_required_on_the_gateway_host', { platform })}
+              </p>
+              <SendBtn
+                type="button"
+                className="inline-flex items-center gap-1.5"
+                disabled={statusQuery.isFetching}
+                onClick={retryStatus}
+              >
+                <RefreshCw className={`lucide-inline ${statusQuery.isFetching ? 'animate-spin' : ''}`} />
+                {i18nT('components.kiroPrerequisiteGate.check_again')}
+              </SendBtn>
+            </div>
+          </>}
         </>
     </SetupShell>
   )

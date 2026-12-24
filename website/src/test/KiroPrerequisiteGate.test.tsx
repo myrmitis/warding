@@ -97,7 +97,7 @@ describe('KiroPrerequisiteGate', () => {
       <KiroPrerequisiteGate><div>Dashboard loaded</div></KiroPrerequisiteGate>,
     )
 
-    await screen.findByText(/docks ACP coding agents/)
+    await screen.findByText(/To connect a CLI directly to Warding/)
     // Cold mount has no cached status, so it reads the latch.
     expect(vi.mocked(api.kiroPrerequisite).mock.calls[0][0]).toBe(false)
 
@@ -144,7 +144,7 @@ describe('KiroPrerequisiteGate', () => {
       <KiroPrerequisiteGate><div>Dashboard loaded</div></KiroPrerequisiteGate>,
     )
 
-    expect(await screen.findByText(/docks ACP coding agents/)).toBeInTheDocument()
+    expect(await screen.findByText(/To connect a CLI directly to Warding/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
     expect(await screen.findByText('Dashboard loaded')).toBeInTheDocument()
   })
@@ -176,19 +176,19 @@ describe('KiroPrerequisiteGate', () => {
       <KiroPrerequisiteGate><div>Dashboard loaded</div></KiroPrerequisiteGate>,
     )
 
-    expect(await screen.findByText(/docks ACP coding agents/)).toBeInTheDocument()
+    expect(await screen.findByText(/To connect a CLI directly to Warding/)).toBeInTheDocument()
     expect((await screen.findAllByText(/Windows gateway host/)).length).toBeGreaterThan(0)
 
-    const setupLink = screen.getByRole('link', { name: /Open Kiro CLI setup/ })
+    const setupLink = screen.getByRole('link', { name: /Open CLI setup/ })
     expect(setupLink).toHaveAttribute('href', 'https://kiro.dev/cli/')
     expect(setupLink).toHaveAttribute('target', '_blank')
     expect(setupLink).toHaveAttribute('rel', expect.stringContaining('noopener'))
     expect(screen.queryByRole('button', { name: /Install Kiro CLI/ })).not.toBeInTheDocument()
     // No sign-in action exists at all — the user signs in with Kiro CLI.
-    expect(screen.queryByRole('button', { name: 'Sign in to Kiro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sign in to the CLI' })).not.toBeInTheDocument()
   })
 
-  it('tells an installed-but-signed-out CLI to sign in via Kiro CLI', async () => {
+  it('offers both sign-in commands for an installed, signed-out CLI', async () => {
     // Any Kiro CLI that runs is usable regardless of install source, so this
     // state must show the sign-in instruction and the exact command — and no
     // action that would sign the user in on their behalf.
@@ -201,22 +201,23 @@ describe('KiroPrerequisiteGate', () => {
       <KiroPrerequisiteGate><div>Dashboard loaded</div></KiroPrerequisiteGate>,
     )
 
-    expect(await screen.findByText(/Sign in with Kiro CLI on the gateway host/))
+    expect(await screen.findByText(/Sign in with the CLI on the gateway host/))
       .toBeInTheDocument()
-    // The command is rendered verbatim so it can be copied and typed.
-    expect(screen.getByText('kiro-cli login').tagName).toBe('CODE')
+    const { copyToClipboard } = await import('../utils/clipboard')
+    fireEvent.click(screen.getByRole('button', { name: /Personal account/ }))
+    expect(copyToClipboard).toHaveBeenCalledWith('kiro-cli login')
     // Both tiers are offered, each under a label naming which account it signs
     // into. The sign-in page presents a free Builder ID as a peer of
     // organization SSO, so a gate that showed only the bare command would let an
     // SSO user authenticate into the wrong tier and discover it later as
     // missing models.
-    expect(screen.getByText('kiro-cli login --use-device-flow --license pro').tagName)
-      .toBe('CODE')
+    fireEvent.click(screen.getByRole('button', { name: /Organization SSO/ }))
+    expect(copyToClipboard).toHaveBeenCalledWith('kiro-cli login --use-device-flow --license pro')
     expect(screen.getByText(/Personal account/)).toBeInTheDocument()
     expect(screen.getByText(/Organization SSO/)).toBeInTheDocument()
-    // The only action is a re-check.
+    // Sign-in is not executed by the dashboard.
     expect(screen.getByRole('button', { name: /Check again/ })).toBeEnabled()
-    expect(screen.queryByRole('button', { name: 'Sign in to Kiro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sign in to the CLI' })).not.toBeInTheDocument()
     expect(screen.queryByText(/unverified executable/)).not.toBeInTheDocument()
   })
 
@@ -229,11 +230,10 @@ describe('KiroPrerequisiteGate', () => {
       <KiroPrerequisiteGate><div>Dashboard loaded</div></KiroPrerequisiteGate>,
     )
 
-    await screen.findByText(/Sign in with Kiro CLI on the gateway host/)
+    await screen.findByText(/Sign in with the CLI on the gateway host/)
     expect(api).not.toHaveProperty('loginKiroPrerequisite')
     expect(screen.queryByRole('link', { name: /Open Kiro sign-in page/ })).not.toBeInTheDocument()
-    // Only the two step cards' own affordances: the setup link is gone once the
-    // CLI is found, leaving exactly one control — Check again.
+    // The gateway can only be rechecked, not signed in on the user’s behalf.
     const buttons = screen.getAllByRole('button').map(b => b.textContent || '')
     expect(buttons.filter(t => /Check again/.test(t))).toHaveLength(1)
   })
@@ -249,7 +249,7 @@ describe('KiroPrerequisiteGate', () => {
     )
 
     expect(await screen.findByText(/gateway owner needs to finish setup/)).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Open Kiro CLI setup/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Open CLI setup/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled()
   })
 
@@ -272,13 +272,13 @@ describe('KiroPrerequisiteGate', () => {
       expect(screen.getByText(/Sign in required/)).toBeInTheDocument()
       expect(screen.getByText(/predates the configured owner/)).toBeInTheDocument()
       expect(screen.queryByText(/gateway owner needs to finish setup/)).not.toBeInTheDocument()
-      expect(screen.queryByText(/Ask the .* owner to install/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Ask the .* owner to connect an agent/)).not.toBeInTheDocument()
       // "Check again" cannot succeed until sign-in, so the state carries no
       // retry affordance — the banner is the single action.
       expect(screen.queryByRole('button', { name: 'Check again' })).not.toBeInTheDocument()
       // Clearing the banner flips the whole surface back to the setup copy.
       window.dispatchEvent(new CustomEvent('mc-auth-cleared'))
-      expect(await screen.findByText(/Ask the .* owner to install/)).toBeInTheDocument()
+      expect(await screen.findByText(/Ask the .* owner to connect an agent/)).toBeInTheDocument()
       expect(screen.getByText(/gateway owner needs to finish setup/)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled()
     } finally {
@@ -324,7 +324,7 @@ describe('KiroPrerequisiteGate', () => {
     await rendered.queryClient.invalidateQueries({ queryKey: ['kiro-prerequisite'] })
 
     expect(screen.getByText('Dashboard loaded')).toBeInTheDocument()
-    expect(screen.queryByText('We could not check Kiro CLI.')).not.toBeInTheDocument()
+    expect(screen.queryByText('We could not check the CLI.')).not.toBeInTheDocument()
   })
 
   it('blocks an ESTABLISHED install when the agent specs are missing', async () => {
@@ -377,7 +377,7 @@ describe('KiroPrerequisiteGate', () => {
     )
 
     expect(
-      await screen.findByText("Kiro CLI will not load Warding's agent specs"),
+      await screen.findByText("The CLI will not load Warding's agent specs"),
     ).toBeInTheDocument()
     expect(screen.queryByText('Dashboard loaded')).not.toBeInTheDocument()
     // Exact match on the list entry: the reason below also contains the filename
@@ -406,7 +406,7 @@ describe('KiroPrerequisiteGate', () => {
       <KiroPrerequisiteGate><div>Dashboard loaded</div></KiroPrerequisiteGate>,
     )
 
-    const note = await screen.findByText(/Check again asks Kiro CLI to load the specs again/)
+    const note = await screen.findByText(/Check again asks the CLI to load the specs again/)
     expect(note).toHaveTextContent('does not rewrite them')
     // The leading cause is a kiro-cli upgrade, which re-checking cannot fix, so
     // both remedies must be present as their own lines rather than buried.
@@ -439,7 +439,7 @@ describe('KiroPrerequisiteGate', () => {
       await screen.findByText("Warding's agent specs are not installed"),
     ).toBeInTheDocument()
     expect(
-      screen.queryByText("Kiro CLI will not load Warding's agent specs"),
+      screen.queryByText("The CLI will not load Warding's agent specs"),
     ).not.toBeInTheDocument()
   })
 
@@ -458,8 +458,8 @@ describe('KiroPrerequisiteGate', () => {
       <KiroPrerequisiteGate><div>Dashboard loaded</div></KiroPrerequisiteGate>,
     )
 
-    const hint = await screen.findByText(/kiro-cli diagnostic reports nothing/)
-    expect(hint).toHaveTextContent('kiro-cli launch')
+    const hint = await screen.findByText(/Diagnostics cannot report results/)
+    expect(hint).toHaveTextContent('start the CLI app first')
     expect(hint).toHaveTextContent('not the cause')
   })
 
@@ -617,7 +617,7 @@ describe('KiroPrerequisiteGate', () => {
 
     expect(await screen.findByText('Dashboard loaded')).toBeInTheDocument()
     expect(screen.queryByText('Warding needs Kiro sign-in.')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Sign in to Kiro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sign in to the CLI' })).not.toBeInTheDocument()
     expect(screen.queryByText('kiro-cli login')).not.toBeInTheDocument()
     // Nothing is paused: no gate chrome of any kind renders over the app.
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
@@ -641,7 +641,7 @@ describe('KiroPrerequisiteGate', () => {
     expect(await screen.findByText('Dashboard loaded')).toBeInTheDocument()
     expect(screen.queryByText('The gateway owner needs to finish setup.'))
       .not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Sign in to Kiro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sign in to the CLI' })).not.toBeInTheDocument()
   })
 
   it('still shows the owner-restore screen to a non-owner on a genuine first run', async () => {
@@ -745,7 +745,7 @@ describe('KiroPrerequisiteGate', () => {
       <KiroPrerequisiteGate><div>Dashboard loaded</div></KiroPrerequisiteGate>,
     )
 
-    expect(await screen.findByText('We could not check Kiro CLI.')).toBeInTheDocument()
+    expect(await screen.findByText('We could not check the CLI.')).toBeInTheDocument()
     expect(screen.getByText(/Probe failed/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
     expect(screen.queryByText('Dashboard loaded')).not.toBeInTheDocument()
@@ -798,7 +798,7 @@ describe('KiroPrerequisiteGate', () => {
 
     expect(await screen.findByText('Dashboard loaded')).toBeInTheDocument()
     expect(screen.queryByText('Warding is almost ready.')).not.toBeInTheDocument()
-    expect(screen.queryByText('We could not check Kiro CLI.')).not.toBeInTheDocument()
+    expect(screen.queryByText('We could not check the CLI.')).not.toBeInTheDocument()
   })
 
   it('leaves a returning user fully unblocked when the status is unusable', async () => {
@@ -815,7 +815,7 @@ describe('KiroPrerequisiteGate', () => {
     )
 
     expect(await screen.findByText('Dashboard loaded')).toBeInTheDocument()
-    expect(screen.queryByText('Could not check Kiro CLI.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Could not check the CLI.')).not.toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.queryByText('Warding is almost ready.')).not.toBeInTheDocument()
   })
@@ -829,7 +829,7 @@ describe('KiroPrerequisiteGate', () => {
       <KiroPrerequisiteGate><div>Dashboard loaded</div></KiroPrerequisiteGate>,
     )
 
-    expect(await screen.findByText('We could not check Kiro CLI.')).toBeInTheDocument()
+    expect(await screen.findByText('We could not check the CLI.')).toBeInTheDocument()
     expect(screen.getByText(/returned no prerequisite status/)).toBeInTheDocument()
     expect(screen.queryByText('Dashboard loaded')).not.toBeInTheDocument()
   })
@@ -882,7 +882,7 @@ describe('KiroPrerequisiteGate', () => {
     )
 
     expect(
-      await screen.findByText('Kiro CLI is installed but could not be verified'),
+      await screen.findByText('The CLI is installed but could not be verified'),
     ).toBeInTheDocument()
     expect(screen.getByText(/provides no OS-level sandbox/)).toBeInTheDocument()
     // The technical reason names the failing step, so it is shown verbatim.
@@ -891,7 +891,7 @@ describe('KiroPrerequisiteGate', () => {
     ).toBeInTheDocument()
     // No install/sign-in dead ends, and the dashboard stays withheld.
     expect(screen.queryByRole('button', { name: 'Install Kiro CLI' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Sign in to Kiro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sign in to the CLI' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled()
     expect(screen.queryByText('Dashboard loaded')).not.toBeInTheDocument()
   })
@@ -1125,7 +1125,7 @@ describe('KiroPrerequisiteGate', () => {
 
     expect(await screen.findByText('Dashboard loaded')).toBeInTheDocument()
     expect(
-      screen.queryByText('Kiro CLI is installed but could not be verified'),
+      screen.queryByText('The CLI is installed but could not be verified'),
     ).not.toBeInTheDocument()
   })
 

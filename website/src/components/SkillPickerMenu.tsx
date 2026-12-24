@@ -5,6 +5,7 @@ import { Lock, Sparkles } from 'lucide-react'
 import { api } from '../api/client'
 import { useListKeyboardNav } from '../hooks/useListKeyboardNav'
 import { menuGeometry, bottomUpOrder } from '../lib/pickerMenu'
+import { skillKeyLabel, skillSourceLabel } from '../lib/skillLabels'
 import { skillsCacheStaleTime } from '../lib/skillsCache'
 import type { SendMode } from '../pages/chat/ChatSettings'
 
@@ -204,7 +205,7 @@ export default function SkillPickerMenu({
             key={s.key || s.name}
             ref={el => { itemRefs.current[i] = el }}
             className={`w-full text-left px-3 py-2 flex items-center gap-3 cursor-pointer transition-colors ${i === selected ? 'bg-accent-subtle text-text' : 'text-muted hover:bg-bg-hover hover:text-text'}`}
-            title={s.key}
+            title={skillKeyLabel(s.key || s.name)}
             onMouseEnter={() => setSelected(i)}
             onMouseDown={e => {
               e.preventDefault()
@@ -218,7 +219,7 @@ export default function SkillPickerMenu({
             <div className="flex-1 min-w-0">
               <div className={`text-[13px] font-mono font-semibold truncate ${gated ? 'text-muted' : ''}`}>${leaf}</div>
               <div className="text-[11px] text-muted truncate">
-                {gated ? i18nT('components.skillPickerMenu.trust_needed_hint') : (s.description || s.key)}
+                {gated ? i18nT('components.skillPickerMenu.trust_needed_hint') : (s.description || skillKeyLabel(s.key || s.name))}
               </div>
             </div>
             {gated
@@ -228,7 +229,7 @@ export default function SkillPickerMenu({
                 </span>
               )
               : s.source && s.source !== 'warding' && (
-                <span className="text-[10px] text-muted shrink-0 whitespace-nowrap uppercase tracking-wide">{s.source}</span>
+                <span className="text-[10px] text-muted shrink-0 whitespace-nowrap uppercase tracking-wide">{skillSourceLabel(s.source)}</span>
               )}
           </div>
         )

@@ -248,7 +248,7 @@ function CreditUsage({ usage }: { usage: KiroAccountUsage }) {
 
   return (
     <div className="flex flex-col gap-3">
-      {usage.plan && <DetailRow label={i18nT('app.plan')} value={usage.plan} />}
+      {usage.plan && <DetailRow label={i18nT('app.plan')} value={usage.plan.replace(/^kiro\s+/i, '')} />}
       <div>
         <div className="mb-2 flex items-baseline gap-2">
           <span className="text-2xl font-bold text-text">{fmtNumber(usage.used)}</span>

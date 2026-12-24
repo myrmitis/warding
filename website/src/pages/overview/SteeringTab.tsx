@@ -43,6 +43,10 @@ const WORKSPACE_SCOPE_LABEL_KEY: Record<'set' | 'none' | 'ambiguous', string> = 
   ambiguous: 'pages.overview.steeringTab.workspace_scope_project_conflict',
 }
 
+function steeringScope(path: string): string {
+  return path.replace(/[\\/]\.kiro[\\/]steering(?:[\\/]|$)/, '/').replace(/(.)\/$/, '$1')
+}
+
 /** Catalog KEY for the sentence under the Scope select that says what to DO
  *  about an unavailable workspace scope. `set` has its own line naming the
  *  directory the file will land in, so the dialog always states its target. */
@@ -165,15 +169,8 @@ export default function SteeringTab() {
   })
   const files = useMemo(() => data?.files ?? [], [data])
   const roots = useMemo(() => data?.roots ?? [], [data])
-  /** Parent of the global steering root, for the "Writes to …" hint.
-   *
-   *  Taken from the listing's own `roots` rather than assumed, and the trailing
-   *  `/.kiro/steering` is stripped because the catalog string supplies that
-   *  suffix itself. The `~` fallback only applies before the first response. */
-  const globalHintPath = useMemo(() => {
-    const userRoot = roots.find(r => r.source === 'user')?.path
-    return (userRoot ?? '~/.kiro/steering').replace(/\/\.kiro\/steering$/, '')
-  }, [roots])
+  // Show scope in the dashboard, but keep the exact path for file operations.
+  const globalHintPath = steeringScope(roots.find(r => r.source === 'user')?.path ?? '~')
   const project = data?.project ?? ''
   /** `project` alone cannot distinguish "none set" from "chats disagree"; fall
    *  back to inferring it so an older backend still renders a sane label. */
@@ -261,6 +258,7 @@ export default function SteeringTab() {
   }, [files, filter])
 
   const selected = useMemo(() => files.find(f => f.key === selectedKey) ?? null, [files, selectedKey])
+  const selectedRoot = selected && roots.find(r => r.source === selected.source)
 
   // Narrow viewport shows one pane at a time; a desktop shows both.
   const { isMobile, showList, showDetail, openDetail, closeDetail } = useListDetailView()
@@ -316,7 +314,7 @@ export default function SteeringTab() {
     )
   }
 
-  const rootHint = roots.map(r => r.path).join('  ·  ')
+  const rootHint = roots.map(r => steeringScope(r.path)).join('  ·  ')
 
   return (<>
     <Modal
@@ -475,7 +473,7 @@ export default function SteeringTab() {
         <EmptyState
           icon={<Compass className="lucide-inline" />}
           title={i18nT('pages.overview.steeringTab.no_steering_files_yet')}
-          subtitle={i18nT('pages.overview.steeringTab.steering_files_looked_in', { path: rootHint || '~/.kiro/steering' })}
+          subtitle={i18nT('pages.overview.steeringTab.steering_files_looked_in', { path: rootHint || globalHintPath })}
         />
       ) : (
         <div className={PANE_SHELL_CLASS}>
@@ -505,10 +503,9 @@ export default function SteeringTab() {
                     <span className="text-[11px] px-1.5 py-[1px] rounded-full bg-bg-elevated text-muted border border-border font-bold shrink-0">
                       {sourceLabel(selected.source)}
                     </span>
-                    {/* The absolute path is reference detail, not identity: it
-                        never fits beside the name on a phone and would push the
-                        actions off the row. */}
-                    {!isMobile && <span className="text-[11px] text-muted font-mono truncate">{selected.path}</span>}
+                    {!isMobile && selectedRoot && (
+                      <span className="text-[11px] text-muted font-mono truncate">{steeringScope(selectedRoot.path)}</span>
+                    )}
                   </div>
                   <div className="flex gap-2 shrink-0">
                     {editing ? (<>
