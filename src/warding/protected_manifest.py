@@ -258,6 +258,16 @@ LEAVES: tuple[ProtectedLeaf, ...] = (
 # ── Tool-gate view ──
 
 
+def external_skill_policies() -> tuple[str, ...]:
+    """The operator's required revocations file and its optional publisher blocklist."""
+    configured = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
+    if not configured or not os.path.isabs(configured):
+        return ()
+    required = os.path.normpath(configured)
+    sibling = os.path.join(os.path.dirname(required), "blocked-sources.json")
+    return (required,) if required == sibling else (required, sibling)
+
+
 def tool_gate_leaves() -> list[str]:
     """Literal data-home leaves for the tool gate's read+write block list."""
     return [leaf.path for leaf in LEAVES if not leaf.is_wildcard]

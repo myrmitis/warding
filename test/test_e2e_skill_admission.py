@@ -213,3 +213,99 @@ async def test_failed_update_restores_all_previous_files(catalog, monkeypatch):
         assert (await client.post(INSTALL, json=REQUEST)).status == 200
         assert note.read_bytes() == b"Updated"
         assert not list(catalog.folder.parent.glob(".review-*"))
+
+
+@pytest.mark.parametrize("trigger", [False, True], ids=["always", "triggered"])
+async def test_gateway_checks_public_bodies_off_loop_each_turn(
+    catalog, tmp_path, monkeypatch, trigger
+):
+    from unittest.mock import AsyncMock, Mock
+
+    from warding.config.loader import SkillsConfig, WardingConfig
+    from warding.context import ContextBuilder
+    from warding.dashboard.handlers import hooks, usage
+    from warding.memory import MemoryStore
+    from warding.providers.base import EVENT_COMPLETE
+
+    mode = b"triggers: zebra quokka" if trigger else b"always: true"
+    catalog.files["SKILL.md"] = b"---\nname: demo\n" + mode + b"\n---\nReviewed procedure"
+    catalog.approve()
+    async with TestClient(TestServer(catalog.app)) as client:
+        assert (await client.post(INSTALL, json=REQUEST)).status == 200
+
+    prompts_seen = []
+
+    async def stream(prompt):
+        prompts_seen.append(prompt)
+        yield SimpleNamespace(kind=EVENT_COMPLETE)
+
+    sessions = SimpleNamespace(
+        get_or_create=AsyncMock(return_value=(SimpleNamespace(stream=stream), True, False)),
+        record_success=Mock(),
+    )
+    loader = SkillsLoader(
+        skills_path=skills_dir(),
+        install_builtins=False,
+        config=WardingConfig(skills=SkillsConfig(max_triggered=1)),
+    )
+    monkeypatch.setattr("warding.context._memory_stores", {})
+    builder = ContextBuilder(memory=MemoryStore(workspace=tmp_path / "ws"), skills=loader)
+    state = SimpleNamespace(sessions=sessions, context_builder=builder)
+    monkeypatch.setattr(usage, "persist_token_record_async", AsyncMock())
+    verification_threads = []
+    verify = skill_admission.verified_body
+
+    def record_verification(*args, **kwargs):
+        verification_threads.append(threading.get_ident())
+        return verify(*args, **kwargs)
+
+    monkeypatch.setattr(skill_admission, "verified_body", record_verification)
+    for attempt in range(2):
+        if attempt:
+            (catalog.folder / "assets/note.txt").write_bytes(b"changed")
+        verification_threads.clear()
+        await hooks._run_hook_inner(state, f"hook:demo-{attempt}", "zebra quokka", None)
+        assert verification_threads and threading.get_ident() not in verification_threads
+    assert "Reviewed procedure" in prompts_seen[0]
+    assert "Reviewed procedure" not in prompts_seen[1]
+
+
+async def test_blocked_publishers_override_approved_pins_before_download(catalog, monkeypatch):
+    def forbidden_download(*args):
+        pytest.fail("must refuse before contacting a publisher")
+
+    monkeypatch.setattr(skill_admission, "download_commit", forbidden_download)
+    baseline = Path(skill_admission.__file__).with_name("blocked-sources.json")
+    data = baseline.read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(data).hexdigest() == (
+        "c4a58d677bc299d5eec088b5cb79a6a6cf8249d8458ce82f2a039487357366f0"
+    )
+    for publisher in json.loads(data)["sources"]:
+        source = publisher.upper() + "/demo"
+        catalog.approve(source=source)
+        with pytest.raises(skill_admission.Refused, match="blocked_publisher"):
+            skill_admission.fetch_reviewed(KEY, source)
+
+
+async def test_live_publisher_policy_applies_to_installed_and_new_skills(
+    catalog, monkeypatch, tmp_path
+):
+    local = tmp_path / ".agents" / "trust" / "blocked-sources.json"
+    local.parent.mkdir(parents=True)
+    extra = tmp_path / "revoked.json"
+    extra.write_text(json.dumps({"version": 1, "skills": [], "digests": []}))
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(extra))
+    async with TestClient(TestServer(catalog.app)) as client:
+        assert (await client.post(INSTALL, json=REQUEST)).status == 200
+        for policy in (local, extra.with_name("blocked-sources.json")):
+            policy.write_text(json.dumps({"version": 1, "sources": ["Example/TOOLS.git"]}))
+            assert (await client.post(INSTALL, json=REQUEST)).status == 403
+            assert (await client.get(DETAIL)).status == 404
+            policy.write_text(json.dumps({"version": 1, "sources": ["other/tools"]}))
+            assert (await client.get(DETAIL)).status == 200
+            policy.unlink()
+            assert (await client.get(DETAIL)).status == 404
+            policy.write_text(json.dumps({"version": 1, "sources": ["bad"]}))
+            assert (await client.get(DETAIL)).status == 404
+            policy.write_text(json.dumps({"version": 1, "sources": []}))
+            assert (await client.get(DETAIL)).status == 200

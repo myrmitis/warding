@@ -19,8 +19,11 @@ import tempfile
 import zipfile
 import zlib
 from dataclasses import dataclass
+from functools import lru_cache
+from importlib.resources import files as package_files
 from pathlib import Path, PureWindowsPath
 
+from warding import protected_manifest
 from warding.config.paths import config_dir
 from warding.platform_compat import is_link_or_junction
 from warding.skill_providers.skillsh import download_commit
@@ -43,6 +46,7 @@ _SOURCE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}")
 _SHA256 = re.compile("[0-9a-f]{64}")
 _COMMIT = re.compile("[0-9a-f]{40}")
 _MANIFEST = "SKILL.md"
+_BLOCKLIST = "blocked-sources.json"
 # A standalone home may have no shared policy. Once present, its disappearance
 # must not erase the gateway's knowledge that this home participates.
 _OBSERVED_SHARED_POLICIES: set[Path] = set()
@@ -157,6 +161,50 @@ class Pin:
     path: str
 
 
+def _publisher_id(source: str) -> str:
+    return source.casefold().removesuffix(".git")
+
+
+@lru_cache(maxsize=1)
+def _bundled_publishers() -> frozenset[str]:
+    """The installed baseline is immutable. Read live policy separately on every check."""
+    try:
+        raw = package_files("warding").joinpath(_BLOCKLIST).read_bytes()
+    except OSError as exc:
+        raise Refused("missing_publisher_baseline") from exc
+    if hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest() != (
+        "c4a58d677bc299d5eec088b5cb79a6a6cf8249d8458ce82f2a039487357366f0"
+    ):
+        raise Refused("invalid_publisher_baseline")
+    return frozenset(_publisher_id(item) for item in json.loads(raw)["sources"])
+
+
+def _check_publisher(origin: str) -> None:
+    publisher = _publisher_id(origin.rsplit(REGISTRY_SEPARATOR, 1)[0])
+    if publisher in _bundled_publishers():
+        raise Refused("blocked_publisher")
+    paths = {Path.home() / ".agents" / "trust" / _BLOCKLIST}
+    paths.update(Path(item) for item in protected_manifest.external_skill_policies()[1:])
+    for path in paths:
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            if path in _OBSERVED_SHARED_POLICIES:
+                raise Refused("missing_publisher_policy") from None
+            continue
+        except OSError as exc:
+            raise Refused("unreadable_publisher_policy") from exc
+        _OBSERVED_SHARED_POLICIES.add(path)
+        sources = _policy(path).get("sources")
+        if not isinstance(sources, list):
+            raise Refused("invalid_publisher_policy")
+        for item in sources:
+            if not isinstance(item, str) or not valid_source(item + "/skill"):
+                raise Refused("invalid_publisher_policy")
+            if _publisher_id(item) == publisher:
+                raise Refused("blocked_publisher")
+
+
 def check_pin(key: str, revoked: Revocations, source: str | None = None) -> Pin:
     """A slug binds exactly one publisher, source skill, reviewed commit and tree."""
     if (
@@ -174,6 +222,7 @@ def check_pin(key: str, revoked: Revocations, source: str | None = None) -> Pin:
         raise Refused("invalid_or_revoked_source")
     if source is not None and source != origin:
         raise Refused("source_changed")
+    _check_publisher(origin)
     if not isinstance(commit, str) or not _COMMIT.fullmatch(commit):
         raise Refused("invalid_commit")
     if not isinstance(digest, str) or not _SHA256.fullmatch(digest) or digest in revoked.digests:

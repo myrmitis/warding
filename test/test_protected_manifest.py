@@ -408,7 +408,8 @@ def test_skill_policy_shell_checks_follow_directory_changes(monkeypatch, tmp_pat
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     external = tmp_path / "operator policy" / "extra.json"
     monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
-    for path in (tmp_path / ".agents" / "trust" / "revoked.json", external):
+    blocklist = external.with_name("blocked-sources.json")
+    for path in (tmp_path / ".agents" / "trust" / "revoked.json", external, blocklist):
         assert security.is_sensitive_write_path(str(path))
         assert not security.is_sensitive_path(str(path))
 
@@ -431,6 +432,8 @@ def test_skill_policy_shell_checks_follow_directory_changes(monkeypatch, tmp_pat
         "sh -c 'cd ~/.agents && rm -rf trust'",
         f'cd "{external.parent}" && printf x >extra.json',
         f'cd "{external.parent}" && rm ./extra.json',
+        f'cd "{external.parent}" && printf x >blocked-sources.json',
+        f'rm "{blocklist}"',
     ):
         assert security.is_sensitive_bash_command(command), command
     for command in (
@@ -440,6 +443,8 @@ def test_skill_policy_shell_checks_follow_directory_changes(monkeypatch, tmp_pat
         "cd ~/.agents && cat README.md",
         "cd ~/.agents && printf x > trusted.txt",
         f'cd "{external.parent}" && printf x >extra.json.notes',
+        f'cd "{external.parent}" && printf x >blocked-sources.json.notes',
+        f'printf x >"{blocklist}.notes"',
     ):
         assert not security.is_sensitive_bash_command(command), command
 
@@ -452,14 +457,15 @@ def test_skill_trust_sources_are_readable_and_sealed(mode, monkeypatch, tmp_path
     external = tmp_path / "operator policy" / "extra.json"
     pin = Path(config_dir()) / "skillsh-policy.json"
     monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
-    for path in (shared / "revoked.json", external, pin):
+    blocklist = external.with_name("blocked-sources.json")
+    for path in (shared / "revoked.json", external, blocklist, pin):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("policy", encoding="utf-8")
 
     profile = sandbox._build_seatbelt_profile(mode)
     script = sandbox._build_launcher_script(mode)
     compile(script, "sandbox-launcher", "exec")
-    for target in (shared, external, pin):
+    for target in (shared, external, blocklist, pin):
         escaped = sandbox._sbpl_string(str(target))
         assert f'(deny file-write* (subpath "{escaped}"))' in profile
         assert f'(deny file-read* (subpath "{escaped}"))' not in profile
@@ -473,7 +479,7 @@ def test_skill_trust_sources_are_readable_and_sealed(mode, monkeypatch, tmp_path
     # Exercise the real launcher where the host supports user namespaces.
     if sys.platform != "linux" or not sandbox.userns_available():
         return
-    protected = [str(p) for p in (shared, shared / "revoked.json", external, pin)]
+    protected = [str(p) for p in (shared, shared / "revoked.json", external, blocklist, pin)]
     spec = json.dumps({"hidden": [], "readonly": protected, "trust_parents": parents})
     run = subprocess.run(
         [sys.executable, "-c", script, sys.executable, "-c", _CHILD, str(tmp_path), spec],
@@ -578,6 +584,43 @@ def test_skill_trust_bulk_writes_only_fence_destinations(monkeypatch, tmp_path):
         "rsync -a ~/.agents/ ./backup/",
         "cd ~/project && tar -xf archive.tar",
         f'unzip archive.zip -d "{external.parent}/docs"',
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+
+
+def test_bulk_options_keep_destination_text_separate_from_switches(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    parent = tmp_path / "operatordata"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(parent / "extra.json"))
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    for command in (
+        "unzip -oqd$HOME bundle.zip",
+        "unzip -oqd ~/.agents bundle.zip",
+        "unzip bundle.zip -qqod~/.agents",
+        "unzip -o -qd../operatordata bundle.zip",
+        "cd ~ && unzip -oqdoperatordata bundle.zip",
+        "unzip -P demo -oqd$HOME bundle.zip",
+        "cp -rt$HOME tree",
+        "cp -avt~/.agents tree",
+        "cp -r --target-dir ~/.agents tree",
+        "cp --recurs tree ~/.agents",
+        "cp -r -- tree ~/.agents",
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        "unzip -oqd$HOME/project bundle.zip",
+        "unzip -oqd ~/.agents/skills bundle.zip",
+        "cd ~ && unzip -oqdproject bundle.zip",
+        "cd ~ && unzip -ql bundle.zip",
+        "unzip -p bundle.zip readme",
+        "cp -rt$HOME/project tree",
+        "cp -at ~/.agents/skills tree",
+        "cp -t ~/.agents report.txt",
+        "cp -r --target-dir=~/project ~/.agents",
+        "rsync --dry-run -a files/ ~/.agents",
     ):
         assert not security.is_sensitive_bash_command(command), command
 
@@ -744,8 +787,25 @@ def test_linux_child_never_initializes_external_revocations(monkeypatch, tmp_pat
     external = tmp_path / "operator policy" / "extra.json"
     monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
     run = _linux_policy_child(tmp_path)
-    assert run.returncode != 0 and "required skill policy missing" in run.stderr
+    assert run.returncode != 0 and "sandbox: BLOCKED — required skill policy missing" in run.stderr
     assert not external.parent.exists() and not (tmp_path / "ok").exists()
+
+
+def test_linux_child_accepts_absent_external_blocklist_without_creating_it(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("WARDING_HOME", str(tmp_path / "gateway"))
+    external = tmp_path / "policies" / "revoked.json"
+    external.parent.mkdir()
+    external.write_text('{"version":1,"skills":[],"digests":[]}')
+    blocklist = external.with_name("blocked-sources.json")
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    run = _linux_policy_child(tmp_path, readonly=[external], parents=[external.parent])
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout.strip().splitlines()[-1])["write"][str(external)] == "denied"
+    assert not blocklist.exists()
+    blocklist.symlink_to(external)
+    run = _linux_policy_child(tmp_path)
+    assert run.returncode != 0 and "sandbox: BLOCKED — unsafe skill policy mountpoint" in run.stderr
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux mountpoint validation")

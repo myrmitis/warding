@@ -1449,9 +1449,7 @@ def _skill_pin_targets(home: str) -> list[str]:
 def _skill_trust_targets(home: str) -> list[str]:
     """Keep the revocation sources and approved pins readable for monitoring."""
     targets = [os.path.join(home, ".agents", "trust")]
-    shared = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
-    if shared and os.path.isabs(shared):
-        targets.append(os.path.normpath(shared))
+    targets.extend(protected_manifest.external_skill_policies())
     targets.extend(_skill_pin_targets(home))
     return list(dict.fromkeys(targets))
 
@@ -1459,9 +1457,9 @@ def _skill_trust_targets(home: str) -> list[str]:
 def _skill_trust_parents(home: str) -> list[str]:
     """Fence the containing directory entry while leaving sibling files writable."""
     parents = [os.path.join(home, ".agents")]
-    shared = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
-    if shared and os.path.isabs(shared):
-        parent = os.path.dirname(os.path.normpath(shared))
+    external = protected_manifest.external_skill_policies()
+    if external:
+        parent = os.path.dirname(external[0])
         if parent != os.path.dirname(parent):
             parents.append(parent)
     return list(dict.fromkeys(parents))
@@ -1563,12 +1561,11 @@ def _build_launcher_script(
     )
 
     active_pin = str(config_dir() / "skillsh-policy.json")
-    external = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
-    inactive_pins = [
-        path
-        for path in _skill_pin_targets(home)
-        if path != active_pin and path != os.path.normpath(external or "")
+    external = protected_manifest.external_skill_policies()
+    optional_targets = [
+        path for path in _skill_pin_targets(home) if path != active_pin and path not in external
     ]
+    optional_targets.extend(external[1:])
 
     return f'''#!/usr/bin/env python3
 """Namespace sandbox launcher — spawned by Warding."""
@@ -1617,7 +1614,7 @@ SENSITIVE_DIRS = {dirs_json}
 SKILL_TRUST_TARGETS = {json.dumps(_skill_trust_targets(home))}
 SKILL_TRUST_ROOT = {json.dumps(os.path.join(home, ".agents", "trust"))}
 SKILL_ACTIVE_PIN = {json.dumps(active_pin)}
-SKILL_INACTIVE_PINS = {json.dumps(inactive_pins)}
+SKILL_OPTIONAL_TARGETS = {json.dumps(optional_targets)}
 SENSITIVE_FILES = {files_json}
 EXPOSE_FILES = {expose_json}
 ENV_PREFIXES = {env_prefixes_json}
@@ -1656,15 +1653,15 @@ def prepare_skill_targets():
         try:
             info = os.lstat(path)
         except FileNotFoundError:
-            if path in SKILL_INACTIVE_PINS:
-                continue  # Never initialize another edition's unused home.
-            sys.exit("sandbox: required skill policy missing; install it before launching")
+            if path in SKILL_OPTIONAL_TARGETS:
+                continue  # Never seed an operator directory or another edition's home.
+            sys.exit("sandbox: BLOCKED — required skill policy missing; install it before launching")
         if path == SKILL_TRUST_ROOT:
             valid = stat.S_ISDIR(info.st_mode)
         else:
             valid = stat.S_ISREG(info.st_mode) and info.st_nlink == 1
         if not valid:
-            sys.exit("sandbox: unsafe skill policy mountpoint")
+            sys.exit("sandbox: BLOCKED — unsafe skill policy mountpoint")
         targets.append(path)
     return targets
 
@@ -1724,20 +1721,23 @@ def main():
 
         # Private mount propagation
         if _libc.mount(None, b"/", None, _MS_REC | _MS_PRIVATE, None) != 0:
-            sys.exit("sandbox: cannot make mount namespace private")
+            sys.exit("sandbox: BLOCKED — cannot make mount namespace private")
 
         # A directory containing a mount can still be renamed. Make the
         # containing directory a mountpoint too, retaining its normal access
         # and any submounts. Only the policy targets below become read-only.
-        trust_targets = prepare_skill_targets()
+        try:
+            trust_targets = prepare_skill_targets()
+        except OSError as exc:
+            sys.exit(f"sandbox: BLOCKED — cannot prepare skill policies: errno {{exc.errno}}")
         parents = {{os.path.dirname(path) for path in trust_targets}}
         for parent in sorted(parents, key=len):
             if os.path.islink(parent):
-                sys.exit("sandbox: unsafe skill policy parent")
+                sys.exit("sandbox: BLOCKED — unsafe skill policy parent")
             if parent != os.path.dirname(parent):
                 target = os.fsencode(parent)
                 if _libc.mount(target, target, None, _MS_BIND | _MS_REC, None) != 0:
-                    sys.exit("sandbox: cannot anchor skill policy directory")
+                    sys.exit("sandbox: BLOCKED — cannot anchor skill policy directory")
 
         # Self-bind each trust target inside this child namespace.
         # Read-only mounts preserve access to policy data without exposing the
@@ -1757,7 +1757,7 @@ def main():
             flags = _MS_BIND | _MS_REMOUNT | _MS_RDONLY | keep
             if (_libc.mount(target, target, None, _MS_BIND, None) != 0
                     or _libc.mount(None, target, None, flags, None) != 0):
-                sys.exit(f"sandbox: cannot seal skill trust policy: errno {{ctypes.get_errno()}}")
+                sys.exit(f"sandbox: BLOCKED — cannot seal skill trust policy: errno {{ctypes.get_errno()}}")
 
         # Re-enter through the mounts if the inherited cwd was under a parent.
         os.chdir(os.getcwd())

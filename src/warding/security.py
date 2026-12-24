@@ -5897,6 +5897,15 @@ def _home_dir_targets(home_dirs: list[str]) -> set[str]:
     return targets
 
 
+def _external_skill_targets() -> set[str]:
+    """Keep operator policy paths out of the cached and reported home-directory rules."""
+    return {
+        spelling.casefold()
+        for path in protected_manifest.external_skill_policies()
+        for spelling in (path, os.path.realpath(path))
+    }
+
+
 def _path_in_home_dirs(path_str: str, home_dirs: list[str], base_dir: str | None = None) -> bool:
     """Return True if *path_str* resolves under any of *home_dirs* (``$HOME``-relative).
 
@@ -5932,14 +5941,8 @@ def _path_in_home_dirs(path_str: str, home_dirs: list[str], base_dir: str | None
 
     candidates = _candidate_forms(path_str, base_dir)
     sensitive_targets = _home_dir_targets(home_dirs)
-    override = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
-    if override and os.path.isabs(override) and _SKILL_TRUST_DIR in home_dirs:
-        # Keep the process-specific operator path out of the cached, publicly
-        # reported set of home-directory rules.
-        sensitive_targets = sensitive_targets | {
-            os.path.normpath(override).casefold(),
-            os.path.realpath(override).casefold(),
-        }
+    if _SKILL_TRUST_DIR in home_dirs:
+        sensitive_targets = sensitive_targets | _external_skill_targets()
 
     # Case-fold both sides for the membership test.  On a case-insensitive
     # filesystem (macOS APFS/HFS+ default — a supported platform) the OS opens
@@ -6034,13 +6037,7 @@ def _contains_skill_trust(
     """Protect an ancestor itself without fencing off its unrelated children."""
     if not path:
         return False
-    targets = _home_dir_targets([_SKILL_TRUST_DIR])
-    external = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
-    if external and os.path.isabs(external):
-        targets = targets | {
-            os.path.normpath(external).casefold(),
-            os.path.realpath(external).casefold(),
-        }
+    targets = _home_dir_targets([_SKILL_TRUST_DIR]) | _external_skill_targets()
     for form in _candidate_forms(path, base_dir):
         if not os.path.isabs(form):
             continue
@@ -6297,13 +6294,14 @@ def is_sensitive_bash_command(command: str) -> str | None:
     # ── Pass 1: regex fast-path ──
     if re.search(r"(?<![\w.\-])\.agents[\\/]trust(?![\w\-])", command, re.IGNORECASE):
         return "Blocked: command accesses skill trust policy"
-    override = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
-    if (
-        override
-        and os.path.isabs(override)
-        and (override.casefold() in command.casefold() or "MYRMITIS_SKILL_REVOCATIONS" in command)
+    external = protected_manifest.external_skill_policies()
+    if external and (
+        "MYRMITIS_SKILL_REVOCATIONS" in command
+        or any(
+            re.search(re.escape(path) + r"(?![\w.-])", command, re.IGNORECASE) for path in external
+        )
     ):
-        return "Blocked: command accesses skill revocations"
+        return "Blocked: command accesses skill trust policy"
     if _get_sensitive_re().search(command):
         return "Blocked: command accesses sensitive credential path"
     if _EXTRACT_INTO_TRUST_ROOT_RE.search(command):
@@ -7205,6 +7203,61 @@ def _tar_extract_destinations(args: list[str]) -> list[str] | None:
     return sorted(destinations)
 
 
+def _copy_extract_destinations(tool: str, args: list[str]) -> list[str]:
+    """Separate switch clusters from their values before deciding what can be written."""
+    destination = "d" if tool == "unzip" else "t"
+    # Stop parsing the cluster at its first value-taking switch. An attached
+    # directory name, password or suffix can contain letters such as l, v or r.
+    value_flags = {"unzip": "dP", "cp": "tS", "rsync": "efBMT@"}[tool]
+    options: set[str] = set()
+    roots: list[str] = []
+    positional: list[str] = []
+    words = iter(args)
+    for word in words:
+        if word == "--":
+            positional.extend(words)
+            break
+        if not word.startswith("-") or word == "-":
+            positional.append(word)
+            continue
+        if word.startswith("--"):
+            name, eq, value = word.partition("=")
+            if tool == "cp":
+                for long_option in ("--target-directory", "--recursive", "--archive", "--suffix"):
+                    if long_option.startswith(name):
+                        name = long_option
+                        break
+            if (tool, name) in {("cp", "--target-directory"), ("unzip", "--directory")}:
+                roots.append(value if eq else next(words, ""))
+            elif tool == "cp" and name == "--suffix" and not eq:
+                next(words, None)
+            else:
+                options.add(name)
+            continue
+        for i, flag in enumerate(word[1:], 1):
+            if flag in value_flags:
+                operand = word[i + 1 :] or next(words, "")
+                if flag == destination:
+                    roots.append(operand)
+                break
+            options.add(flag)
+
+    if "--help" in options:
+        return []
+    if tool == "unzip":
+        if options.intersection("ltZpcv"):
+            return []
+        return roots or ["."]
+    if tool == "cp":
+        if not options.intersection({"a", "r", "R", "--archive", "--recursive"}):
+            return []
+        if roots:
+            return roots
+    elif options.intersection({"n", "--dry-run", "--list-only"}):
+        return []
+    return positional[-1:] if len(positional) >= 2 else []
+
+
 def _skill_tree_destinations(words: list[str]) -> list[str] | None:
     """Identify tree writes whose members need not appear on the command line.
 
@@ -7233,52 +7286,7 @@ def _skill_tree_destinations(words: list[str]) -> list[str] | None:
         return _python_archive_destinations(args)
     if tool in {"tar", "gtar", "bsdtar"}:
         return _tar_extract_destinations(args)
-    if not args or "--help" in args:
-        return []
-    short = "".join(
-        a[1:]
-        for a in args
-        if re.fullmatch(r"-[A-Za-z]+", a) and not (tool == "unzip" and a.startswith("-d"))
-    )
-    if tool == "unzip":
-        if set(short).intersection("ltZpcv"):
-            return []
-        flag, long_flag = "-d", "--directory"
-    elif tool == "cp":
-        if not set(short).intersection("aRr") and not {"--archive", "--recursive"}.intersection(
-            args
-        ):
-            return []
-        flag, long_flag = "-t", "--target-directory"
-    else:
-        if "n" in short or {"--dry-run", "--list-only"}.intersection(args):
-            return []
-        flag, long_flag = "", ""
-
-    positional = []
-    for k, arg in enumerate(args):
-        if (
-            flag
-            and k + 1 < len(args)
-            and (
-                arg in (flag, long_flag)
-                or (
-                    re.fullmatch(r"-[A-Za-z]+", arg)
-                    and not arg.startswith(flag)
-                    and arg.endswith(flag[1])
-                )
-            )
-        ):
-            return [args[k + 1]]
-        if flag and arg.startswith(flag) and len(arg) > len(flag):
-            return [arg[len(flag) :]]
-        if long_flag and arg.startswith(long_flag + "="):
-            return [arg.partition("=")[2]]
-        if not arg.startswith("-"):
-            positional.append(arg)
-    if tool in {"cp", "rsync"}:
-        return positional[-1:] if len(positional) >= 2 else []
-    return ["."]  # unzip defaults to the working directory
+    return _copy_extract_destinations(tool, args) if args else []
 
 
 # Bound the total nested work, not just the depth of one wrapper chain.

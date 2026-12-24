@@ -61,6 +61,15 @@ catalog. Existing built-ins, private skills and project consent are separate.
 
 ### Emergency withdrawal
 
+The packaged publisher list blocks known unsafe repositories before a download
+and on each public skill load. To deny another publisher, put
+`{"version":1,"sources":["owner/repository"]}` in
+`~/.agents/trust/blocked-sources.json` or alongside the operator revocation
+file below. Preserve existing denials. Keep each directory operator-owned
+and read-only for workers. An observed file must stay available. Replace it
+atomically with a reviewed list, using an empty array to remove local denials.
+The packaged baseline still applies.
+
 Remove the pin, or put the source slug, full ID or local skill key in
 `~/.agents/trust/revoked.json`. For example, `{"version":1,"skills":["demo"],"digests":[]}`
 withdraws the matching name. Add any reviewed public bundle digest to
