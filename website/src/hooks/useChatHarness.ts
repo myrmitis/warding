@@ -5,6 +5,29 @@ import { api, type RoutingHarnessesView } from '../api/client'
 import { parseErrorCode } from '../utils/errorReport'
 import { i18nT } from '../i18n/t'
 
+export function harnessDisplayLabel(label: string) {
+  return /^kiro(?:[ -]cli)?$/i.test(label) ? i18nT('pages.performanceTab.kiro_cli_procs') : label
+}
+
+// Retain the original IDs in the cache and in writes. In particular, existing
+// routes must remain visible and editable without promoting legacy setup commands.
+function displayHarnesses(view: RoutingHarnessesView | null): RoutingHarnessesView | null {
+  if (!view) return null
+  const label = i18nT('pages.performanceTab.kiro_cli_procs')
+  return {
+    ...view,
+    harnesses: (view.harnesses ?? []).map(row => row.harness === 'kiro'
+      ? { ...row, label, hint: '', setup: null, probe: /kiro/i.test(row.probe?.detail ?? '') ? { ...row.probe, detail: '' } : row.probe }
+      : row),
+    chat: view.chat && {
+      ...view.chat,
+      choices: (view.chat.choices ?? []).map(choice => choice.id === 'kiro'
+        ? { ...choice, label, hint: '', setup: null }
+        : choice),
+    },
+  }
+}
+
 export const ROUTING_HARNESSES_QUERY_KEY = ['routing', 'harnesses'] as const
 
 /**
@@ -15,6 +38,7 @@ export const ROUTING_HARNESSES_QUERY_KEY = ['routing', 'harnesses'] as const
 export function useRoutingHarnesses({ enabled }: { enabled?: boolean } = {}) {
   return useQuery<RoutingHarnessesView | null>({
     queryKey: ROUTING_HARNESSES_QUERY_KEY,
+    select: displayHarnesses,
     // Partial `api/client` mocks are common in the unit suite; a missing method
     // must not throw on mount.
     queryFn: () => Promise.resolve(api.routingHarnesses?.()).then(v => v ?? null),

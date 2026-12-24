@@ -27,6 +27,7 @@ import {
   installStaleOwnerHandler,
   noteStaleOwnerResponse,
 } from './staleOwnerSignal'
+import { showInRoster } from '../lib/agentRoster'
 import { beginArtifactWrite, endArtifactWrite } from '../lib/artifactWrites'
 import { installApiTransport } from './apiTransport'
 import type { SessionSummary } from '../types/sessionSummary'
@@ -2067,7 +2068,7 @@ export const api = {
   // Read-only governance policy viewer (Settings → Security). No write path —
   // the enterprise ceiling is file-authored and un-editable via the UI.
   governancePolicy: () => get('/api/governance/policy').then(j) as Promise<GovernancePolicyData>,
-  suggestions: (force?: boolean) => fetch(`/api/suggestions${force ? '?force=1' : ''}`).then(j) as Promise<{ suggestions: string[]; generated_at: number; stale: boolean }>,
+  suggestions: (force?: boolean) => fetch(`/api/suggestions${force ? '?force=1' : ''}`).then(j) as Promise<{ suggestions: string[]; generated_at: number; stale: boolean; fallback?: boolean }>,
   branding: () => fetch('/api/dashboard/branding').then(j) as Promise<{ bot_name: string; avatar: string }>,
   // Instances (multi-instance management) — owner-only, gated by instances.enabled.
   // listInstances throws ApiError(403) when the feature is disabled; callers
@@ -2226,7 +2227,12 @@ export const api = {
   wardingAgents: (sessionKey?: string) =>
     fetch('/api/agents', {
       headers: sessionKey ? { 'X-Session-Key': sessionKey } : { ..._sk },
-    }).then(j),
+    }).then(j).then(data => {
+      if (!Array.isArray(data?.agents)) return data
+      const agents = data.agents.filter((agent: { name: string; source: string; kiro_agent: string }) =>
+        showInRoster(agent.name, agent, data.default_agent))
+      return { ...data, agents }
+    }),
   /** The model a new session on this Warding agent would run on. Empty
    *  `agent` resolves the configured default agent. */
   agentResolvedModel: (agent: string) =>

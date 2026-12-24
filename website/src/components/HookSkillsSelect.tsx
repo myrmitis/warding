@@ -1,3 +1,4 @@
+import { skillKeyLabel } from '../lib/skillLabels'
 import { compareText } from '../i18n/format'
 /**
  * Multi-select skill picker for the Hooks form.
@@ -61,7 +62,7 @@ export default function SkillsMultiSelect({ selected, onChange }: Props) {
             <span
               key={key}
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-mono bg-accent-subtle border border-accent/30 text-text"
-              title={skill?.description || key}
+              title={skill?.description || skillKeyLabel(key)}
             >
               <Brain className="lucide-inline" />
               {skill?.name || key.split('/').pop()}

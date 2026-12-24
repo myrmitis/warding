@@ -1,3 +1,4 @@
+import { harnessDisplayLabel } from '../hooks/useChatHarness'
 import { useState, useRef, useEffect, useLayoutEffect, memo, useMemo, useCallback, Fragment } from 'react'
 import { createPortal } from 'react-dom'
 import { LayoutGroup, AnimatePresence, motion } from 'framer-motion'
@@ -3547,7 +3548,7 @@ function ChatSidebar({
     // Board columns keep the separate native-HTML5 drag (their own scope).
     const dndRow = scope === 'list' || scope === 'flat'
     const agentName = s.agent || defaultAgent || ''
-    const authorName = s.harness?.label && (!agentName || agentName === 'default' || agentName === 'warding') ? s.harness.label : agentName
+    const authorName = s.harness?.label && (!agentName || agentName === 'default' || agentName === 'warding') ? harnessDisplayLabel(s.harness.label) : agentName
     const agentMeta = installedAgents.find(a => a.name === agentName)
     const isPackageAgent = agentMeta?.source === 'package'
     const isBuiltin = agentMeta?.source === 'builtin'
