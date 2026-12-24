@@ -133,7 +133,7 @@ describe('McpTab needs_auth status', () => {
     // Says who holds the token and that a working server is still working —
     // the two facts that make the badge honest instead of alarming.
     expect(hint).toContain('atlassian')
-    expect(hint).toContain('Kiro CLI')
+    expect(hint).toContain('The CLI holds the token')
     expect(hint).toMatch(/cannot see the authorization/)
   })
 

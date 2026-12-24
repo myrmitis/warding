@@ -65,7 +65,7 @@ const sandboxRows: { os: string; kind: "approved" | "refused" | "pending"; label
   { os: "Ubuntu 23.10 and newer", kind: "refused", label: "Fails closed", note: `The default AppArmor setting blocks the mount namespace. Run ${site.cli} service install: it asks for sudo and installs a narrow profile that grants only userns, attached to the service by systemd. A gateway started by hand stays unconfined, so it refuses to spawn.` },
   { os: "Containers without user namespaces", kind: "refused", label: "Fails closed", note: "Usually the container's own seccomp filter denies unshare. Nothing spawns until you fix that or opt in." },
   { os: "macOS (Seatbelt)", kind: "approved", label: "Sandboxed", note: "sandbox-exec with a generated profile, including macOS 26. Availability is probed empirically at runtime, not gated on a version number." },
-  { os: "Windows", kind: "refused", label: "Fails closed", note: "There is no sandbox backend of ours, so agent processes refuse to start until you opt in. A reviewed kiro-cli spawn uses kiro-cli's own sandbox instead." },
+  { os: "Windows", kind: "refused", label: "Fails closed", note: "There is no sandbox backend of ours, so agent processes refuse to start until you opt in. A runtime with an approved native sandbox uses that sandbox instead." },
 ];
 
 const selLine = `{"event_id":"6c1d0e9a7f3b2a54","timestamp":"2026-09-27T03:05:41.208113+00:00","event_type":"tool_invocation","caller_identity":"acp:3f2a9c…","agent":"warding","source":"acp","operation":"execute_bash","tool_kind":"execute","outcome":"denied","resources":"git push origin main","error":"denied command (git-publish)","prev_hash":"b71e42…","entry_hash":"9f2c8d…"}`;
@@ -101,7 +101,7 @@ const selLine = `{"event_id":"6c1d0e9a7f3b2a54","timestamp":"2026-09-27T03:05:41
           <p class="caption proof-label">Under the CLI data home (the Mac app uses <code>~/.warding-desktop</code>)</p>
           <ul class="keystone-list">{keystoneHome.map((k) => <li>{k}</li>)}</ul>
           <p class="caption proof-label">Under your home directory</p>
-          <ul class="keystone-list">{keystoneUser.map((k) => <li>{k}</li>)}<li>… and the kiro-cli auth stores</li></ul>
+          <ul class="keystone-list">{keystoneUser.map((k) => <li>{k}</li>)}<li>… and protected agent sign-in files</li></ul>
         </div>
       </article>
 

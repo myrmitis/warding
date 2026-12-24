@@ -46,8 +46,6 @@ const recorded: Record<string, Recorded> = {
   },
 };
 
-const KIRO_NOTE = "first-class harness · not run here";
-
 export const verifiedRows: VerifiedRow[] = harnesses.flatMap((h) =>
   CAPABILITIES.map((c) => {
     const id = `${h.id}-${c.key}`;
@@ -63,14 +61,13 @@ export const verifiedRows: VerifiedRow[] = harnesses.flatMap((h) =>
       date: run?.date ?? "",
       evidence: run?.evidence ?? "no run recorded",
       status: run?.status ?? "unverified",
-      note: run?.note ?? (h.firstClass ? KIRO_NOTE : ""),
+      note: run?.note ?? "",
     };
   }),
 );
 
 export const verifiedCount = verifiedRows.filter((r) => r.status === "verified").length;
-export const notRunHereCount = verifiedRows.filter((r) => r.note === KIRO_NOTE).length;
-export const unverifiedCount = verifiedRows.length - verifiedCount - notRunHereCount;
+export const unverifiedCount = verifiedRows.length - verifiedCount;
 
 /** Verified rows first, then the registry order. */
 export const verifiedRowsSorted: VerifiedRow[] = [
@@ -93,7 +90,7 @@ export const notYet: NotYet[] = [
       "The service mode, cron and the task runner ship; no night has been recorded on any harness. Three dated Claude Code nights are the gate for the site's stronger copy.",
   },
   {
-    what: "Channels, schedules and approvals on a non-Kiro harness",
+    what: "Channels, schedules and approvals on additional agents",
     status: "planned",
     detail:
       "The gateway and channel code is shared across harnesses, though each harness has its own capability flags (session sharing, steering, its own sandbox), and nobody has run a channel round-trip, a scheduled job or an in-chat approval on Claude Code, Codex or the others at runtime.",

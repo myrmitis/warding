@@ -20,7 +20,7 @@ const { headingId = "dont-claim-h" } = Astro.props;
     <li>Each chat uses one agent. Sending a spawned subagent to another installed harness is registered and unit-tested, not verified at runtime; the router picks a harness and forwards no provider traffic.</li>
     <li>The model catalog lists names; it forwards nothing and holds no keys.</li>
     <li>Approve buttons on five chat apps; WhatsApp is typed; four apps are chat-only.</li>
-    <li>Cron and subagents <em>from chat</em>, and the agent's mid-turn questions, work on kiro-cli today; on other harnesses create jobs and spawn subagents from the dashboard or CLI, and the agent cannot ask you a question mid-turn.</li>
+    <li>On Claude Code and Codex, create jobs and start subagents from the dashboard or CLI. Do not rely on a chat agent to schedule a job or ask a question mid-turn.</li>
     <li>The OS sandbox fails closed — it refuses to run rather than run unconfined — on Windows, in containers without user namespaces, and on Ubuntu ≥ 23.10 until <code>{site.cli} service install</code> adds its AppArmor profile (it asks for sudo); you can opt in to unsandboxed execution with a loud warning.</li>
     <li>Unaudited by a third party. Single owner. No hosted service. The <a href="/quickstart/">Mac beta</a> is for supervised use only.</li>
     <li>Your vendor's terms and any future metering of unattended use apply and may change.</li>

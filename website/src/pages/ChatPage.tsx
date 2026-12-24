@@ -1,3 +1,4 @@
+import { harnessDisplayLabel } from '../hooks/useChatHarness'
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
@@ -7563,7 +7564,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
               agentName={currentSlot?.agent || 'default'}
               agentSource={installedAgents.find(a => a.name === (currentSlot?.agent || 'default'))?.source}
               modelName={shownModel}
-              harnessLabel={currentSlot?.harness?.label}
+              harnessLabel={currentSlot?.harness?.label && harnessDisplayLabel(currentSlot.harness.label)}
               onAgentClick={provider.capabilities.agentTemplates ? (rect) => { setAgentBtnRect(rect); setAgentDropdown(!agentDropdown) } : undefined}
               onModelClick={(rect) => { setModelBtnRect(rect); setModelDropdown(!modelDropdown) }}
               onProjectClick={(rect) => {

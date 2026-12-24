@@ -56,7 +56,7 @@ const canControlInjection = (s: Skill) =>
 function sourceLabel(source: Skill['source']): string | null {
   switch (source) {
     case 'package': return i18nT('pages.overview.skillsTab.package')
-    case 'kiro-user': return '~/.kiro/skills'
+    case 'kiro-user': return i18nT('pages.overview.steeringTab.global')
     case 'kiro-workspace': return i18nT('pages.overview.skillsTab.workspace')
     default: return null  // warding — the default home, no badge needed
   }

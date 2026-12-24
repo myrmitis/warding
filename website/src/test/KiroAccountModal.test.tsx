@@ -45,7 +45,7 @@ describe('KiroAccountModal', () => {
     expect(await screen.findByText('owner@example.com')).toBeInTheDocument()
     expect(screen.getByText('OW')).toBeInTheDocument()
     expect(screen.getByText('Signed in with Google')).toBeInTheDocument()
-    expect(screen.getByText('KIRO PRO+')).toBeInTheDocument()
+    expect(screen.getByText('PRO+')).toBeInTheDocument()
     expect(screen.getByText(/Remaining credit balance: 1,364/)).toBeInTheDocument()
     expect(screen.getByText('$0.04 / credit')).toBeInTheDocument()
     expect(screen.getByText('$0.00')).toBeInTheDocument()
@@ -56,7 +56,7 @@ describe('KiroAccountModal', () => {
     expect(screen.getByText(/Used: 185.84 \/ 2,000/)).toBeInTheDocument()
     expect(screen.getByText(/Days until expiration: 153/)).toBeInTheDocument()
 
-    const progress = screen.getByRole('progressbar', { name: 'Kiro credit usage' })
+    const progress = screen.getByRole('progressbar', { name: 'Credit usage' })
     expect(progress).toHaveAttribute('aria-valuemin', '0')
     expect(progress).toHaveAttribute('aria-valuemax', '2000')
     expect(progress).toHaveAttribute('aria-valuenow', '636')
@@ -188,7 +188,7 @@ describe('KiroAccountModal', () => {
 
     // The name comes from the rendered title (icon + text) via Modal's
     // aria-labelledby default, so it cannot fall out of sync with the header.
-    const dialog = await screen.findByRole('dialog', { name: 'Kiro Account' })
+    const dialog = await screen.findByRole('dialog', { name: 'Agent account' })
     expect(dialog).toHaveAttribute('aria-modal', 'true')
   })
 })
