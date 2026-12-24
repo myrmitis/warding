@@ -545,6 +545,45 @@ def test_disappearing_shared_policy_fails_closed_until_restored(monkeypatch, tmp
     assert skill_admission.revocations().blocks("demo")
 
 
+def test_bulk_writes_protect_pin_ancestors_and_aliases(monkeypatch, tmp_path):
+    from conftest import make_dir_link
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("WARDING_HOME", str(tmp_path / "operator data" / "gateway"))
+    monkeypatch.delenv("MYRMITIS_SKILL_REVOCATIONS", raising=False)
+    data = config_dir()
+    make_dir_link(tmp_path / "alias", data)
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+
+    # A staged tree can supply skillsh-policy.json without naming it in the command.
+    for command in (
+        'cp -R stage/. "$WARDING_HOME/"',
+        f'rsync -a stage/ "{data}/"',
+        'tar -xf archive.tar -C "$WARDING_HOME"',
+        "unzip archive.zip -d ~/alias",
+        "cd ~/alias && cp -a ../stage/. .",
+        "cp -r stage/. ~/.warding/",
+        "cp -r stage/. ~/.warding-desktop/",
+        'mv "$WARDING_HOME" backup',
+        'cd "$WARDING_HOME" && rm -rf *',
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        'cp report.txt "$WARDING_HOME/"',
+        'cp -R "$WARDING_HOME" ./backup',
+        'rsync -an stage/ "$WARDING_HOME/"',
+        'cp -R stage/. "$WARDING_HOME/skills/"',
+        "unzip archive.zip -d ~/alias/docs",
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+    assert security.is_sensitive_write_path(str(data))
+    assert security.is_sensitive_write_path(str(data.parent))
+    assert not security.is_sensitive_write_path(str(data.parent / "gateway-backup"))
+
+
 def test_skill_trust_bulk_writes_only_fence_destinations(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))

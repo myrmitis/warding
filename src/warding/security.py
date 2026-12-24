@@ -5043,6 +5043,11 @@ _WRITE_PROTECTED_HOME_PATHS.extend(_KIRO_AGENTS_DIRS)
 # Let the shared monitor read policy. Agents must not change their own grants.
 _SKILL_TRUST_DIR = ".agents/trust"
 _WRITE_PROTECTED_HOME_PATHS.append(_SKILL_TRUST_DIR)
+# A tree write can replace the approval file without naming it. Use the same
+# home-relative entries as the leaf gate so WARDING_HOME and aliases follow it.
+_SKILL_TRUST_PATHS = [_SKILL_TRUST_DIR] + [
+    path for path in _SENSITIVE_HOME_DIRS if path.endswith("/skillsh-policy.json")
+]
 
 # ── Adapted-harness permission and launch config (~/.claude, ~/.codex) ──
 # Claude Code and Codex decide what runs WITHOUT asking from files on disk, and
@@ -6037,7 +6042,7 @@ def _contains_skill_trust(
     """Protect an ancestor itself without fencing off its unrelated children."""
     if not path:
         return False
-    targets = _home_dir_targets([_SKILL_TRUST_DIR]) | _external_skill_targets()
+    targets = _home_dir_targets(_SKILL_TRUST_PATHS) | _external_skill_targets()
     for form in _candidate_forms(path, base_dir):
         if not os.path.isabs(form):
             continue
@@ -7765,7 +7770,7 @@ def _check_sensitive_shell_frame(
                 for dest_base in base_dirs or (None,):
                     if _contains_skill_trust(
                         value, dest_base, match_globs=True
-                    ) or _path_in_home_dirs(value, [_SKILL_TRUST_DIR], dest_base):
+                    ) or _path_in_home_dirs(value, _SKILL_TRUST_PATHS, dest_base):
                         return "Blocked: tree write overlaps a skill policy directory"
 
         # Reverse containment only for operations on a directory itself.
