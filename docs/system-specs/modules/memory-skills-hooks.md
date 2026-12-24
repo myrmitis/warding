@@ -964,10 +964,11 @@ skills that are *not* on disk. Both are read-only and reach the existing
 network directly, so provider timeouts, the 1 MiB response cap, the SSRF
 denylist, and `_redact_external` all still apply:
 
-| Tool | Endpoint | Returns |
-|------|----------|---------|
-| `skill_discover(query, limit=10≤50, provider?)` | `GET /api/skills/-/discover` | Candidate list — id, name, description, provider, author, install count, and an `installed` flag resolved against the local catalog. Each entry carries a ready-to-paste `skill_fetch(...)` call so the `owner/repo/skill` id survives verbatim. Publisher-controlled fields are clamped per-entry and labelled untrusted in the **header**. |
-| `skill_fetch(id, provider="skillsh")` | `GET /api/skills/-/discover/preview` | The skill's instruction file, usable immediately with **no install step**, capped at `_SKILL_FETCH_MAX_CHARS` (32 KiB) for the context budget, prefixed with an untrusted-content warning. |
+For public registry skills, `skill_discover` returns structured candidate
+identities. `skill_fetch` requires a matching operator pin and retrieves the
+reviewed GitHub commit. The dashboard preview remains a live, human-only review
+surface for unapproved content. See [review and migration](../../../src/warding/docs/skills.md#reviewing-a-public-registry-skill)
+for the policy, content digest and emergency withdrawal procedure.
 
 Both paths are on `server._MIXED_INTERNAL_API_PATHS` (the Skills page calls the
 same two routes with cookie auth, so mixed rather than strict).
@@ -981,14 +982,14 @@ legitimate query or `owner/repo/skill` id matches no credential shape, so this i
 a no-op on every real call; when it does fire the search returns nothing, which
 is the correct fail-safe.
 
-**No install tool, by design.** For a knowledge skill, fetch-and-use is the whole
+**No install tool, by design.** For a pinned knowledge skill, fetch-and-use is the whole
 workflow — the install step exists for humans who want the skill to *persist*
 into the catalog (trigger auto-loading, `$token` resolution, usage ranking,
 `always: true` pinning) and for bundles whose steps shell out to sibling files.
 Because the mixed-path admission is prefix-matched it also reaches
 `/discover/install`, so `api_skills_discover_install` refuses an `internal_auth`
-caller outright (403 `code: "human_only"`) — that handler guard is the SOLE
-enforcement point, not one of two layers, and installation stays a deliberate
+caller outright (403 `code: "human_only"`) — an approved pin cannot override
+this separate identity check. Installation remains a deliberate
 dashboard action. Registry skills ARE bundles: `skill_fetch` returns only the
 instruction file and reports the sibling file list so the agent knows when the
 in-context copy is not sufficient rather than trying and failing.

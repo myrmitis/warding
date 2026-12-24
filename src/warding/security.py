@@ -4823,6 +4823,8 @@ _SENSITIVE_HOME_DIRS: list[str] = [
     # isolate another process running as the same UID, so every agent sandbox
     # and the shared read/write hook floor hide this fixed parent.
     ".kiro/warding-auth-staging",
+    # A shared emergency denial must survive an agent trying to re-enable its own skill.
+    ".agents/trust",
     ".aws",
     ".ssh",
     ".gnupg",
@@ -5929,6 +5931,14 @@ def _path_in_home_dirs(path_str: str, home_dirs: list[str], base_dir: str | None
 
     candidates = _candidate_forms(path_str, base_dir)
     sensitive_targets = _home_dir_targets(home_dirs)
+    override = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
+    if override and os.path.isabs(override) and ".agents/trust" in home_dirs:
+        # Keep the process-specific operator path out of the cached, publicly
+        # reported set of home-directory rules.
+        sensitive_targets = sensitive_targets | {
+            os.path.normpath(override).casefold(),
+            os.path.realpath(override).casefold(),
+        }
 
     # Case-fold both sides for the membership test.  On a case-insensitive
     # filesystem (macOS APFS/HFS+ default — a supported platform) the OS opens
@@ -6251,6 +6261,13 @@ def is_sensitive_bash_command(command: str) -> str | None:
     Returns denial reason string, or None if clean.
     """
     # ── Pass 1: regex fast-path ──
+    override = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
+    if (
+        override
+        and os.path.isabs(override)
+        and (override.casefold() in command.casefold() or "MYRMITIS_SKILL_REVOCATIONS" in command)
+    ):
+        return "Blocked: command accesses skill revocations"
     if _get_sensitive_re().search(command):
         return "Blocked: command accesses sensitive credential path"
     if _EXTRACT_INTO_TRUST_ROOT_RE.search(command):

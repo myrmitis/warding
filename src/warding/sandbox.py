@@ -2097,7 +2097,12 @@ def _manifest_seatbelt_rules(home: str, extra_visible_dirs: tuple[str, ...]) -> 
       installed after the spawn is covered too.
     """
     rules: list[str] = []
-    for target in protected_manifest.all_targets(_READONLY, home):
+    readonly = protected_manifest.all_targets(_READONLY, home)
+    readonly.append(os.path.join(home, ".agents", "trust"))
+    shared = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
+    if shared and os.path.isabs(shared):
+        readonly.append(os.path.normpath(shared))
+    for target in readonly:
         if _hidden_path_contains_visible_path(target, extra_visible_dirs):
             continue
         escaped = _sbpl_string(target)

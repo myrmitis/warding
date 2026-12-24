@@ -68,8 +68,8 @@ def schemas() -> list[dict[str, Any]]:
                 "skill covers the task and a published one probably does: 'is "
                 "there a skill for <framework/tool/workflow>'. Read-only: nothing "
                 "is downloaded or written. Returns candidates with an id — pass "
-                "that id to `skill_fetch` to read the actual instructions and use "
-                "them immediately, with no install step."
+                "that id to `skill_fetch` to read the instructions when the "
+                "operator has approved the exact public bundle."
             ),
             "inputSchema": {
                 "type": "object",
@@ -98,8 +98,8 @@ def schemas() -> list[dict[str, Any]]:
             "description": (
                 "Read a registry skill's full instructions into this conversation "
                 "WITHOUT installing it — pass an `id` from `skill_discover`. "
-                "Read-only: nothing is written to disk, and the content is usable "
-                "for the current task as soon as it comes back. Registry skills "
+                "Read-only: nothing is written to disk. Public bundles require "
+                "a matching source and digest approved by the operator. Registry skills "
                 "are bundles: if the response reports sibling files (scripts/, "
                 "rules/, assets/), only the main instruction file is returned and "
                 "those siblings CANNOT be read or executed until the user installs "
