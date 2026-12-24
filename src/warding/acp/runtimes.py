@@ -123,7 +123,7 @@ def builtin_specs(
         claude_argv = (
             "npx",
             "-y",
-            "@agentclientprotocol/claude-agent-acp@^0.118.0",
+            "@agentclientprotocol/claude-agent-acp@^0.119.2",
         )
 
     codex_argv: tuple[str, ...]
