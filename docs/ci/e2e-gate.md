@@ -9,11 +9,12 @@ packaged fake model backend, then shells the in-tree Playwright suite at it. No
 model, no credentials, no network, no cost.
 
 `setup.py::E2eTestCommand` is the entry point (registered under `cmdclass` as
-`test_e2e`). It runs exactly two pytest files:
+`test_e2e`). It runs three pytest files.
 
 | File | What it covers |
 |---|---|
 | `test/test_e2e_smoke.py` | Gateway boot and HTTP-level smoke checks. They include concurrent `config.json` writers (registries PUT against trust revocation), the boot sweep's managed-agent identity check, and the shell's public files. `test_shell_declared_favicon_is_the_built_svg` reads the staged `dist/` build. If no build is staged and `WARDING_E2E_REQUIRE` is set, the test fails. Otherwise it skips. |
+| `test/test_e2e_skill_admission.py` | The live HTTP skill discovery and install routes use an offline publisher fixture. These checks also run under ordinary pytest to measure coverage without a gateway subprocess. |
 | `test/test_playwright_e2e.py` | The dashboard browser suite, folded in so one command is the whole gate. |
 
 ## What the command sets up
@@ -21,7 +22,7 @@ model, no credentials, no network, no cost.
 `E2eTestCommand.run()` builds the child pytest invocation itself, so the
 environment is not something a caller has to remember:
 
-- `WARDING_E2E=1` lifts the `skipif` on both files. Neither runs in a bare
+- `WARDING_E2E=1` lifts the `skipif` on the gateway smoke and browser files. Neither runs in a bare
   `pytest` invocation, which is deliberate: the browser leg takes minutes per
   interpreter, far too slow for the per-commit gate.
 - `WARDING_STRICT_ON_LOOP_PERSIST=1` turns the on-loop session-JSONL persistence
@@ -33,7 +34,7 @@ environment is not something a caller has to remember:
   `--dist loadgroup`, `--max-worker-restart=2`, `--timeout=120`). xdist would spawn
   one gateway per worker, and coverage of a subprocess gateway measures nothing, so
   the E2E run is **serial** and uninstrumented by construction. This is the one
-  place an `addopts` wipe is correct: it runs two files, not a large selection, so
+  place an `addopts` wipe is correct: it runs only three files, so
   the loadgroup invariant that a broad override must preserve does not apply. See
   [../system-specs/common/testing-conventions.md](../system-specs/common/testing-conventions.md).
 - `--timeout=1800` replaces the 120s unit-test cap. The browser leg runs several
