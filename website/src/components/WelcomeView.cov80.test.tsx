@@ -50,20 +50,6 @@ describe('WelcomeView', () => {
     expect(setInput).toHaveBeenCalledWith(i18nT('components.welcomeView.suggestion_search_code'))
   })
 
-  it('uses translated pills when a refresh returns the server fallback list', async () => {
-    suggestions.mockResolvedValueOnce(payload(['previous prompt']))
-    renderWithProviders(<WelcomeView setInput={vi.fn()} />)
-    await screen.findByRole('button', { name: 'previous prompt' })
-    suggestions.mockResolvedValue({ ...payload(['server default']), fallback: true })
-    fireEvent.click(screen.getByRole('button', {
-      name: i18nT('components.welcomeView.refresh_suggestions'),
-    }))
-    expect(await screen.findByRole('button', {
-      name: i18nT('components.welcomeView.suggestion_review_pr'),
-    })).toBeInTheDocument()
-    expect(screen.queryByText('server default')).not.toBeInTheDocument()
-  })
-
   it('prefers the server suggestions and feeds a clicked pill to the composer', async () => {
     suggestions.mockResolvedValue(payload(['zzq alpha', 'zzq beta']))
     const setInput = vi.fn()

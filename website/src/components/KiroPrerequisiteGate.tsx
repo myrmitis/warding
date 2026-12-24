@@ -273,12 +273,10 @@ const SANDBOX_DOCS_URL =
  * is already stuck in. The glyph stays faintly visible instead of appearing only
  * on hover, because a recovery screen is the wrong place to hide an affordance.
  *
- * The text is read back out of the DOM rather than taken as a prop. A command is
- * not translatable copy, and the i18n gate's exemption covers a literal that is
- * lexically a child of `code`/`pre` — passing it as `command="..."` would make it
- * a JSX attribute string and trip the zero-tolerance [added-lines] check.
+ * Copy the displayed recovery command, or the gateway's verbatim command
+ * when the button shows a translated account label instead.
  */
-function CopyCommand({ children }: { children: ReactNode }) {
+function CopyCommand({ children, command }: { children: ReactNode; command?: string }) {
   const hostRef = useRef<HTMLSpanElement>(null)
   const [copied, setCopied] = useState(false)
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -289,10 +287,10 @@ function CopyCommand({ children }: { children: ReactNode }) {
     [],
   )
   const handleCopy = async () => {
-    const text = hostRef.current?.textContent?.trim() ?? ''
+    const text = command ?? hostRef.current?.textContent?.trim() ?? ''
     if (!text) return
     try {
-      await copyToClipboard(text)
+      if (!(await copyToClipboard(text))) return
     } catch {
       // Both clipboard paths failed (no clipboard API, execCommand denied):
       // leave the glyph alone rather than announcing a copy that did not happen.
@@ -309,7 +307,7 @@ function CopyCommand({ children }: { children: ReactNode }) {
     <button
       type="button"
       onClick={handleCopy}
-      aria-label={label}
+      aria-label={command === undefined ? label : undefined}
       title={label}
       className="group/cmd mt-1 flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border-none bg-bg-elevated px-2 py-1.5 text-left hover:bg-bg-hover focus-ring"
     >
@@ -319,6 +317,7 @@ function CopyCommand({ children }: { children: ReactNode }) {
       >
         {children}
       </span>
+      {command !== undefined && <span className="ml-auto text-xs text-muted">{label}</span>}
       {copied ? (
         <Check className="lucide-inline shrink-0 text-ok" />
       ) : (
@@ -872,6 +871,9 @@ export default function KiroPrerequisiteGate({ children }: { children: ReactNode
     )
   }
 
+  const available = agentsQuery.data?.harnesses ?? []
+  const needsHostLogin = status.installed && !status.authenticated
+    && !available.some(row => row.installed && row.harness !== 'kiro')
   // A missing picker endpoint is an older gateway. A temporary failure
   // should retry discovery, not send people to install another CLI.
   const pickerMissing = agentsQuery.error instanceof ApiError && agentsQuery.error.status === 404
@@ -919,8 +921,7 @@ export default function KiroPrerequisiteGate({ children }: { children: ReactNode
             )}
           </Card>
 
-          {/* Only gateways without an agent picker need the original terminal setup. */}
-          {(agentsQuery.isSuccess || pickerMissing) && !agentsQuery.data?.chat && <>
+          {(pickerMissing || (agentsQuery.isSuccess && (!available.length || needsHostLogin))) && <>
             <p className="my-5 text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">
               {i18nT('components.kiroPrerequisiteGate.or_use_kiro_cli')}
             </p>
@@ -996,37 +997,16 @@ export default function KiroPrerequisiteGate({ children }: { children: ReactNode
                   current={status.installed && !status.authenticated}
                 />
               </div>
-              {/* Rendered VERBATIM from the backend constants, never catalog
-                  values: a translated command cannot be typed. Shown only once a CLI
-                  exists to sign into — before that the step above owns the screen.
-                  Warding does not run them; the footer's Check again reads the
-                  result.
-
-                  BOTH tiers are offered, because the sign-in page the bare command
-                  opens presents a free Builder ID as a peer of organization SSO:
-                  a user on an SSO plan who picks the wrong one authenticates
-                  successfully and only discovers the mismatch later, as missing
-                  models. Naming the tier here makes it a decision instead of a
-                  guess. Warding does not detect which one applies — that would
-                  mean inspecting the host's identity configuration — so the copy
-                  describes the choice and lets the user make it. */}
+              {/* Copy the exact gateway command for the chosen account. Never execute it. */}
               {status.installed && !status.authenticated && (
                 <div className="mt-4 space-y-4">
+                  <CopyCommand command={status.login_command}>
+                    {i18nT('components.kiroPrerequisiteGate.sign_in_personal_label')}
+                  </CopyCommand>
                   <div>
-                    <p className="text-[13px] font-medium text-text">
-                      {i18nT('components.kiroPrerequisiteGate.sign_in_personal_label')}
-                    </p>
-                    <code className="mt-1.5 inline-block rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-[13px] text-text">
-                      {status.login_command}
-                    </code>
-                  </div>
-                  <div>
-                    <p className="text-[13px] font-medium text-text">
+                    <CopyCommand command={status.sso_login_command}>
                       {i18nT('components.kiroPrerequisiteGate.sign_in_sso_label')}
-                    </p>
-                    <code className="mt-1.5 inline-block rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-[13px] text-text">
-                      {status.sso_login_command}
-                    </code>
+                    </CopyCommand>
                     <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
                       {i18nT('components.kiroPrerequisiteGate.sign_in_sso_hint')}
                     </p>

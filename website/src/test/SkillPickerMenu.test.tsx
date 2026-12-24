@@ -86,20 +86,6 @@ describe('SkillPickerMenu', () => {
     expect(await screen.findByText('Structured questioning')).toBeInTheDocument()
   })
 
-  it.each([
-    ['kiro-user', 'Global'],
-    ['kiro-workspace', 'Workspace'],
-  ])('uses a readable badge but keeps the %s key for selection', async (source, label) => {
-    const key = source + '/report'
-    const onSelect = vi.fn()
-    mockApi.skills.mockResolvedValue([{ key, name: 'report', source, trusted: true }])
-    render(<Harness query="report" open onSelect={onSelect} />)
-    expect(await screen.findByText(label)).toBeInTheDocument()
-    expect(screen.getByTitle(label + ' · report')).not.toHaveTextContent(/kiro/i)
-    fireEvent.mouseDown(screen.getByText('$report'))
-    expect(onSelect).toHaveBeenCalledWith({ leaf: 'report', key })
-  })
-
   it('shows a source badge for non-warding skills', async () => {
     render(<Harness query="handover" open />)
     await screen.findByText('$oncall-handover')

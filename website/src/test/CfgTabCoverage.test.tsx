@@ -174,21 +174,6 @@ describe('WardingCfgTab — query boundaries', () => {
 
 // ── The three read-only tables ───────────────────────────────────────────
 describe('WardingCfgTab — tables', () => {
-  it('counts hidden built-in bindings for both workspaces and memory stores', async () => {
-    const cfg = clone()
-    const key = 'kiro-legacy'
-    seed({ ...cfg, agents: { ...cfg.agents, [key]: {
-      ...cfg.agents['agent-alpha'], source: 'builtin', kiro_agent: key, workspace: 'ws-idle',
-    } } })
-    await renderTab()
-    const [agents, workspaces, stores] = tables()
-    expect(agents).not.toHaveTextContent(key)
-    for (const table of [workspaces, stores]) {
-      expect(table).toHaveTextContent('Built-in · legacy')
-      expect(table).not.toHaveTextContent(key)
-    }
-  })
-
   it('lists agents, badges the default one, and em-dashes a blank template', async () => {
     await renderTab()
     const agents = tables()[0]

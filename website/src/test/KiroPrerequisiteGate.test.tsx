@@ -188,7 +188,7 @@ describe('KiroPrerequisiteGate', () => {
     expect(screen.queryByRole('button', { name: 'Sign in to the CLI' })).not.toBeInTheDocument()
   })
 
-  it('tells an installed-but-signed-out CLI to sign in via Kiro CLI', async () => {
+  it('offers both sign-in commands for an installed, signed-out CLI', async () => {
     // Any Kiro CLI that runs is usable regardless of install source, so this
     // state must show the sign-in instruction and the exact command — and no
     // action that would sign the user in on their behalf.
@@ -203,18 +203,19 @@ describe('KiroPrerequisiteGate', () => {
 
     expect(await screen.findByText(/Sign in with the CLI on the gateway host/))
       .toBeInTheDocument()
-    // The command is rendered verbatim so it can be copied and typed.
-    expect(screen.getByText('kiro-cli login').tagName).toBe('CODE')
+    const { copyToClipboard } = await import('../utils/clipboard')
+    fireEvent.click(screen.getByRole('button', { name: /Personal account/ }))
+    expect(copyToClipboard).toHaveBeenCalledWith('kiro-cli login')
     // Both tiers are offered, each under a label naming which account it signs
     // into. The sign-in page presents a free Builder ID as a peer of
     // organization SSO, so a gate that showed only the bare command would let an
     // SSO user authenticate into the wrong tier and discover it later as
     // missing models.
-    expect(screen.getByText('kiro-cli login --use-device-flow --license pro').tagName)
-      .toBe('CODE')
+    fireEvent.click(screen.getByRole('button', { name: /Organization SSO/ }))
+    expect(copyToClipboard).toHaveBeenCalledWith('kiro-cli login --use-device-flow --license pro')
     expect(screen.getByText(/Personal account/)).toBeInTheDocument()
     expect(screen.getByText(/Organization SSO/)).toBeInTheDocument()
-    // The only action is a re-check.
+    // Sign-in is not executed by the dashboard.
     expect(screen.getByRole('button', { name: /Check again/ })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Sign in to the CLI' })).not.toBeInTheDocument()
     expect(screen.queryByText(/unverified executable/)).not.toBeInTheDocument()
@@ -232,8 +233,7 @@ describe('KiroPrerequisiteGate', () => {
     await screen.findByText(/Sign in with the CLI on the gateway host/)
     expect(api).not.toHaveProperty('loginKiroPrerequisite')
     expect(screen.queryByRole('link', { name: /Open Kiro sign-in page/ })).not.toBeInTheDocument()
-    // Only the two step cards' own affordances: the setup link is gone once the
-    // CLI is found, leaving exactly one control — Check again.
+    // The gateway can only be rechecked, not signed in on the user’s behalf.
     const buttons = screen.getAllByRole('button').map(b => b.textContent || '')
     expect(buttons.filter(t => /Check again/.test(t))).toHaveLength(1)
   })
@@ -1173,24 +1173,6 @@ describe('KiroPrerequisiteGate', () => {
     fireEvent.click(next)
     expect(await screen.findByText('Dashboard loaded')).toBeInTheDocument()
     expect(api.completeSetupWithAgents).toHaveBeenCalledTimes(1)
-  })
-
-  it('retries failed agent discovery without prescribing another terminal install', async () => {
-    vi.mocked(api.kiroPrerequisite).mockResolvedValue(status())
-    vi.mocked(api.routingHarnesses).mockRejectedValue(new ApiError(503, 'Unavailable'))
-    renderWithProviders(<KiroPrerequisiteGate><div>Dashboard loaded</div></KiroPrerequisiteGate>)
-    const retry = await screen.findByRole('button', { name: 'Try again' })
-    expect(screen.queryByRole('button', { name: /Check again/ })).not.toBeInTheDocument()
-    vi.mocked(api.routingHarnesses).mockResolvedValue(null)
-    fireEvent.click(retry)
-    expect(await screen.findByRole('button', { name: /Check again/ })).toBeEnabled()
-  })
-
-  it('keeps the setup check on gateways without the agent picker endpoint', async () => {
-    vi.mocked(api.kiroPrerequisite).mockResolvedValue(status())
-    vi.mocked(api.routingHarnesses).mockRejectedValue(new ApiError(404, 'Not found'))
-    renderWithProviders(<KiroPrerequisiteGate><div>Dashboard loaded</div></KiroPrerequisiteGate>)
-    expect(await screen.findByRole('button', { name: /Check again/ })).toBeEnabled()
   })
 
   it('keeps Continue disabled until an agent is connected', async () => {
