@@ -537,3 +537,46 @@ def test_disappearing_shared_policy_fails_closed_until_restored(monkeypatch, tmp
     moved.rename(policy.parent.parent)
     assert not skill_admission.revocations().invalid
     assert skill_admission.revocations().blocks("demo")
+
+
+def test_skill_trust_bulk_writes_only_fence_destinations(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    external = tmp_path / "operator policy" / "extra.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    for command in (
+        "tar -xf archive.tar -C ~/.agents",
+        "tar -xfarchive.tar -C~/.agents",
+        "D=~/.agents; tar -xf archive.tar -C $D",
+        "cd ~/.agents && tar xf archive.tar",
+        "cd ~ && tar --extract --directory=.agents -f archive.tar",
+        "unzip archive.zip -d ~/.agents",
+        "cd ~/.agents && unzip archive.zip",
+        "cp -R src ~/.agents",
+        "cp -rt ~/.agents src",
+        "cp -R src ~/.agents > copy.log",
+        "cd ~/.agents && cp -a src/ .",
+        "cp --recursive --target-directory=~/.agents src",
+        "rsync -a src/ ~/.agents/",
+        "cd ~/.agents && rsync -r src/ .",
+        f'tar -xf archive.tar -C "{external.parent}"',
+        f'cd "{external.parent}" && unzip archive.zip',
+        f'cp -r src "{external.parent}"',
+        f'rsync -a src/ "{external.parent}"',
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        "cd ~/.agents && tar -tf archive.tar",
+        "tar -cf archive.tar -C ~/.agents .",
+        "cd ~/.agents && unzip -l archive.zip",
+        "cd ~/.agents && unzip archive.zip -d docs",
+        "cp -R ~/.agents ./backup",
+        "cp -R src ~/.agents/skills",
+        "cp report.txt ~/.agents",
+        "rsync -an src/ ~/.agents/",
+        "rsync -a --dry-run --delete src/ ~/.agents/",
+        "rsync -a ~/.agents/ ./backup/",
+        "cd ~/project && tar -xf archive.tar",
+        f'unzip archive.zip -d "{external.parent}/docs"',
+    ):
+        assert not security.is_sensitive_bash_command(command), command

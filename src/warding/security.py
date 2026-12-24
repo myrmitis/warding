@@ -7070,6 +7070,84 @@ _DIRECTORY_MUTATORS = frozenset(
 )
 
 
+def _skill_tree_destinations(words: list[str]) -> list[str]:
+    """Identify tree writes whose members need not appear on the command line.
+
+    Only inspect destinations. Creating or listing archives and copying a
+    directory out must not be confused with replacing its contents.
+    """
+    for i, word in enumerate(words):
+        tool = _program_basename(word).casefold().removesuffix(".exe")
+        if tool in {"tar", "gtar", "bsdtar", "unzip", "cp", "rsync"}:
+            break
+    else:
+        return []
+    args = []
+    for arg in words[i + 1 :]:
+        if re.match(r"^(?:[0-9]*>|[|&])", arg):
+            break
+        args.append(arg)
+    if not args or "--help" in args:
+        return []
+    short = "".join(
+        a[1:]
+        for a in args
+        if re.fullmatch(r"-[A-Za-z]+", a) and not (tool == "unzip" and a.startswith("-d"))
+    )
+    if tool in {"tar", "gtar", "bsdtar"}:
+        # tar also accepts a traditional option cluster without a leading dash.
+        if args[0].isalpha():
+            short += args[0]
+        if not (
+            "x" in short
+            or any(a.startswith("-xf") for a in args)
+            or {"--extract", "--get"}.intersection(args)
+        ):
+            return []
+        if "O" in short or "--to-stdout" in args:
+            return []
+        flag, long_flag = "-C", "--directory"
+    elif tool == "unzip":
+        if set(short).intersection("ltZpcv"):
+            return []
+        flag, long_flag = "-d", "--directory"
+    elif tool == "cp":
+        if not set(short).intersection("aRr") and not {"--archive", "--recursive"}.intersection(
+            args
+        ):
+            return []
+        flag, long_flag = "-t", "--target-directory"
+    else:
+        if "n" in short or {"--dry-run", "--list-only"}.intersection(args):
+            return []
+        flag, long_flag = "", ""
+
+    positional = []
+    for k, arg in enumerate(args):
+        if (
+            flag
+            and k + 1 < len(args)
+            and (
+                arg in (flag, long_flag)
+                or (
+                    re.fullmatch(r"-[A-Za-z]+", arg)
+                    and not arg.startswith(flag)
+                    and arg.endswith(flag[1])
+                )
+            )
+        ):
+            return [args[k + 1]]
+        if flag and arg.startswith(flag) and len(arg) > len(flag):
+            return [arg[len(flag) :]]
+        if long_flag and arg.startswith(long_flag + "="):
+            return [arg.partition("=")[2]]
+        if not arg.startswith("-"):
+            positional.append(arg)
+    if tool in {"cp", "rsync"}:
+        return positional[-1:] if len(positional) >= 2 else []
+    return ["."]  # tar and unzip default to the working directory
+
+
 # Bound the total nested work, not just the depth of one wrapper chain.
 # The original command always receives its ordinary scan, regardless of size.
 _MAX_NESTED_SHELL_FRAMES = 128
@@ -7452,12 +7530,26 @@ def _check_sensitive_shell_frame(
             _remember_bases(seen_bases, next_bases, base_sensitivity)
             continue
 
+        # An archive or recursive copy can write an entire subtree while
+        # naming only its parent. Reuse the shell's expansion and cwd tracking.
+        for destination in _skill_tree_destinations(operands):
+            for value in _expansion_readings(destination, readings):
+                for dest_base in base_dirs or (None,):
+                    if _contains_skill_trust(
+                        value, dest_base, match_globs=True
+                    ) or _path_in_home_dirs(value, [_SKILL_TRUST_DIR], dest_base):
+                        return "Blocked: tree write overlaps a skill policy directory"
+
         # Reverse containment only for operations on a directory itself.
         # Reads and ordinary writes to a sibling stay available. The protected
         # leaves are checked independently of the verb below.
         mutates_directory = any(
             _program_basename(word).casefold() in _DIRECTORY_MUTATORS
-            or word in {"-delete", "--delete", "--delete-before", "--delete-after"}
+            or word == "-delete"
+            or (
+                word in {"--delete", "--delete-before", "--delete-after"}
+                and not any(_program_basename(arg) == "rsync" for arg in operands)
+            )
             for word in operands
         )
 

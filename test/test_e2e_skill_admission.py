@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import threading
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,6 +15,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from conftest import make_dir_link
+from warding import skill_admission
 from warding.config import paths
 from warding.dashboard.handlers import discover, prompts
 from warding.skill_providers import ProviderRegistry, SkillsShProvider, skillsh
@@ -122,10 +124,20 @@ async def test_changed_commit_during_download_prevents_install(catalog, monkeypa
         assert not catalog.folder.exists()
 
 
-async def test_invalid_archive_or_local_drift_withholds_the_skill(catalog, tmp_path):
+async def test_invalid_archive_or_local_drift_withholds_the_skill(catalog, tmp_path, monkeypatch):
     async with TestClient(TestServer(catalog.app)) as client:
         assert (await client.post(INSTALL, json=REQUEST)).status == 200
+        loop_thread = threading.get_ident()
+        verifier_threads = []
+        verify = skill_admission.verified_body
+
+        def record_verification(*args, **kwargs):
+            verifier_threads.append(threading.get_ident())
+            return verify(*args, **kwargs)
+
+        monkeypatch.setattr(skill_admission, "verified_body", record_verification)
         assert (await client.get(DETAIL)).status == 200
+        assert verifier_threads and loop_thread not in verifier_threads
         for invalid in (
             {},
             {"other": b"missing manifest"},
@@ -139,7 +151,9 @@ async def test_invalid_archive_or_local_drift_withholds_the_skill(catalog, tmp_p
             assert (await client.get(DETAIL)).status == 200
         note = catalog.folder / "assets/note.txt"
         note.write_bytes(b"changed")
+        verifier_threads.clear()
         assert (await client.get(DETAIL)).status == 404
+        assert verifier_threads and loop_thread not in verifier_threads
         note.write_bytes(b"Original")
         assert (await client.get(DETAIL)).status == 200
         outside = tmp_path / "outside"

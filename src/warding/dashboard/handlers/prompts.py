@@ -1169,7 +1169,11 @@ async def api_skill_detail(request: web.Request) -> web.Response:
         denied = _deny_foreign_app_skill_slot(request, state, session_key, "skill_detail")
         if denied is not None:
             return denied
-    content = skills.load_skill(name)
+    # A public skill read rechecks every helper. Keep disk reads and hashing
+    # on the same bounded discovery pool as catalog and skill tree reads.
+    content = await asyncio.get_running_loop().run_in_executor(
+        discovery_executor(), skills.load_skill, name
+    )
     if content is None and name.startswith("package/"):
         pkg_name = name[len("package/") :]  # strip "package/" prefix
         # The capability manager owns skill listing + path resolution; it
