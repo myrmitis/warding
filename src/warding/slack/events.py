@@ -45,7 +45,7 @@ from warding.cron import format_schedule
 from warding.dashboard.chat_utils import run_config_write
 from warding.dashboard.handlers import get_update_info
 from warding.dashboard.token_auth import LINK_WINDOW_SECS, MAX_SESSION_TTL_SECS, parse_duration
-from warding.executors import subprocess_executor
+from warding.executors import discovery_executor, subprocess_executor
 from warding.hooks import safe_read_file
 from warding.mcp_discovery import list_servers
 from warding.messaging.identity import channel_inbound_permitted
@@ -999,7 +999,10 @@ async def _publish_home_tab(orch: GatewayOrchestrator, user_id: str) -> None:
         blocks.append({"type": "header", "text": {"type": "plain_text", "text": "🔌 Capabilities"}})
         try:
             servers = list_servers()
-            skills = _get_skills_loader().list_skills()
+            # Even a warm catalog rechecks every approved public bundle.
+            skills = await asyncio.get_running_loop().run_in_executor(
+                discovery_executor(), _get_skills_loader().list_skills
+            )
 
             # Slack caps a single section's text at 3000 chars. MCP servers and
             # skills each get their OWN section with an independent length cap

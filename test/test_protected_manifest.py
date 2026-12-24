@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -339,6 +340,18 @@ for rel in spec["readonly"]:
         out["readonly_read"][rel] = "readable"
     except OSError:
         out["readonly_read"][rel] = "UNREADABLE"
+for parent in spec.get("trust_parents", []):
+    sibling = os.path.join(parent, "sibling.txt")
+    with open(sibling, "w") as stream:
+        stream.write("ok")
+    os.unlink(sibling)
+    try:
+        os.rename(parent, parent + ".moved")
+    except OSError:
+        pass
+    else:
+        os.rename(parent + ".moved", parent)
+        raise AssertionError("trust parent was movable")
 open(os.path.join(os.environ["TMPDIR"], "ok"), "w").write("ok")
 out["normal"] = open(os.path.join(os.environ["TMPDIR"], "ok")).read()
 print(json.dumps(out))
@@ -387,3 +400,581 @@ def test_real_sandboxed_child_cannot_read_hidden_or_write_readonly(mode, tmp_pat
     assert {k: v for k, v in result["write"].items() if v != "denied"} == {}
     assert {k: v for k, v in result["readonly_read"].items() if v != "readable"} == {}
     assert result["normal"] == "ok"
+
+
+def test_skill_policy_shell_checks_follow_directory_changes(monkeypatch, tmp_path):
+    """Preserve normal file reads and directory use while fencing both trust sources."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    external = tmp_path / "operator policy" / "extra.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    blocklist = external.with_name("blocked-sources.json")
+    for path in (tmp_path / ".agents" / "trust" / "revoked.json", external, blocklist):
+        assert security.is_sensitive_write_path(str(path))
+        assert not security.is_sensitive_path(str(path))
+
+    for parent in (tmp_path / ".agents", external.parent):
+        assert security.is_sensitive_write_path(str(parent))
+        assert not security.is_sensitive_path(str(parent))
+        assert not security.is_sensitive_write_path(str(parent / "notes.txt"))
+
+    for command in (
+        "rm -rf ~/.agents",
+        "mv ~/.agents ~/old",
+        "cd ~/.agents && rm -rf .",
+        "cd ~/.agents && rm -rf *",
+        f'cd "{external.parent}" && rm -rf .',
+        f'mv "{external.parent}" elsewhere',
+        f'cd "{external.parent}" && rm -rf *.json',
+        "cd ~/.agents && rm -rf trust",
+        "cd ~/.agents && printf x > ./trust/revoked.json",
+        'cd "$HOME/.agents"; cd trust; printf x >revoked.json',
+        "sh -c 'cd ~/.agents && rm -rf trust'",
+        f'cd "{external.parent}" && printf x >extra.json',
+        f'cd "{external.parent}" && rm ./extra.json',
+        f'cd "{external.parent}" && printf x >blocked-sources.json',
+        f'rm "{blocklist}"',
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        "ls ~/.agents",
+        "cd ~/notes && rm -rf *",
+        "cd ~/.agents && rm old.txt",
+        "cd ~/.agents && cat README.md",
+        "cd ~/.agents && printf x > trusted.txt",
+        f'cd "{external.parent}" && printf x >extra.json.notes',
+        f'cd "{external.parent}" && printf x >blocked-sources.json.notes',
+        f'printf x >"{blocklist}.notes"',
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_skill_trust_sources_are_readable_and_sealed(mode, monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    shared = tmp_path / ".agents" / "trust"
+    external = tmp_path / "operator policy" / "extra.json"
+    pin = Path(config_dir()) / "skillsh-policy.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    blocklist = external.with_name("blocked-sources.json")
+    for path in (shared / "revoked.json", external, blocklist, pin):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("policy", encoding="utf-8")
+
+    profile = sandbox._build_seatbelt_profile(mode)
+    script = sandbox._build_launcher_script(mode)
+    compile(script, "sandbox-launcher", "exec")
+    for target in (shared, external, blocklist, pin):
+        escaped = sandbox._sbpl_string(str(target))
+        assert f'(deny file-write* (subpath "{escaped}"))' in profile
+        assert f'(deny file-read* (subpath "{escaped}"))' not in profile
+        assert json.dumps(str(target)) in script
+
+    parents = [str(shared.parent), str(external.parent)]
+    for parent in parents:
+        escaped = sandbox._sbpl_string(parent)
+        assert f'(deny file-write-unlink (literal "{escaped}"))' in profile
+        assert f'(deny file-write* (subpath "{escaped}"))' not in profile
+    # Exercise the real launcher where the host supports user namespaces.
+    if sys.platform != "linux" or not sandbox.userns_available():
+        return
+    protected = [str(p) for p in (shared, shared / "revoked.json", external, blocklist, pin)]
+    spec = json.dumps({"hidden": [], "readonly": protected, "trust_parents": parents})
+    run = subprocess.run(
+        [sys.executable, "-c", script, sys.executable, "-c", _CHILD, str(tmp_path), spec],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+        check=False,
+        env={**os.environ, "TMPDIR": str(tmp_path)},
+    )
+    assert run.returncode == 0, run.stderr
+    result = json.loads(run.stdout.strip().splitlines()[-1])
+    assert result["write"] == dict.fromkeys(protected, "denied")
+    assert result["readonly_read"] == dict.fromkeys(protected, "readable")
+    assert result["normal"] == "ok"
+
+
+def test_nested_shell_policy_checks_keep_context_and_bound_work(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    external = tmp_path / "operator policy" / "extra.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+
+    def wrap(payload):
+        for prefix in (["sh", "-c"], ["bash", "-c"], ["eval"]):
+            payload = shlex.join([*prefix, payload])
+        return payload
+
+    for command in (
+        wrap("cd ~/.agents && printf x >trust/revoked.json"),
+        wrap('cd "$HOME/operator policy" && printf x >extra.json'),
+        "cd ~/.agents && " + wrap("printf x >trust/revoked.json"),
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    assert not security.is_sensitive_bash_command(wrap("cd ~/.agents && cat README.md"))
+    assert not security.is_sensitive_bash_command(wrap("printf hello"))
+
+    # Repeated identical payloads reuse one frame. A genuinely uninspected
+    # frame must fail closed, including when only the text budget is exceeded.
+    monkeypatch.setattr(security, "_MAX_NESTED_SHELL_FRAMES", 1)
+    assert not security.is_sensitive_bash_command("sh -c 'echo ok' && sh -c 'echo ok'")
+    assert security.is_sensitive_bash_command(wrap("echo ok")) == security._SHELL_BUDGET_DENIAL
+    monkeypatch.setattr(security, "_MAX_NESTED_SHELL_CHARS", 2)
+    assert security.is_sensitive_bash_command("sh -c 'echo ok'") == security._SHELL_BUDGET_DENIAL
+
+
+def test_disappearing_shared_policy_fails_closed_until_restored(monkeypatch, tmp_path):
+    from warding import skill_admission
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("MYRMITIS_SKILL_REVOCATIONS", raising=False)
+    assert not skill_admission.revocations().invalid
+    policy = tmp_path / ".agents" / "trust" / "revoked.json"
+    policy.parent.mkdir(parents=True)
+    policy.write_text(json.dumps({"version": 1, "skills": ["demo"], "digests": []}))
+    assert skill_admission.revocations().blocks("demo")
+    moved = tmp_path / "moved"
+    policy.parent.parent.rename(moved)
+    assert skill_admission.revocations().invalid
+    moved.rename(policy.parent.parent)
+    assert not skill_admission.revocations().invalid
+    assert skill_admission.revocations().blocks("demo")
+
+
+def test_bulk_writes_protect_pin_ancestors_and_aliases(monkeypatch, tmp_path):
+    from conftest import make_dir_link
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("WARDING_HOME", str(tmp_path / "operator data" / "gateway"))
+    monkeypatch.delenv("MYRMITIS_SKILL_REVOCATIONS", raising=False)
+    data = config_dir()
+    make_dir_link(tmp_path / "alias", data)
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+
+    # A staged tree can supply skillsh-policy.json without naming it in the command.
+    for command in (
+        'cp -R stage/. "$WARDING_HOME/"',
+        f'rsync -a stage/ "{data}/"',
+        'tar -xf archive.tar -C "$WARDING_HOME"',
+        "unzip archive.zip -d ~/alias",
+        "cd ~/alias && cp -a ../stage/. .",
+        "cp -r stage/. ~/.warding/",
+        "cp -r stage/. ~/.warding-desktop/",
+        'mv "$WARDING_HOME" backup',
+        'cd "$WARDING_HOME" && rm -rf *',
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        'cp report.txt "$WARDING_HOME/"',
+        'cp -R "$WARDING_HOME" ./backup',
+        'rsync -an stage/ "$WARDING_HOME/"',
+        'cp -R stage/. "$WARDING_HOME/skills/"',
+        "unzip archive.zip -d ~/alias/docs",
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+    assert security.is_sensitive_write_path(str(data))
+    assert security.is_sensitive_write_path(str(data.parent))
+    assert not security.is_sensitive_write_path(str(data.parent / "gateway-backup"))
+
+
+def test_skill_trust_bulk_writes_only_fence_destinations(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    external = tmp_path / "operator policy" / "extra.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    for command in (
+        "tar -xf archive.tar -C ~/.agents",
+        "tar -xfarchive.tar -C~/.agents",
+        "D=~/.agents; tar -xf archive.tar -C $D",
+        "cd ~/.agents && tar xf archive.tar",
+        "cd ~ && tar --extract --directory=.agents -f archive.tar",
+        "unzip archive.zip -d ~/.agents",
+        "cd ~/.agents && unzip archive.zip",
+        "cp -R src ~/.agents",
+        "cp -rt ~/.agents src",
+        "cp -R src ~/.agents > copy.log",
+        "cd ~/.agents && cp -a src/ .",
+        "cp --recursive --target-directory=~/.agents src",
+        "rsync -a src/ ~/.agents/",
+        "cd ~/.agents && rsync -r src/ .",
+        f'tar -xf archive.tar -C "{external.parent}"',
+        f'cd "{external.parent}" && unzip archive.zip',
+        f'cp -r src "{external.parent}"',
+        f'rsync -a src/ "{external.parent}"',
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        "cd ~/.agents && tar -tf archive.tar",
+        "tar -cf archive.tar -C ~/.agents .",
+        "cd ~/.agents && unzip -l archive.zip",
+        "cd ~/.agents && unzip archive.zip -d docs",
+        "cp -R ~/.agents ./backup",
+        "cp -R src ~/.agents/skills",
+        "cp report.txt ~/.agents",
+        "rsync -an src/ ~/.agents/",
+        "rsync -a --dry-run --delete src/ ~/.agents/",
+        "rsync -a ~/.agents/ ./backup/",
+        "cd ~/project && tar -xf archive.tar",
+        f'unzip archive.zip -d "{external.parent}/docs"',
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+
+
+def test_bulk_options_keep_destination_text_separate_from_switches(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    parent = tmp_path / "operatordata"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(parent / "extra.json"))
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    for command in (
+        "unzip -oqd$HOME bundle.zip",
+        "unzip -oqd ~/.agents bundle.zip",
+        "unzip bundle.zip -qqod~/.agents",
+        "unzip -o -qd../operatordata bundle.zip",
+        "cd ~ && unzip -oqdoperatordata bundle.zip",
+        "unzip -P demo -oqd$HOME bundle.zip",
+        "cp -rt$HOME tree",
+        "cp -avt~/.agents tree",
+        "cp -r --target-dir ~/.agents tree",
+        "cp --recurs tree ~/.agents",
+        "cp -r -- tree ~/.agents",
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        "unzip -oqd$HOME/project bundle.zip",
+        "unzip -oqd ~/.agents/skills bundle.zip",
+        "cd ~ && unzip -oqdproject bundle.zip",
+        "cd ~ && unzip -ql bundle.zip",
+        "unzip -p bundle.zip readme",
+        "cp -rt$HOME/project tree",
+        "cp -at ~/.agents/skills tree",
+        "cp -t ~/.agents report.txt",
+        "cp -r --target-dir=~/project ~/.agents",
+        "rsync --dry-run -a files/ ~/.agents",
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+
+
+def test_inline_python_bulk_writes_respect_skill_policies(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("WARDING_HOME", str(tmp_path / "operator data"))
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    for command in (
+        """python3 -c 'import shutil; shutil.copytree("src", "../.warding", dirs_exist_ok=True)'""",
+        """python3 -Ic'from shutil import copytree as cp; cp("src", dst="../.agents")'""",
+        """python3 -c 'import zipfile; zipfile.ZipFile("a.zip").extractall(path="../.agents")'""",
+        """python3 -c 'import shutil,sys; shutil.unpack_archive("a.zip", sys.argv[1])' ~/.agents""",
+        """python3 -c 'import shutil; shutil.copytree("src", opaque_target())'""",
+        """python3 -c 'import tarfile; tarfile.open("a.tar").extractall("project")'""",
+        """cd ~/.agents && python3 -c 'from zipfile import ZipFile; ZipFile("a").extractall()'""",
+        """python3 -c 'import shutil; from pathlib import Path; shutil.copytree("src", Path.home() / ".agents")'""",
+        """python3 -c 'import shutil; shutil.unpack_archive("a.tar", "project")'""",
+        """python3 -c 'import zipfile; zipfile.ZipFile("a.zip").extract("doc", "../.agents")'""",
+        """python3 -c 'import shutil; shutil.copytree("src", **choices)'""",
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        """python3 -c 'import shutil; shutil.copytree("../.agents", "backup")'""",
+        """python3 -c 'import shutil; from pathlib import Path; shutil.copytree("src", Path.home() / "project")'""",
+        """python3 -c 'import shutil,sys; shutil.unpack_archive("a.zip", sys.argv[1])' ~/project""",
+        """python3 -c 'import zipfile; zipfile.ZipFile("a.zip").extractall()'""",
+        """python3 -c 'import tarfile; tarfile.open("a.tar").extractall("project", filter="data")'""",
+        """python3 -c 'import zipfile; print(zipfile.ZipFile("a.zip").namelist())'""",
+        """python3 -c 'print("copytree"); df.str.extract(pattern)'""",
+        """python3 -c 'import shutil; shutil.unpack_archive("a.tar", "project", filter="data")'""",
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+
+
+def test_python_archive_cli_distinguishes_module_options_from_script_arguments(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    for command in (
+        "python3 -Im zipfile -e archive.zip ~/.agents",
+        "python3 -IBmtarfile -ve archive.tar ~/.agents",
+        "python3 -IBmtarfile --filter=data -ve archive.tar ~/.agents",
+        "python3 -Im tarfile -e archive.tar",
+        "python3 -m tarfile -e archive.tar ~/project",
+        "python3 -m tarfile --filter tar -e archive.tar ~/project",
+        "python3 -m tarfile --filter data -e archive.tar ~/project --fil=fully_trusted",
+        "cd ~/.agents && python3 -m tarfile -e archive.tar --filter=data",
+        "python3 -W ignore -m tarfile --extract archive.tar ~/.agents",
+        "python3 -X utf8 -mzipfile --ex archive.zip ~/.agents",
+        "python3 -IW ignore -Xutf8 -Im tarfile -e archive.tar ~/.agents",
+        "python3 --check-hash-based-pycs always -m tarfile -e archive.tar ~/.agents",
+        "cd ~/.agents && python3 -Im tarfile -e archive.tar --verbose",
+        "cd ~/.agents && python3 -m tarfile -e archive.tar > result.log",
+        "cd ~/.agents && python3 -m tarfile --extract=archive.tar",
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        "python3 -Im zipfile -e archive.zip ~/project",
+        "python3 -X utf8 -W ignore -m tarfile --filter data -e archive.tar ~/.agents/skills",
+        "python3 -IBmtarfile -ve archive.tar --filter=data",
+        "python3 -m tarfile --create new.tar project",
+        "python3 -I -m tarfile -vl archive.tar",
+        "python3 -Wignore -m unrelated -e archive.tar ~/.agents",
+        "python3 preview.py -m tarfile -e archive.tar ~/.agents",
+        "python3 -Ic 'print(0)' -m zipfile -e archive.zip ~/.agents",
+        "python3 -- -m tarfile -e archive.tar ~/.agents",
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+
+
+def test_tar_checks_all_plausible_extraction_directories(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    external = tmp_path / "operator policy" / "extra.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    project = tmp_path / "project" / "nested"
+    project.mkdir(parents=True)
+    monkeypatch.chdir(project)
+    for command in (
+        "tar --extr -C ~/.agents -f archive.tar",
+        "tar -xPf archive.tar",
+        "tar -x --absolute-names -f archive.tar",
+        "tar -x --one-top-level=~/.agents -f archive.tar",
+        "tar --get --dir ~ --one-top-level=.agents -f archive.tar",
+        "python3 -m tarfile -e archive.tar ~/.agents",
+        "python3 -I -m tarfile --extract archive.tar ~/.agents",
+        "cd ~/.agents && python3 -m tarfile -e archive.tar",
+        "python3 -m zipfile -e archive.zip ~/.agents",
+        "tar -xfC archive.tar ~/.agents",
+        "tar xfC archive.tar ~/.agents",
+        "tar -xCf ~/.agents archive.tar",
+        "tar -xfC archive.tar ~/.agents -- --help",
+        "cd ~/.agents && tar -xfConfig.tar",
+        "tar -xC~/.agents -f archive.tar",
+        "gtar -xf archive.tar -C ~/project -C ~/.agents",
+        "tar -xf archive.tar -C ~/project -C ../.agents",
+        "bsdtar -xf archive.tar --chdir ~/.agents",
+        'bsdtar -xf archive.tar --cd="$HOME/.agents"',
+        "bsdtar --extract --directory=~/project --chdir=../.agents -f archive.tar",
+        f'tar xvfC archive.tar "{external.parent}"',
+        f'bsdtar -xf archive.tar --cd "{external.parent}"',
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        "python3 -m tarfile -e archive.tar ~/project --filter data",
+        "python3 -m tarfile --list archive.tar",
+        "tar -x --one-top-level=project -f archive.tar",
+        "tar -tPf archive.tar",
+        "tar cfC archive.tar ~/.agents .",
+        "tar -tfC archive.tar ~/.agents",
+        "tar -xOf archive.tar -C ~/.agents",
+        "bsdtar -xf archive.tar --dry-run --chdir ~/.agents",
+        "tar -xfC archive.tar ~/project",
+        "cd ~/.agents && tar -xfConfig.tar -C docs",
+        "tar xfC archive.tar ~/.agents/skills",
+        "tar -xf archive.tar -C ~/project -C docs",
+        "bsdtar -xf archive.tar --cd=~/.agents/skills",
+        f'bsdtar -xf archive.tar --chdir "{external.parent}/docs"',
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+
+    monkeypatch.setattr(security, "_MAX_TRACKED_BASES", 1)
+    assert security.is_sensitive_bash_command("tar -xf archive.tar -C docs -C assets")
+
+
+def _linux_policy_child(tmp_path, *, mode="strict", cwd=None, readonly=(), parents=()):
+    if sys.platform != "linux" or not sandbox.userns_available():
+        pytest.skip("requires Linux user and mount namespaces")
+    spec = json.dumps(
+        {
+            "hidden": [],
+            "readonly": [str(path) for path in readonly],
+            "trust_parents": [str(path) for path in parents],
+        }
+    )
+    script = sandbox._build_launcher_script(mode)
+    return subprocess.run(
+        [sys.executable, "-c", script, sys.executable, "-c", _CHILD, ".", spec],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+        check=False,
+        cwd=cwd or tmp_path,
+        env={**os.environ, "TMPDIR": str(tmp_path)},
+    )
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_linux_child_cannot_plant_missing_skill_policies(mode, monkeypatch, tmp_path):
+    from warding import skill_admission
+
+    # pytest may reuse an emptied tmp_path between parametrized runs. Keep
+    # each home distinct so revocation disappearance tracking stays active.
+    home = tmp_path / mode
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("WARDING_HOME", str(home / "gateway"))
+    monkeypatch.delenv("MYRMITIS_SKILL_REVOCATIONS", raising=False)
+    trust = home / ".agents" / "trust"
+    shared = trust / "revoked.json"
+    pin = Path(config_dir()) / "skillsh-policy.json"
+    assert not trust.exists() and not pin.exists()
+    # Test a launch from inside a newly bound parent too. A stale cwd would
+    # otherwise allow relative writes to reach the original backing tree.
+    protected = [trust / "new.json", shared, pin, pin.name]
+    run = _linux_policy_child(
+        tmp_path, mode=mode, cwd=pin.parent, readonly=protected, parents=[trust.parent, pin.parent]
+    )
+    assert run.returncode == 0, run.stderr
+    result = json.loads(run.stdout.strip().splitlines()[-1])
+    assert result["write"] == dict.fromkeys(map(str, protected), "denied")
+    assert result["normal"] == "ok"
+    assert trust.is_dir() and trust.stat().st_mode & 0o777 == 0o700
+    assert not shared.exists() and not skill_admission.revocations().invalid
+    assert json.loads(pin.read_text()) == {"version": 1, "pins": {}}
+    assert pin.stat().st_mode & 0o777 == 0o600
+    assert not (home / ".warding-desktop").exists()
+
+    # A subsequent launch must keep the operator's files byte-for-byte intact.
+    shared.write_bytes(b'{"version":1,"skills":["blocked"],"digests":[]}')
+    pin.write_bytes(b'{"version":1,"pins":{"operator":{}}}')
+    before = {p: (p.stat().st_ino, p.read_bytes()) for p in (shared, pin)}
+    run = _linux_policy_child(
+        tmp_path, mode=mode, cwd=trust.parent, readonly=[shared, pin, "trust/revoked.json"]
+    )
+    assert run.returncode == 0, run.stderr
+    result = json.loads(run.stdout.strip().splitlines()[-1])
+    assert set(result["write"].values()) == {"denied"}
+    assert set(result["readonly_read"].values()) == {"readable"}
+    assert before == {p: (p.stat().st_ino, p.read_bytes()) for p in (shared, pin)}
+    assert skill_admission.revocations().blocks("blocked")
+
+
+def test_linux_child_never_initializes_external_revocations(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("WARDING_HOME", str(tmp_path / "gateway"))
+    external = tmp_path / "operator policy" / "extra.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    run = _linux_policy_child(tmp_path)
+    assert run.returncode != 0 and "sandbox: BLOCKED — required skill policy missing" in run.stderr
+    assert not external.parent.exists() and not (tmp_path / "ok").exists()
+
+
+def test_linux_child_accepts_absent_external_blocklist_without_creating_it(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("WARDING_HOME", str(tmp_path / "gateway"))
+    external = tmp_path / "policies" / "revoked.json"
+    external.parent.mkdir()
+    external.write_text('{"version":1,"skills":[],"digests":[]}')
+    blocklist = external.with_name("blocked-sources.json")
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    run = _linux_policy_child(tmp_path, readonly=[external], parents=[external.parent])
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout.strip().splitlines()[-1])["write"][str(external)] == "denied"
+    assert not blocklist.exists()
+    blocklist.symlink_to(external)
+    run = _linux_policy_child(tmp_path)
+    assert run.returncode != 0 and "sandbox: BLOCKED — unsafe skill policy mountpoint" in run.stderr
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux mountpoint validation")
+@pytest.mark.parametrize("linked", ["parent", "trust", "pin"])
+def test_linux_child_never_seeds_through_policy_links(linked, monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("WARDING_HOME", str(tmp_path / "gateway"))
+    monkeypatch.delenv("MYRMITIS_SKILL_REVOCATIONS", raising=False)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = tmp_path / ".agents" / "trust"
+    if linked == "parent":
+        target = target.parent
+    elif linked == "pin":
+        target = Path(config_dir()) / "skillsh-policy.json"
+    target.parent.mkdir(exist_ok=True)
+    target.symlink_to(outside if linked != "pin" else outside / "marker")
+    run = _linux_policy_child(tmp_path)
+    assert run.returncode != 0
+    assert not (tmp_path / "ok").exists() and not list(outside.iterdir())
+
+
+def test_rsync_preserves_destination_across_trailing_options(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("MYRMITIS_SKILL_REVOCATIONS", raising=False)
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    for tail in (
+        "--exclude foo",
+        "--exclude=foo",
+        "--log-file log.txt --exclude foo --include bar",
+        "--log-file=log.txt --filter '- private'",
+        "--exclude --dry-run",
+        "--exclude -n",
+        "--exclude --list-only",
+        "--remote-option -n",
+        "-f '- files' -e ssh",
+        "-avf'- n' -M--dry-run",
+        "--future-option foo",
+        "--future-option --dry-run",
+        "-Qn foo",
+    ):
+        assert security.is_sensitive_bash_command(f"rsync -a src/ ~/.agents/ {tail}"), tail
+    assert security.is_sensitive_bash_command("rsync --read-batch updates ~/.agents/")
+    for command in (
+        "rsync -a --exclude foo ~/.agents/ ./backup/ --log-file log.txt",
+        "rsync --archive --progress ~/.agents/ ./backup/ --exclude=foo",
+        "rsync -a --no-owner --no-g ~/.agents/ ./backup/ --log-file log.txt",
+        "rsync -a src/ ~/.agents/skills/ --log-file=log.txt",
+        "rsync -an src/ ~/.agents/ --exclude foo",
+        "rsync --exclude foo --dry-run src/ ~/.agents/ --log-file log.txt",
+        "rsync -av --list-only src/ ~/.agents/",
+        "rsync -a -- ~/.agents/ ./backup/",
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+
+
+@pytest.mark.parametrize("tool", ["7z", "7zz", "7za", "7zr", "7zzs", "7ZZ.EXE"])
+def test_seven_zip_checks_only_extraction_roots(tool, monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    external = tmp_path / "operator policy" / "extra.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    for command in (
+        f'{tool} x archive.7z -o"$HOME/.agents"',
+        f"{tool} -y -o~/.warding e archive.zip",
+        f"{tool} X -O$HOME archive.7z",
+        f"{tool} x archive.zip -o ~/.agents",
+        f'{tool} x -o"{external.parent}" archive.7z',
+        f"D=~/.agents; {tool} x archive.zip -o$D",
+        f"cd ~/.agents && {tool} x archive.7z",
+        f"cd ~/.agents && {tool} x -- archive.7z -oproject",
+        f"{tool} x -spf archive.7z -oproject",
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        f"{tool} x archive.7z",
+        f"{tool} x -y archive.7z -o~/project",
+        f"{tool} e archive.7z -o~/.agents/skills",
+        f"cd ~/.agents && {tool} x archive.7z -odocs",
+        f"cd ~/.agents && {tool} x -so archive.7z",
+        f"cd ~/.agents && {tool} l archive.7z",
+        f"cd ~/.agents && {tool} a archive.7z docs",
+        f"{tool} t archive.7z",
+    ):
+        assert not security.is_sensitive_bash_command(command), command
