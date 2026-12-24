@@ -63,6 +63,10 @@ class Task:
     created_at: float = 0.0
     started_at: float = 0.0
     finished_at: float = 0.0
+    delivery_id: str = ""
+    review_base: str = ""
+    checkpoint_base: str = ""
+    checkpoint_head: str = ""
 
 
 @dataclass

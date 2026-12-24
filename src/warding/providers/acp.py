@@ -60,6 +60,11 @@ from warding.providers.cleanup import _is_safe_path
 logger = logging.getLogger(__name__)
 
 
+def _is_task_worktree(work_dir: Path) -> bool:
+    """TaskRunner checkpoints this whole checkout; runtime preferences are not project edits."""
+    return work_dir.parent.name == ".warding-work" and (work_dir / ".git").is_file()
+
+
 def _write_cli_overlay(work_dir: Path, model: str, effort: str) -> None:
     """Write a workspace cli.json overlay so kiro-cli applies effort at spawn.
 
@@ -75,6 +80,8 @@ def _write_cli_overlay(work_dir: Path, model: str, effort: str) -> None:
 
         {"chat.modelDefaults": {"<model>": {"<key>": {"effort": "<level>"}}}}
     """
+    if _is_task_worktree(work_dir):
+        return
     settings_dir = work_dir / ".kiro" / "settings"
     settings_dir.mkdir(parents=True, exist_ok=True)
     cli_json = settings_dir / "cli.json"
@@ -172,6 +179,8 @@ def _write_tool_search_overlay(
     (e.g. ``"chat.modelDefaults"``), so the Tool Search keys are written flat to
     match.
     """
+    if _is_task_worktree(work_dir):
+        return
     settings_dir = work_dir / ".kiro" / "settings"
     settings_dir.mkdir(parents=True, exist_ok=True)
     cli_json = settings_dir / "cli.json"
@@ -199,6 +208,8 @@ def _clear_cli_overlay_effort(work_dir: Path, model: str) -> None:
     Merge-safe: leaves other models' settings intact and drops now-empty
     containers. No-op when the file or entry is absent.
     """
+    if _is_task_worktree(work_dir):
+        return
     cli_json = work_dir / ".kiro" / "settings" / "cli.json"
     if not cli_json.exists():
         return

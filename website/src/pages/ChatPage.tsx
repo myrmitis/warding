@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } fr
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Workflow as DeliveryIcon } from 'lucide-react'
 import ReviewDesk, { PairBar } from '../components/ReviewDesk'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useImeGuard } from '../hooks/useImeGuard'
@@ -6938,6 +6939,11 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
               <div className="ml-auto flex shrink-0 items-center gap-1.5 pointer-events-none">
               {activeSlot && currentSlot && reviewAuthor ? (
                 <>
+                  {!popout && !isMobile && <Btn className="pointer-events-auto inline-flex items-center gap-1 text-muted hover:text-accent px-2"
+                    aria-label={i18nT('delivery.start')} title={i18nT('delivery.start')}
+                    onClick={() => navigate('/projects', { state: { deliveryWorkspace: _slotProject } })}>
+                    <DeliveryIcon aria-hidden className="lucide-inline" />{i18nT('delivery.title')}
+                  </Btn>}
                   <ReviewDesk key={deskKey} visible={reviewFor === deskKey}
                     onVisible={(open) => setReviewFor(open ? deskKey : '')}
                     slot={activeSlot} project={_slotProject} author={reviewAuthor}
@@ -6949,6 +6955,11 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                       </Btn>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                      {isMobile && !popout && (
+                        <DropdownMenuItem onSelect={() => navigate('/projects', { state: { deliveryWorkspace: _slotProject } })}>
+                          <DeliveryIcon className="lucide-inline" />{i18nT('delivery.start')}
+                        </DropdownMenuItem>
+                      )}
                       {!activityOpen && !popout && (
                         <DropdownMenuItem onSelect={() => toggleAct()}>
                           <PanelRightSolid size={15} />{i18nT('pages.chatPage.open_activity_panel')}

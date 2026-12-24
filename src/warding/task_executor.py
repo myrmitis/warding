@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time as _time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
-from warding import git_coord, platform_compat, shutdown_event
+from warding import delivery, git_coord, platform_compat, shutdown_event
 from warding.acp.client import AcpProcessDied
 from warding.config.loader import WardingConfig
 from warding.executors import run_in_embed_pool
@@ -21,6 +22,7 @@ from warding.harness_router.limits import HarnessLaneFailure, limit_notice_failu
 from warding.harness_router.service import RoutingError
 from warding.hooks import TOOL_AUTO_APPROVE, TOOL_DENY, fire_tool_hooks, get_global_hook_store
 from warding.llm_helpers import (
+    ToolApprovalPolicy,
     parse_llm_json,
     provider_last_turn_usage,
     stream_and_collect,
@@ -181,6 +183,8 @@ async def execute_single_task(
             run=run,
         )
         if on_approval:
+            if run.source == "delivery":
+                task.delivery_id = run.task_id
             approved = await on_approval(task)
             if approved and task.force_approval:
                 sel().log_api_access(
@@ -216,10 +220,18 @@ async def execute_single_task(
                 task.status = TaskStatus.PENDING
                 task.error = ""
                 run.status = "paused"
-                run.error = f"Task {task.index} approval denied — paused for editing"
+                run.error = (
+                    "Observation paused. Resume after the release is ready."
+                    if run.source == "delivery"
+                    else f"Task {task.index} approval denied — paused for editing"
+                )
                 await on_notify(
                     f"⏸️ Task {task.index} denied",
-                    "Paused for editing. Modify the task and Resume.",
+                    (
+                        run.error
+                        if run.source == "delivery"
+                        else "Paused for editing. Modify the task and Resume."
+                    ),
                     run=run,
                 )
                 return False
@@ -259,6 +271,18 @@ async def execute_single_task(
     route_kwargs: dict[str, Any] = (
         {"step_route": route, "persist": persist} if route is not None else {}
     )
+    review_args: dict[str, str] = {}
+    if run.source == "delivery" and run.branch_name:
+        await delivery.verify_workspace(run)
+        # Persist before dispatch: a reviewer failure may leave a committed but
+        # unapproved edit at HEAD, which must still be in the retry's diff.
+        if not task.checkpoint_base:
+            task.checkpoint_base = (
+                await git_coord._git(run.work_dir, "rev-parse", "--verify", "HEAD")
+            ).strip()
+        if persist:
+            await persist()
+        review_args["stage_base"] = task.review_base or task.checkpoint_base
     success = await execute_task(
         run,
         task,
@@ -277,17 +301,35 @@ async def execute_single_task(
 
     if success:
         committed = False
+        if run.source == "delivery" and run.branch_name:
+            await delivery.verify_workspace(run)
         if run.branch_name:
             try:
                 sha = await git_coord.commit_step(run, task)
                 committed = bool(sha)
+                if run.source == "delivery":
+                    task.checkpoint_head = (
+                        sha
+                        or (
+                            await git_coord._git(run.work_dir, "rev-parse", "--verify", "HEAD")
+                        ).strip()
+                    )
             except Exception:
+                if run.source == "delivery":
+                    task.status = TaskStatus.FAILED
+                    task.error = (
+                        "Git checkpoint failed. Check the delivery worktree before retrying."
+                    )
+                    return False
                 logger.debug("Git commit failed for task %d", task.index, exc_info=True)
 
         task.status = TaskStatus.REVIEWING
-        review_ok = await self_review(run, task, sessions, agent, session_key)
+        review_ok = await self_review(run, task, sessions, agent, session_key, **review_args)
         if not review_ok:
-            if committed and run.branch_name:
+            if run.source == "delivery" and not task.error.startswith("Self-review:"):
+                task.status = TaskStatus.FAILED
+                return False
+            if committed and run.branch_name and run.source != "delivery":
                 try:
                     await git_coord.revert_step(run)
                 except Exception:
@@ -309,18 +351,34 @@ async def execute_single_task(
             )
             if success:
                 retry_committed = False
+                if run.source == "delivery" and run.branch_name:
+                    await delivery.verify_workspace(run)
                 if run.branch_name:
                     try:
-                        retry_committed = bool(await git_coord.commit_step(run, task))
+                        sha = await git_coord.commit_step(run, task)
+                        retry_committed = bool(sha)
+                        if run.source == "delivery":
+                            task.checkpoint_head = (
+                                sha
+                                or (
+                                    await git_coord._git(
+                                        run.work_dir, "rev-parse", "--verify", "HEAD"
+                                    )
+                                ).strip()
+                            )
                     except Exception:
+                        if run.source == "delivery":
+                            task.status = TaskStatus.FAILED
+                            task.error = "Git checkpoint failed. Check the delivery worktree before retrying."
+                            return False
                         logger.debug("Git commit after retry failed", exc_info=True)
                 # The retry exists because the reviewer rejected the first
                 # attempt, so it is reviewed as well. Accepting it unreviewed is
                 # how a run reported "completed" for work the reviewer had just
                 # said was missing.
                 task.status = TaskStatus.REVIEWING
-                if not await self_review(run, task, sessions, agent, session_key):
-                    if retry_committed:
+                if not await self_review(run, task, sessions, agent, session_key, **review_args):
+                    if retry_committed and run.source != "delivery":
                         try:
                             await git_coord.revert_step(run)
                         except Exception:
@@ -346,7 +404,8 @@ async def execute_single_task(
             f"{task.title}\n{task.error}",
             run=run,
         )
-        await extract_lesson_fn(task, run)
+        if run.source != "delivery":
+            await extract_lesson_fn(task, run)
 
     task.finished_at = _time.time()
     return success
@@ -870,6 +929,22 @@ async def execute_task(
                 run.error = f"Task {task.index} failed: {task.error}"
             return False
 
+        if run.source == "delivery":
+            if _complete_event is None or (_complete_event.stop_reason or "") not in (
+                "",
+                "end_turn",
+                "stop",
+                "completed",
+            ):
+                task.error = "Delivery stopped: agent did not finish normally."
+                task.status = TaskStatus.FAILED
+                return False
+            issue = delivery.stage_error(task, _tool_ran)
+            if issue:
+                task.error = issue
+                task.status = TaskStatus.FAILED
+                return False
+
         # Run tests if configured
         if auto_test and test_cmd:
             test_ok, test_output = await run_tests(test_cmd, work_dir)
@@ -898,7 +973,7 @@ async def execute_task(
 
         if route is not None:
             await route.succeeded()
-        task.status = TaskStatus.PASSED
+        task.status = TaskStatus.REVIEWING if run.source == "delivery" else TaskStatus.PASSED
         task.error = ""
         return True
 
@@ -977,7 +1052,7 @@ async def build_task_prompt(run: Project, task: Task, attempt: int, work_dir: Pa
     parts.append(f"## Current Task ({task.index}/{len(run.tasks)})\n")
     parts.append(f"**{task.title}**\n\n{task.description}\n")
 
-    if attempt > 1 and task.error:
+    if task.error and (attempt > 1 or run.source == "delivery"):
         parts.append(
             f"\n## Previous Attempt Failed (attempt {attempt - 1})\n"
             f"Error: {task.error}\n\nFix the error and try again.\n"
@@ -1003,6 +1078,8 @@ async def build_task_prompt(run: Project, task: Task, attempt: int, work_dir: Pa
             "Be precise and complete.\n"
         )
 
+    if run.source == "delivery":
+        parts.append(delivery.stage_context(run, task))
     return "\n".join(parts)
 
 
@@ -1032,6 +1109,8 @@ async def self_review(
     sessions: "SessionManager",
     agent: str,
     session_key: str = "",
+    *,
+    stage_base: str = "",
 ) -> bool:
     """Review task using a separate session that reads the actual git diff.
 
@@ -1052,17 +1131,26 @@ async def self_review(
 
     def track_review_tool(_title: str, approved: bool, _blocked: bool) -> None:
         nonlocal _review_tool_ran
-        _review_tool_ran = _review_tool_ran or approved
+        _review_tool_ran = _review_tool_ran or approved or run.source == "delivery"
 
     try:
         diff = ""
-        if run.branch_name:
+        if run.source == "delivery" and stage_base:
+            if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", stage_base):
+                raise ValueError("Invalid saved delivery checkpoint")
+            # Include the whole stage if a rejected checkpoint needed a second edit.
+            diff = await git_coord._git(
+                run.work_dir, "diff", "--no-ext-diff", "--no-textconv", stage_base, "HEAD", "--"
+            )
+        elif run.branch_name and run.source != "delivery":
             try:
                 diff = await git_coord.get_step_diff(run)
             except Exception:
                 pass
 
-        if diff.strip():
+        if run.source == "delivery":
+            prompt = delivery.review_prompt(run, task, diff)
+        elif diff.strip():
             prompt = (
                 "You are an independent review agent. You did NOT write this code.\n"
                 "A separate execution agent made these changes. Your job: verify the diff\n"
@@ -1119,17 +1207,22 @@ async def self_review(
                     routed=lane is not None,
                     harness=lane.harness if lane is not None else "",
                     on_tool_gate=track_review_tool,
+                    delivery_review=run.source == "delivery",
                 )
+                if run.source == "delivery" and _review_tool_ran:
+                    raise ValueError("Independent delivery review must be tool-free")
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
                 if route is None:
                     raise
                 # Only a review that has done no tool work may move for free.
-                # Other failures retain the existing non-blocking behavior.
                 moved = await route.failed(exc, tool_ran=_review_tool_ran)
                 if not moved:
                     logger.debug("Self-review failed", exc_info=True)
+                    if run.source == "delivery":
+                        task.error = "Independent review unavailable. Retry this stage."
+                        return False
                     return True
                 logger.info("Self-review for task %d: moving to another agent", task.index)
                 sessions.release(review_key)
@@ -1167,6 +1260,11 @@ async def self_review(
 
         if route is not None:
             await route.succeeded()
+        if run.source == "delivery" and (
+            not isinstance(result, dict) or not isinstance(result.get("ok"), bool)
+        ):
+            task.error = "No valid independent verdict. Retry this stage."
+            return False
         if result and not result.get("ok", True):
             issue = result.get("issue", "Review found issues")
             task.error = f"Self-review: {issue}"
@@ -1178,6 +1276,9 @@ async def self_review(
         logger.debug("Self-review failed", exc_info=True)
         if route is not None:
             await route.failed(exc, tool_ran=_review_tool_ran)
+        if run.source == "delivery":
+            task.error = "Independent review unavailable. Retry this stage."
+            return False
         return True  # don't block on review failure
     finally:
         sessions.release(review_key)
@@ -1189,6 +1290,7 @@ async def _collect_review(
     prompt: str,
     *,
     routed: bool,
+    delivery_review: bool = False,
     harness: str = "",
     on_tool_gate: Callable[[str, bool, bool], None] | None = None,
 ) -> dict | None:
@@ -1198,15 +1300,21 @@ async def _collect_review(
     raises ``HarnessLaneFailure``, so the review moves instead of passing; a
     real verdict is JSON and never matches a notice.
     """
-    if not routed:
+    if not routed and not delivery_review:
         return await stream_and_collect_json(client, prompt)
     # The gate observer includes upstream-approved tool calls and is delivered
     # before errors propagate. Disable the inner transient replay: this caller
     # owns lane failover and must retain all tool activity from this turn.
     text = await stream_and_collect(
-        client, prompt, on_tool_gate=on_tool_gate, retry_transient=False
+        client,
+        prompt,
+        approval_policy=(
+            ToolApprovalPolicy.REJECT_ALL if delivery_review else ToolApprovalPolicy.AUTO_APPROVE
+        ),
+        on_tool_gate=on_tool_gate,
+        retry_transient=False,
     )
-    notice = limit_notice_failure(text, harness=harness)
+    notice = limit_notice_failure(text, harness=harness) if routed else None
     if notice:
         raise HarnessLaneFailure(notice, redact_credentials(redact_exfiltration_urls(text)[0])[0])
     return parse_llm_json(text)

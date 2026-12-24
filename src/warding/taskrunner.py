@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Awaitable, Callable
 
-from warding import git_coord, shutdown_event
+from warding import delivery, git_coord, shutdown_event
 from warding.atomic_write import atomic_write
 from warding.config.loader import WardingConfig
 from warding.executors import run_in_embed_pool
@@ -312,7 +312,13 @@ class TaskRunner:
         workspace_dir: str = "",
     ) -> Project:
         self._agent = agent
-        if source == "file":
+        stages: list[Task] = []
+        if source == "delivery":
+            if not isinstance(workspace_dir, str) or not workspace_dir.strip():
+                raise ValueError("Select a workspace for delivery")
+            original_input, stages = delivery.delivery_plan(input_text)
+            decompose_input = spec_content = spec_path = ""
+        elif source == "file":
             p = Path(spec_path)
             if not p.exists():
                 raise FileNotFoundError(f"Spec not found: {spec_path}")
@@ -330,7 +336,7 @@ class TaskRunner:
             decompose_input = original_input = input_text
             spec_content = ""
 
-        task_id = f"plan_{int(time.time())}"
+        task_id = f"plan_{time.time_ns() if stages else int(time.time())}"
         _override = _resolve_workspace_dir(workspace_dir)
         _effective_ws = _override or self._workspace_dir
         owns_task_dir = not _effective_ws
@@ -355,7 +361,9 @@ class TaskRunner:
             name=auto_name(spec_content or original_input, spec_path),
         )
         try:
-            if source == "yaml":
+            if stages:
+                run.tasks = stages
+            elif source == "yaml":
                 run.tasks = _decompose_yaml_with_audit(decompose_input, task_id)
             else:
                 try:
@@ -392,6 +400,8 @@ class TaskRunner:
             raise ValueError(f"Run {task_id} not found")
         if run.status in ("running", "cancelling"):
             raise ValueError(f"Cannot update plan while {run.status}")
+        if run.source == "delivery":
+            raise ValueError("Start a new delivery to change its stages")
         result = update_plan_tasks(run, tasks)
         await self._apersist_runs()
         return result
@@ -406,6 +416,8 @@ class TaskRunner:
             raise ValueError(f"Task {index} not found")
         if task.status != TaskStatus.PENDING:
             raise ValueError(f"Can only edit pending tasks (status={task.status.value})")
+        if run.source == "delivery":
+            raise ValueError("Start a new delivery to change its stages")
         # Validate all fields before applying any mutations
         changes: dict = {}
         if "title" in updates:
@@ -455,6 +467,8 @@ class TaskRunner:
         # produced there (files/commits, git worktree state). The path is still
         # resolved+validated below regardless of status (audit/sensitive-path guard).
         _override = _resolve_workspace_dir(workspace_dir)
+        if run.source == "delivery" and _override and run.work_dir != _override:
+            raise ValueError("Start a new delivery to change the workspace")
         if _override and run.status == "planned":
             run.work_dir = _override
 
@@ -493,10 +507,14 @@ class TaskRunner:
                 run.status = "running"
                 run.started_at = run.last_task_time = time.time()
                 await self._apersist_runs()  # persist immediately so crash recovery works
-                try:
-                    await git_coord.init_workspace(run)
-                except Exception:
-                    logger.debug("Git init failed for plan execution", exc_info=True)
+                if run.source == "delivery":
+                    await delivery.open_workspace(run)
+                    await self._apersist_runs()
+                else:
+                    try:
+                        await git_coord.init_workspace(run)
+                    except Exception:
+                        logger.debug("Git init failed for plan execution", exc_info=True)
                 save_progress(run)
                 task_list = "\n".join(f"  {t.index}. {t.title}" for t in run.tasks)
                 await self._notify(
@@ -533,7 +551,7 @@ class TaskRunner:
                 run.finished_at = time.time()
                 save_progress(run)
                 await self._apersist_runs()
-                if run.branch_name:
+                if run.branch_name and run.source != "delivery":
                     try:
                         await git_coord.finalize(run)
                     except Exception:
@@ -826,6 +844,9 @@ class TaskRunner:
             # A task already failed the run itself (a headless permission block,
             # a force_approval gate with no handler). That decided the outcome;
             # a revised plan must not route around it.
+            return False
+        if run.source == "delivery":
+            # A new graph could jump past failed checks or the operator's observation gate.
             return False
         if run.replan_count >= _MAX_REPLAN:
             run.status = "failed"
@@ -1169,12 +1190,29 @@ class TaskRunner:
             raise ValueError("Cannot retry a running task")
         if run.status in ("cancelling", "pausing"):
             raise ValueError("Cannot retry while cancel is in progress")
+        if run.source == "delivery":
+            if run.status == "planned" or (not run.branch_name and run.git_enabled):
+                raise ValueError("Start or resume the delivery before retrying a stage")
+            if not 1 <= from_task <= len(run.tasks) or any(
+                t.status != TaskStatus.PASSED for t in run.tasks if t.index < from_task
+            ):
+                raise ValueError("Retry the first incomplete stage or an earlier one")
+            await delivery.open_workspace(run)
+        replay = run.source == "delivery" and any(
+            t.index > from_task and t.checkpoint_base for t in run.tasks
+        )
         for task in run.tasks:
             if task.index >= from_task:
                 task.status = TaskStatus.PENDING
                 task.error = ""
                 task.result = ""
                 task.attempts = 0
+                if replay:
+                    # Keep the old changes in scope for review, but measure each replayed
+                    # stage from its own new starting HEAD, not a later stage's old work.
+                    task.review_base = task.review_base or task.checkpoint_base
+                    task.checkpoint_base = ""
+                task.checkpoint_head = ""
                 # An explicit retry may take the step to a different lane.
                 task.lane_id = task.lane_model = ""
         run.status = "running"
@@ -1188,7 +1226,9 @@ class TaskRunner:
         async def _retry() -> None:
             watchdog_task: asyncio.Task | None = None  # type: ignore[type-arg]
             try:
-                if run.branch_name and not Path(run.work_dir).exists():
+                if run.source == "delivery":
+                    await delivery.open_workspace(run)
+                elif run.branch_name and not Path(run.work_dir).exists():
                     try:
                         await git_coord.init_workspace(run)
                     except Exception:
@@ -1493,6 +1533,9 @@ class TaskRunner:
                         "replan_count": run.replan_count,
                         "work_dir": run.work_dir,
                         "original_input": run.original_input,
+                        "delivery_branch": run.branch_name if run.source == "delivery" else "",
+                        "delivery_base": run.base_branch if run.source == "delivery" else "",
+                        "delivery_git": run.git_enabled if run.source == "delivery" else True,
                         "source": run.source,
                         "spec_content": run.spec_content,
                         "auto_approve": run.auto_approve,
@@ -1513,6 +1556,9 @@ class TaskRunner:
                                 "harness": t.harness,
                                 "lane_id": t.lane_id,
                                 "lane_model": t.lane_model,
+                                "review_base": t.review_base,
+                                "checkpoint_base": t.checkpoint_base,
+                                "checkpoint_head": t.checkpoint_head,
                             }
                             for t in run.tasks
                         ],
@@ -1623,6 +1669,9 @@ class TaskRunner:
                         harness=str(t.get("harness") or ""),
                         lane_id=str(t.get("lane_id") or ""),
                         lane_model=str(t.get("lane_model") or ""),
+                        review_base=str(t.get("review_base") or ""),
+                        checkpoint_base=str(t.get("checkpoint_base") or ""),
+                        checkpoint_head=str(t.get("checkpoint_head") or ""),
                     )
                     for t in item.get("task_details", item.get("tasks", []))
                 ]
@@ -1639,6 +1688,9 @@ class TaskRunner:
                     replan_count=item.get("replan_count", 0),
                     work_dir=item.get("work_dir", ""),
                     original_input=item.get("original_input", ""),
+                    branch_name=item.get("delivery_branch", "") if item.get("source") == "delivery" else "",
+                    base_branch=item.get("delivery_base", "") if item.get("source") == "delivery" else "",
+                    git_enabled=item.get("delivery_git", True) if item.get("source") == "delivery" else True,
                     source=item.get("source", ""),
                     tasks=tasks,
                     auto_approve=item.get("auto_approve", False),

@@ -401,6 +401,7 @@ from warding.dashboard.handlers.tailnet_mobile import (  # noqa: E402, F401
 from warding.dashboard.handlers.taskrunner import (  # noqa: E402, F401
     _run_refine,
     api_taskrunner_cancel,
+    api_taskrunner_changes,
     api_taskrunner_delete,
     api_taskrunner_execute_plan,
     api_taskrunner_export_yaml,
