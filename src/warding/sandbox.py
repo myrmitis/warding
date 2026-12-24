@@ -1438,6 +1438,20 @@ def _ssh_supports_accept_new() -> bool:
     return False
 
 
+def _skill_trust_targets(home: str) -> list[str]:
+    """Keep the revocation sources and approved pins readable for monitoring."""
+    targets = [os.path.join(home, ".agents", "trust")]
+    shared = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
+    if shared and os.path.isabs(shared):
+        targets.append(os.path.normpath(shared))
+    targets.extend(
+        path
+        for path in protected_manifest.all_targets(_READONLY, home)
+        if os.path.basename(path) == "skillsh-policy.json"
+    )
+    return list(dict.fromkeys(targets))
+
+
 def _build_launcher_script(
     sandbox_level: str = "strict",
     *,
@@ -1555,6 +1569,8 @@ import tempfile
 
 _CLONE_NEWUSER = 0x10000000
 _CLONE_NEWNS   = 0x00020000
+_MS_RDONLY     = 1
+_MS_REMOUNT    = 32
 _MS_BIND       = 4096
 _MS_REC        = 16384
 _MS_PRIVATE    = 1 << 18
@@ -1575,6 +1591,7 @@ if _libc.prctl:
 REAL_UID = {uid}
 REAL_GID = {gid}
 SENSITIVE_DIRS = {dirs_json}
+SKILL_TRUST_TARGETS = {json.dumps(_skill_trust_targets(home))}
 SENSITIVE_FILES = {files_json}
 EXPOSE_FILES = {expose_json}
 ENV_PREFIXES = {env_prefixes_json}
@@ -1637,7 +1654,31 @@ def main():
             sys.exit(f"sandbox: unshare(NEWNS) failed: errno {{ctypes.get_errno()}}")
 
         # Private mount propagation
-        _libc.mount(None, b"/", None, _MS_REC | _MS_PRIVATE, None)
+        if _libc.mount(None, b"/", None, _MS_REC | _MS_PRIVATE, None) != 0:
+            sys.exit("sandbox: cannot make mount namespace private")
+
+        # Self-bind only the existing trust targets inside this child namespace.
+        # Read-only mounts preserve access to policy data without exposing the
+        # containing home or blocking writes to unrelated siblings.
+        for path in SKILL_TRUST_TARGETS:
+            target = os.fsencode(path)
+            try:
+                current = os.statvfs(target).f_flag
+            except FileNotFoundError:
+                continue
+            # Preserve inherited mount restrictions on a bind remount. Linux
+            # statvfs and mount use different bits for the access-time flags.
+            keep = current & (os.ST_NOSUID | os.ST_NODEV | os.ST_NOEXEC)
+            if current & os.ST_NOATIME:
+                keep |= 1024
+            if current & os.ST_NODIRATIME:
+                keep |= 2048
+            if current & os.ST_RELATIME:
+                keep |= 1 << 21
+            flags = _MS_BIND | _MS_REMOUNT | _MS_RDONLY | keep
+            if (_libc.mount(target, target, None, _MS_BIND, None) != 0
+                    or _libc.mount(None, target, None, flags, None) != 0):
+                sys.exit(f"sandbox: cannot seal skill trust policy: errno {{ctypes.get_errno()}}")
 
         # Pick a tmpfs-backed source dir for bind-mount empty files/dirs. Same-fs
         # binds (e.g. /tmp on ext4 over ~/.warding/.env on ext4) can corrupt the
@@ -2098,12 +2139,11 @@ def _manifest_seatbelt_rules(home: str, extra_visible_dirs: tuple[str, ...]) -> 
     """
     rules: list[str] = []
     readonly = protected_manifest.all_targets(_READONLY, home)
-    readonly.append(os.path.join(home, ".agents", "trust"))
-    shared = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
-    if shared and os.path.isabs(shared):
-        readonly.append(os.path.normpath(shared))
-    for target in readonly:
-        if _hidden_path_contains_visible_path(target, extra_visible_dirs):
+    trust = _skill_trust_targets(home)
+    # A read-only rule already allows visibility. Extra visible paths do
+    # not grant permission to replace the operator's trust decisions.
+    for target in dict.fromkeys([*readonly, *trust]):
+        if target not in trust and _hidden_path_contains_visible_path(target, extra_visible_dirs):
             continue
         escaped = _sbpl_string(target)
         rules.append(f'(deny file-write* (literal "{escaped}"))')

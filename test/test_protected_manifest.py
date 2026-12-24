@@ -387,3 +387,72 @@ def test_real_sandboxed_child_cannot_read_hidden_or_write_readonly(mode, tmp_pat
     assert {k: v for k, v in result["write"].items() if v != "denied"} == {}
     assert {k: v for k, v in result["readonly_read"].items() if v != "readable"} == {}
     assert result["normal"] == "ok"
+
+
+def test_skill_policy_shell_checks_follow_directory_changes(monkeypatch, tmp_path):
+    """Preserve normal file reads and directory use while fencing both trust sources."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    external = tmp_path / "operator policy" / "extra.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    for path in (tmp_path / ".agents" / "trust" / "revoked.json", external):
+        assert security.is_sensitive_write_path(str(path))
+        assert not security.is_sensitive_path(str(path))
+
+    for command in (
+        "cd ~/.agents && rm -rf trust",
+        "cd ~/.agents && printf x > ./trust/revoked.json",
+        'cd "$HOME/.agents"; cd trust; printf x >revoked.json',
+        "sh -c 'cd ~/.agents && rm -rf trust'",
+        f'cd "{external.parent}" && printf x >extra.json',
+        f'cd "{external.parent}" && rm ./extra.json',
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        "cd ~/.agents && cat README.md",
+        "cd ~/.agents && printf x > trusted.txt",
+        f'cd "{external.parent}" && printf x >extra.json.notes',
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_skill_trust_sources_are_readable_and_sealed(mode, monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    shared = tmp_path / ".agents" / "trust"
+    external = tmp_path / "operator policy" / "extra.json"
+    pin = Path(config_dir()) / "skillsh-policy.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    for path in (shared / "revoked.json", external, pin):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("policy", encoding="utf-8")
+
+    profile = sandbox._build_seatbelt_profile(mode)
+    script = sandbox._build_launcher_script(mode)
+    compile(script, "sandbox-launcher", "exec")
+    for target in (shared, external, pin):
+        escaped = sandbox._sbpl_string(str(target))
+        assert f'(deny file-write* (subpath "{escaped}"))' in profile
+        assert f'(deny file-read* (subpath "{escaped}"))' not in profile
+        assert json.dumps(str(target)) in script
+
+    # Exercise the real launcher where the host supports user namespaces.
+    if sys.platform != "linux" or not sandbox.userns_available():
+        return
+    protected = [str(p) for p in (shared, shared / "revoked.json", external, pin)]
+    spec = json.dumps({"hidden": [], "readonly": protected})
+    run = subprocess.run(
+        [sys.executable, "-c", script, sys.executable, "-c", _CHILD, str(tmp_path), spec],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+        check=False,
+        env={**os.environ, "TMPDIR": str(tmp_path)},
+    )
+    assert run.returncode == 0, run.stderr
+    result = json.loads(run.stdout.strip().splitlines()[-1])
+    assert result["write"] == dict.fromkeys(protected, "denied")
+    assert result["readonly_read"] == dict.fromkeys(protected, "readable")
+    assert result["normal"] == "ok"

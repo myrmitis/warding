@@ -5041,7 +5041,8 @@ _KIRO_AGENTS_DIRS = (
 )
 _WRITE_PROTECTED_HOME_PATHS.extend(_KIRO_AGENTS_DIRS)
 # Let the shared monitor read policy. Agents must not change their own grants.
-_WRITE_PROTECTED_HOME_PATHS.append(".agents/trust")
+_SKILL_TRUST_DIR = ".agents/trust"
+_WRITE_PROTECTED_HOME_PATHS.append(_SKILL_TRUST_DIR)
 
 # ── Adapted-harness permission and launch config (~/.claude, ~/.codex) ──
 # Claude Code and Codex decide what runs WITHOUT asking from files on disk, and
@@ -5932,7 +5933,7 @@ def _path_in_home_dirs(path_str: str, home_dirs: list[str], base_dir: str | None
     candidates = _candidate_forms(path_str, base_dir)
     sensitive_targets = _home_dir_targets(home_dirs)
     override = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
-    if override and os.path.isabs(override) and ".agents/trust" in home_dirs:
+    if override and os.path.isabs(override) and _SKILL_TRUST_DIR in home_dirs:
         # Keep the process-specific operator path out of the cached, publicly
         # reported set of home-directory rules.
         sensitive_targets = sensitive_targets | {
@@ -6927,6 +6928,18 @@ def _dir_holds_sensitive_leaf(directory: str) -> bool:
     return any(candidate.casefold() in targets for candidate in candidates)
 
 
+def _is_sensitive_shell_path(path: str) -> bool:
+    """Apply the shell fence to normalized operands, including relative ones.
+
+    A shell operand can be a write target regardless of the verb. Keep trust
+    files readable through the dedicated file tool while checking shell paths
+    against the same roots as the write gate, including the configured file.
+    """
+    return _path_in_home_dirs(
+        path, [*_SENSITIVE_HOME_DIRS, _SKILL_TRUST_DIR]
+    ) or _path_names_manifest_leaf(path)
+
+
 def _sensitive_under_unresolved_var(token: str) -> bool:
     """Would *token* be sensitive if its unresolved expansions named a home?
 
@@ -6945,7 +6958,7 @@ def _sensitive_under_unresolved_var(token: str) -> bool:
       no protected leaf.
     """
     hypothesis = _unresolved_home_hypothesis(token)
-    if hypothesis is not None and is_sensitive_path(hypothesis):
+    if hypothesis is not None and _is_sensitive_shell_path(hypothesis):
         return True
     marked = _SHELL_SUBST_RE.sub("\x00", token)
     marked = _SHELL_VAR_REF_RE.sub("\x00", marked)
@@ -6956,7 +6969,7 @@ def _sensitive_under_unresolved_var(token: str) -> bool:
     # `~/.aws/credentials`. Test it before the leaf-directory rule so this
     # reconstruction is caught wherever the variable sits in the token.
     empty_reading = marked.replace("\x00", "")
-    if empty_reading != token and is_sensitive_path(empty_reading):
+    if empty_reading != token and _is_sensitive_shell_path(empty_reading):
         return True
     # The variable sits in the leaf: block when the literal directory prefix --
     # everything up to the first unresolved expansion -- is a directory whose
@@ -7002,7 +7015,7 @@ def _path_candidates(token: str) -> list[str]:
     return out
 
 
-def _check_sensitive_via_normalizer(command: str) -> str | None:
+def _check_sensitive_via_normalizer(command: str, *, nested: bool = False) -> str | None:
     """Normalizer second-pass: tokenize command and route paths through is_sensitive_path.
 
     Catches obfuscation the regex first-pass cannot:
@@ -7105,6 +7118,12 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
             full_tokens = normalize_shell_command(source)
         except Exception:
             continue
+        if not nested and source == command:
+            for payload in _nested_shell_payloads(full_tokens):
+                if payload and payload != command:
+                    denied = _check_sensitive_via_normalizer(payload, nested=True)
+                    if denied:
+                        return denied
         for token in full_tokens:
             if not token or token in seen_tokens:
                 continue
@@ -7115,7 +7134,7 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
                 bname = os.path.basename(cand).lower()
                 if bname in _NORMALIZER_READ_VERBS or bname in _LINK_CREATE_VERBS:
                     continue
-                if _is_path_like(cand) and is_sensitive_path(cand):
+                if _is_path_like(cand) and _is_sensitive_shell_path(cand):
                     return (
                         "Blocked: command accesses sensitive credential path "
                         f"(resolved via normalizer: {cand[:80]})"
@@ -7350,7 +7369,7 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
 
                     # is_sensitive_path handles symlink resolution, traversal, ~
                     # expansion, $HOME expansion, and all sensitive directory checks
-                    if _is_path_like(cand) and is_sensitive_path(cand):
+                    if _is_path_like(cand) and _is_sensitive_shell_path(cand):
                         return (
                             "Blocked: command accesses sensitive credential path "
                             f"(resolved via normalizer: {cand[:80]})"
@@ -7362,7 +7381,7 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
                     if not os.path.isabs(cand) and not cand.startswith("~"):
                         for base in seen_bases:
                             candidate = os.path.join(base, cand)
-                            if is_sensitive_path(candidate):
+                            if _is_sensitive_shell_path(candidate):
                                 return (
                                     "Blocked: command accesses sensitive credential path "
                                     f"(resolved against 'cd' target: {candidate[:80]})"
@@ -7396,7 +7415,9 @@ def _remember_bases(seen: list[str], bases: list[str], sensitivity: dict[str, bo
         excess = len(seen) - _MAX_TRACKED_BASES
         for base in seen:
             if base not in sensitivity:
-                sensitivity[base] = is_sensitive_path(base) or _dir_holds_sensitive_leaf(base)
+                sensitivity[base] = _is_sensitive_shell_path(base) or _dir_holds_sensitive_leaf(
+                    base
+                )
         evictable = [i for i, base in enumerate(seen) if not sensitivity[base]]
         to_remove = set(evictable[:excess])
         seen[:] = [b for i, b in enumerate(seen) if i not in to_remove]
