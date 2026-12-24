@@ -1,6 +1,6 @@
 import { api } from '../api/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { DeliveryComposer, DeliveryReport } from '../pages/Delivery'
 import type { ProjectRun, TaskDetail } from '../types'
 import { renderWithProviders } from './helpers'
@@ -72,6 +72,29 @@ describe('Delivery evidence', () => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.useRealTimers()
+  })
+
+  it('refreshes worktree drift only while a comparison is open', async () => {
+    vi.useFakeTimers()
+    const base = '1'.repeat(40)
+    const head = '2'.repeat(40)
+    const saved = { base, head, dirty: false, files: [] }
+    const changes = vi.spyOn(api, 'deliveryChanges')
+      .mockResolvedValueOnce(saved)
+      .mockResolvedValue({ ...saved, dirty: true })
+    renderWithProviders(<DeliveryReport run={{ ...run, task_details: [
+      { ...step(1, 'Build', 'passed', 'Saved'), checkpoint_base: base, checkpoint_head: head },
+    ] }} />)
+    const toggle = screen.getByRole('button', { name: /Compare changes/ })
+    fireEvent.click(toggle)
+    await act(async () => { await vi.advanceTimersByTimeAsync(100) })
+    expect(screen.queryByText(/worktree has newer edits/)).toBeNull()
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+    expect(screen.getByText(/worktree has newer edits/)).toBeVisible()
+    expect(changes).toHaveBeenCalledTimes(2)
+    fireEvent.click(toggle)
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    expect(changes).toHaveBeenCalledTimes(2)
   })
 
   it('shows errors ahead of optimistic reports and exports the complete record including skipped work', async () => {

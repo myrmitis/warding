@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
+import { fmtNumber } from '../i18n/format'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Check, Download, GitCompareArrows, LockKeyhole, LoaderCircle } from 'lucide-react'
@@ -111,7 +112,8 @@ function Checkpoints({ run }: { run: ProjectRun }) {
     queryFn: () => api.deliveryChanges(run.task_id, selected),
     enabled: !!selected && !!latest,
     retry: false,
-    refetchOnWindowFocus: false,
+    refetchInterval: selected ? 15_000 : false,
+    refetchOnWindowFocus: 'always',
   })
   const diff = delta.data
   const command = diff && [diff.base, diff.head].every(ref => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(ref))
@@ -130,31 +132,31 @@ function Checkpoints({ run }: { run: ProjectRun }) {
     {attention && <p className="delivery-caution"><strong>{t('delivery.next')}</strong> · {attention.title}</p>}
     {changed && <p className="delivery-caution" role="status">{t('delivery.drift')}</p>}
     {latest && <div className="delivery-compare">
-      <button type="button" className="delivery-disclosure" aria-expanded={!!selected}
+      <Btn type="button" className="delivery-disclosure" aria-expanded={!!selected}
         onClick={() => setSelected(selected ? '' : changed ? 'since' : 'all')}>
-        <GitCompareArrows size={15} aria-hidden />
+        <GitCompareArrows className="lucide-inline" aria-hidden />
         {t('delivery.compare')} <code>{latest.slice(0, 8)}</code>
-      </button>
+      </Btn>
       {selected && <>
         <div className="delivery-revisions">
           <div className="delivery-ranges" role="group" aria-label={t('delivery.history')}>
             {[
               { value: 'all', label: t('delivery.all') },
               ...(verified ? [{ value: 'since', label: t('delivery.since') }] : []),
-              ...stages.map(s => ({ value: String(s.index), label: s.index + '. ' + s.title })),
-            ].map(item => <button type="button" key={item.value} aria-pressed={selected === item.value}
+              ...stages.map(s => ({ value: String(s.index), label: fmtNumber(s.index) + '. ' + s.title })),
+            ].map(item => <Btn type="button" key={item.value} aria-pressed={selected === item.value}
               aria-label={item.label} title={item.label} onClick={() => setSelected(item.value)}>
-                {/^\d+$/.test(item.value) ? item.value : item.label}
-              </button>)}
+                {/^\d+$/.test(item.value) ? fmtNumber(Number(item.value)) : item.label}
+              </Btn>)}
           </div>
-          {diff && !delta.isFetching && !delta.isError && <>
+          {diff && !delta.isError && <>
             <code dir="ltr">{diff.base.slice(0, 8)} → {diff.head.slice(0, 8)}</code>
-            {command && <button type="button" className="delivery-disclosure" onClick={copy}>
+            {command && <Btn type="button" className="delivery-disclosure" onClick={copy}>
               {copied === command ? t('delivery.copied') : t('delivery.copy')}
-            </button>}
+            </Btn>}
           </>}
         </div>
-        {delta.isFetching ? <LoaderCircle size={14} role="status" aria-label={t('delivery.compare')} className="motion-safe:animate-spin" />
+        {delta.isPending ? <LoaderCircle role="status" aria-label={t('delivery.compare')} className="lucide-inline motion-safe:animate-spin" />
           : delta.isError ? <p role="alert">{t('delivery.missing')}</p>
           : diff && <>
             {fallback === command && command && <code className="break-all select-all">{command}</code>}
@@ -162,8 +164,8 @@ function Checkpoints({ run }: { run: ProjectRun }) {
             {diff.files.length ? <ul aria-label={t('delivery.compare')}>
               {diff.files.map((file, i) => <li key={file.path + ':' + i}>
                 <bdi>{file.path}</bdi>
-                <span>{file.added == null ? '—' : '+' + file.added}</span>
-                <span>{file.removed == null ? '—' : '−' + file.removed}</span>
+                <span>{file.added == null ? '—' : '+' + fmtNumber(file.added)}</span>
+                <span>{file.removed == null ? '—' : '−' + fmtNumber(file.removed)}</span>
               </li>)}
             </ul> : <p>{t('delivery.same')}</p>}
             <p>{t('delivery.compareNote')}</p>
@@ -185,7 +187,7 @@ export function DeliveryReport({ run }: { run: ProjectRun }) {
             <span className="delivery-progress" aria-hidden>
               {run.task_details.map(step => <i key={step.index} data-status={step.status} />)}
             </span>
-            <span>{passed} / {run.task_details.length}</span>
+            <span>{fmtNumber(passed)} / {fmtNumber(run.task_details.length)}</span>
           </div>
           <p className="delivery-location" title={run.work_dir}>
             {[run.branch_name, run.work_dir].filter(Boolean).join(' · ')}

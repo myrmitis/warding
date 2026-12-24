@@ -118,7 +118,7 @@
   .delivery-actions { justify-content: flex-start; }
 }
 
-.delivery-report .delivery-caution { color: var(--warning, #ad690c); }
+.delivery-report .delivery-caution { color: var(--warn); }
 .delivery-compare { margin-block: 6px; }
 .delivery-disclosure {
   display: inline-flex;
