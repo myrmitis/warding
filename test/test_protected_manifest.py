@@ -591,6 +591,15 @@ def test_tar_checks_all_plausible_extraction_directories(monkeypatch, tmp_path):
     project.mkdir(parents=True)
     monkeypatch.chdir(project)
     for command in (
+        "tar --extr -C ~/.agents -f archive.tar",
+        "tar -xPf archive.tar",
+        "tar -x --absolute-names -f archive.tar",
+        "tar -x --one-top-level=~/.agents -f archive.tar",
+        "tar --get --dir ~ --one-top-level=.agents -f archive.tar",
+        "python3 -m tarfile -e archive.tar ~/.agents",
+        "python3 -I -m tarfile --extract archive.tar ~/.agents",
+        "cd ~/.agents && python3 -m tarfile -e archive.tar",
+        "python3 -m zipfile -e archive.zip ~/.agents",
         "tar -xfC archive.tar ~/.agents",
         "tar xfC archive.tar ~/.agents",
         "tar -xCf ~/.agents archive.tar",
@@ -607,6 +616,10 @@ def test_tar_checks_all_plausible_extraction_directories(monkeypatch, tmp_path):
     ):
         assert security.is_sensitive_bash_command(command), command
     for command in (
+        "python3 -m tarfile -e archive.tar ~/project",
+        "python3 -m tarfile --list archive.tar",
+        "tar -x --one-top-level=project -f archive.tar",
+        "tar -tPf archive.tar",
         "tar cfC archive.tar ~/.agents .",
         "tar -tfC archive.tar ~/.agents",
         "tar -xOf archive.tar -C ~/.agents",
@@ -622,3 +635,102 @@ def test_tar_checks_all_plausible_extraction_directories(monkeypatch, tmp_path):
 
     monkeypatch.setattr(security, "_MAX_TRACKED_BASES", 1)
     assert security.is_sensitive_bash_command("tar -xf archive.tar -C docs -C assets")
+
+
+def _linux_policy_child(tmp_path, *, mode="strict", cwd=None, readonly=(), parents=()):
+    if sys.platform != "linux" or not sandbox.userns_available():
+        pytest.skip("requires Linux user and mount namespaces")
+    spec = json.dumps(
+        {
+            "hidden": [],
+            "readonly": [str(path) for path in readonly],
+            "trust_parents": [str(path) for path in parents],
+        }
+    )
+    script = sandbox._build_launcher_script(mode)
+    return subprocess.run(
+        [sys.executable, "-c", script, sys.executable, "-c", _CHILD, ".", spec],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+        check=False,
+        cwd=cwd or tmp_path,
+        env={**os.environ, "TMPDIR": str(tmp_path)},
+    )
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_linux_child_cannot_plant_missing_skill_policies(mode, monkeypatch, tmp_path):
+    from warding import skill_admission
+
+    # pytest may reuse an emptied tmp_path between parametrized runs. Keep
+    # each home distinct so revocation disappearance tracking stays active.
+    home = tmp_path / mode
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("WARDING_HOME", str(home / "gateway"))
+    monkeypatch.delenv("MYRMITIS_SKILL_REVOCATIONS", raising=False)
+    trust = home / ".agents" / "trust"
+    shared = trust / "revoked.json"
+    pin = Path(config_dir()) / "skillsh-policy.json"
+    assert not trust.exists() and not pin.exists()
+    # Test a launch from inside a newly bound parent too. A stale cwd would
+    # otherwise allow relative writes to reach the original backing tree.
+    protected = [trust / "new.json", shared, pin, pin.name]
+    run = _linux_policy_child(
+        tmp_path, mode=mode, cwd=pin.parent, readonly=protected, parents=[trust.parent, pin.parent]
+    )
+    assert run.returncode == 0, run.stderr
+    result = json.loads(run.stdout.strip().splitlines()[-1])
+    assert result["write"] == dict.fromkeys(map(str, protected), "denied")
+    assert result["normal"] == "ok"
+    assert trust.is_dir() and trust.stat().st_mode & 0o777 == 0o700
+    assert not shared.exists() and not skill_admission.revocations().invalid
+    assert json.loads(pin.read_text()) == {"version": 1, "pins": {}}
+    assert pin.stat().st_mode & 0o777 == 0o600
+    assert not (home / ".warding-desktop").exists()
+
+    # A subsequent launch must keep the operator's files byte-for-byte intact.
+    shared.write_bytes(b'{"version":1,"skills":["blocked"],"digests":[]}')
+    pin.write_bytes(b'{"version":1,"pins":{"operator":{}}}')
+    before = {p: (p.stat().st_ino, p.read_bytes()) for p in (shared, pin)}
+    run = _linux_policy_child(
+        tmp_path, mode=mode, cwd=trust.parent, readonly=[shared, pin, "trust/revoked.json"]
+    )
+    assert run.returncode == 0, run.stderr
+    result = json.loads(run.stdout.strip().splitlines()[-1])
+    assert set(result["write"].values()) == {"denied"}
+    assert set(result["readonly_read"].values()) == {"readable"}
+    assert before == {p: (p.stat().st_ino, p.read_bytes()) for p in (shared, pin)}
+    assert skill_admission.revocations().blocks("blocked")
+
+
+def test_linux_child_never_initializes_external_revocations(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("WARDING_HOME", str(tmp_path / "gateway"))
+    external = tmp_path / "operator policy" / "extra.json"
+    monkeypatch.setenv("MYRMITIS_SKILL_REVOCATIONS", str(external))
+    run = _linux_policy_child(tmp_path)
+    assert run.returncode != 0 and "required skill policy missing" in run.stderr
+    assert not external.parent.exists() and not (tmp_path / "ok").exists()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux mountpoint validation")
+@pytest.mark.parametrize("linked", ["parent", "trust", "pin"])
+def test_linux_child_never_seeds_through_policy_links(linked, monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("WARDING_HOME", str(tmp_path / "gateway"))
+    monkeypatch.delenv("MYRMITIS_SKILL_REVOCATIONS", raising=False)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = tmp_path / ".agents" / "trust"
+    if linked == "parent":
+        target = target.parent
+    elif linked == "pin":
+        target = Path(config_dir()) / "skillsh-policy.json"
+    target.parent.mkdir(exist_ok=True)
+    target.symlink_to(outside if linked != "pin" else outside / "marker")
+    run = _linux_policy_child(tmp_path)
+    assert run.returncode != 0
+    assert not (tmp_path / "ok").exists() and not list(outside.iterdir())

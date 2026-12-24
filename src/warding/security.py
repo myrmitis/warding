@@ -7070,10 +7070,44 @@ _DIRECTORY_MUTATORS = frozenset(
 )
 
 
+def _tar_option(arg: str) -> str:
+    """Include GNU long option prefixes when identifying potential extraction targets."""
+    if not arg.startswith("--"):
+        return arg
+    name, _, _ = arg.partition("=")
+    if len(name) > 2:
+        for option in ("--extract", "--get", "--absolute-names", "--one-top-level", "--directory"):
+            if option.startswith(name):
+                return option + arg[len(name) :]
+    return arg
+
+
+def _python_archive_destinations(args: list[str]) -> list[str] | None:
+    """Locate extraction targets of Python's standard archive module CLIs."""
+    for i, arg in enumerate(args):
+        if arg == "-c" or not arg.startswith("-"):
+            break
+        if arg == "-m":
+            module, rest = (args[i + 1] if i + 1 < len(args) else ""), args[i + 2 :]
+        elif arg.startswith("-m"):
+            module, rest = arg[2:], args[i + 1 :]
+        else:
+            continue
+        if module not in {"tarfile", "zipfile"}:
+            return []
+        for j, flag in enumerate(rest):
+            if flag == "-e" or (flag.startswith("--e") and "--extract".startswith(flag)):
+                # Both tools take the archive first, followed by the destination.
+                return rest[j + 2 : j + 3] or ["."]
+        return []
+    return []
+
+
 def _tar_extract_destinations(args: list[str]) -> list[str] | None:
     """Check each plausible extraction root, including chained directory changes."""
     if "--" in args:
         args = args[: args.index("--")]
+    args = [_tar_option(arg) for arg in args]
     clusters: dict[int, str] = {}
     modes: set[str] = set()
     for i, arg in enumerate(args):
@@ -7092,7 +7126,13 @@ def _tar_extract_destinations(args: list[str]) -> list[str] | None:
     if "O" in modes or {"--help", "--to-stdout", "--dry-run"}.intersection(args):
         return []
 
+    # Absolute archive members can name the policy regardless of the
+    # destination directory. A command line cannot attest to those members.
+    if "P" in modes or "--absolute-names" in args or "--absolute-paths" in args:
+        return None
+
     roots = {""}
+    top_levels = [a.partition("=")[2] for a in args if a.startswith("--one-top-level=")]
     explicit_directory = False
     destinations: set[str] = set()
     for i, arg in enumerate(args):
@@ -7132,6 +7172,13 @@ def _tar_extract_destinations(args: list[str]) -> list[str] | None:
             roots = next_roots
     if not explicit_directory or not destinations:
         destinations.add(".")
+    # --one-top-level is applied after directory selection, independent of
+    # flag order. Treat both absolute and relative destinations as writes.
+    for top in top_levels:
+        for base in roots:
+            destinations.add(os.path.join(base, os.path.expanduser(top)))
+            if len(destinations) > _MAX_TRACKED_BASES:
+                return None
     return sorted(destinations)
 
 
@@ -7143,6 +7190,8 @@ def _skill_tree_destinations(words: list[str]) -> list[str] | None:
     """
     for i, word in enumerate(words):
         tool = _program_basename(word).casefold().removesuffix(".exe")
+        if _PYTHON_PROGRAM_RE.fullmatch(tool):
+            return _python_archive_destinations(words[i + 1 :])
         if tool in {"tar", "gtar", "bsdtar", "unzip", "cp", "rsync"}:
             break
     else:
@@ -7588,7 +7637,7 @@ def _check_sensitive_shell_frame(
         # naming only its parent. Reuse the shell's expansion and cwd tracking.
         destinations = _skill_tree_destinations(operands)
         if destinations is None:
-            return "Blocked: too many possible archive extraction directories"
+            return "Blocked: archive extraction has no bounded destination"
         for destination in destinations:
             for value in _expansion_readings(destination, readings):
                 for dest_base in base_dirs or (None,):
