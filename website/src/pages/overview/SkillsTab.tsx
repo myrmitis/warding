@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Download, Loader2, RefreshCw, Sparkles } from 'lucide-react'
+import { skillKeyLabel } from '../../lib/skillLabels'
 import { api } from '../../api/client'
 import ProjectSkillsTrustList from '../../components/ProjectSkillsTrustList'
 import { Card, Btn, SearchInput, EmptyState, Toggle } from '../../components/ui'
@@ -205,7 +206,7 @@ export default function SkillsTab() {
                 ? <span className="text-[10px] px-1.5 py-[1px] rounded-full bg-accent-subtle text-accent border border-accent/30 font-bold shrink-0">{i18nT('pages.overview.skillsTab.pointer')}</span>
                 : <span className="text-[10px] px-1.5 py-[1px] rounded-full bg-bg-elevated text-muted border border-border font-bold shrink-0">{i18nT('pages.overview.skillsTab.on_demand')}</span>}
         </div>
-        <div className="text-[11px] text-muted font-mono truncate">{s.key}</div>
+        <div className="text-[11px] text-muted font-mono truncate">{skillKeyLabel(s.key)}</div>
         {s.loaded_by_agents && s.loaded_by_agents.length > 0 && (
           <div className="text-[10px] text-muted/70 truncate" title={i18nT('pages.overview.skillsTab.loaded_by_2', { agents: s.loaded_by_agents.join(', ') })}>
             {i18nT('pages.overview.skillsTab.loaded_by')} {i18nT('pages.overview.skillsTab.agent', { count: s.loaded_by_agents.length })}
@@ -300,7 +301,7 @@ export default function SkillsTab() {
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-2 flex-wrap px-4 py-2.5 border-b border-border shrink-0">
-                  <span className="text-sm font-mono font-bold text-text-strong truncate">{selectedSkill.key}</span>
+                  <span className="text-sm font-mono font-bold text-text-strong truncate">{skillKeyLabel(selectedSkill.key)}</span>
                   <div className="flex gap-2 shrink-0">
                     <Btn onClick={() => setDetailEditing(false)}>{i18nT('pages.overview.skillsTab.cancel')}</Btn>
                     <Btn primary onClick={() => updateSkill.mutate({ key: selectedSkill.key, content: assembleSkillContent(formData) })}>{i18nT('pages.overview.skillsTab.save')}</Btn>
