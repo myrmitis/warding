@@ -271,8 +271,10 @@ async def api_suggestions(request: web.Request) -> web.Response:
     else:
         await maybe_refresh(state, cache)
 
+    visible = _visible_suggestions(cache.suggestions)
     return web.json_response({
-        "suggestions": _visible_suggestions(cache.suggestions),
+        "suggestions": visible,
+        "fallback": visible == _FALLBACK_SUGGESTIONS,
         "generated_at": cache.generated_at,
         "stale": (time.time() - cache.generated_at) > _REFRESH_INTERVAL_SECS if cache.generated_at else True,
     })

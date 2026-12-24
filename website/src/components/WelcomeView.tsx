@@ -42,7 +42,7 @@ function SuggestedPills({ setInput }: { setInput: (v: string) => void }) {
   ]
   // Older gateways and previously populated query caches may still offer setup prompts.
   const suggestions = data?.suggestions?.filter(s => !/kiro/i.test(s))
-  const pills = suggestions?.length ? suggestions : fallbackSuggestions
+  const pills = !data?.fallback && suggestions?.length ? suggestions : fallbackSuggestions
 
   const handleRefresh = async () => {
     setRefreshing(true)
