@@ -995,6 +995,7 @@ export interface SessionInfo {
 }
 
 export interface TaskDetail {
+  checkpoint_base?: string; checkpoint_head?: string
   index: number; title: string; description: string; status: string; error: string; result: string; attempts: number
   depends_on: number[]; requires_approval: boolean; force_approval?: boolean; task_type?: string
   created_at?: number; started_at?: number; finished_at?: number

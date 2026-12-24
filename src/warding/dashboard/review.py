@@ -362,21 +362,25 @@ def _prompt(scope: dict) -> str:
         f"Report {target}: show how the changed lines cause an observable failure. "
         "Different paths may have different contracts. Without a goal, infer intent from "
         "the tests and only flag proven breakage, not behavioral differences alone. "
-        "Test for bad external types, nested leaks, explicit throws, missing numbers, "
-        "overflow, valid output and hidden superlinear work. Type hints aren't guards. "
-        "Before returning clean, try a null member in EACH external collection, following "
-        "every callback including named ones; destructuring parameters throw before body "
-        "guards. Report the failing expression unless a visible guard or explicit input "
-        "guarantee rules it out. Don't assume unseen validation. "
-        "Require a concrete trigger, failing operation and consequence. Discard guesses "
-        "about unstated requirements, unseen consumers or fields not shown to escape. "
-        "No style notes, claims of running tests or walkthrough. Be concise. "
+        "For each candidate compute what the expression actually does. Check precedence, "
+        "ternary fallbacks, short-circuit guards and collection order. If the example works, "
+        "discard it before writing JSON. Exclude unstated requirements, unused fields and "
+        "hypothetical consumers. A field passed to a helper is NOT a leak or corruption "
+        "unless output or a broken contract is shown. Never report an issue whose own "
+        "detail concludes there is no failure. No style notes or claims of running tests. "
+        "Check external types, data exposure, throws, missing numbers, overflow, valid "
+        "output and hidden superlinear work. Type hints are not guards. "
+        "Mandatory final check: try a null member in EACH external collection. Trace it "
+        "through every callback including named ones. Destructuring parameters throw "
+        "before body guards. A new callback that throws on such input is itself a defect "
+        "unless a visible guard or explicit input guarantee blocks the input. Don't assume "
+        "unseen validation. Name the failing expression and condition. "
         "Changed lines show +N: (new) or -N: (old). Copy the positive line N and side. "
         "Return one JSON object, no Markdown, in the goal's language. Up to 8 findings. "
-        'If clean use "findings":[]. '
-        '{"summary":"One short sentence on scope and limits","findings":'
-        '[{"file":"exact files key","side":"new","line":1,"title":"Short issue",'
-        '"detail":"One concise trigger, consequence and fix"}]}\n'
+        'If none fail return {"findings":[],"summary":"No proven defects."}. Otherwise: '
+        '{"findings":[{"detail":"Trigger → failing operation → observable consequence. Fix.",'
+        '"file":"exact files key","side":"new","line":1,"title":"Short issue"}],'
+        '"summary":"One short sentence on scope and limits"}\n'
         + json.dumps(
             {"goal": scope["goal"], "files": files}, ensure_ascii=False, separators=(",", ":")
         )

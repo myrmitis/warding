@@ -7776,6 +7776,9 @@ class GatewayOrchestrator:
             clean_title, _ = redact_exfiltration_urls(task.title or "")
             clean_title, _ = redact_credentials(clean_title)
             approval_id = f"task-gate-{task.index}-{uuid.uuid4().hex[:8]}"
+            if task.delivery_id:
+                approval_id += f"-{task.delivery_id}"
+                clean_title = f"{clean_title} ({task.delivery_id})"
             result = await self.dashboard_state.request_approval(
                 approval_id=approval_id,
                 source="taskrunner",
