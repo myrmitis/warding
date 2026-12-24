@@ -584,6 +584,32 @@ def test_bulk_writes_protect_pin_ancestors_and_aliases(monkeypatch, tmp_path):
     assert not security.is_sensitive_write_path(str(data.parent / "gateway-backup"))
 
 
+def test_relative_tree_writes_keep_earlier_shell_directories(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("MYRMITIS_SKILL_REVOCATIONS", raising=False)
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    for command in (
+        "cd ~/.agents; false && cd ~/project; unzip bundle.zip",
+        "cd ~; true || cd ~/project; cp -r stage .agents",
+        "cd ~/.agents; cd /missing-dir; tar -xf archive.tar",
+        "cd ~/.warding; (cd ~/project); rsync -a stage/ ./",
+        "cd ~; false && cd ~/project; sh -c '7z x bundle.7z -o.agents'",
+    ):
+        assert security.is_sensitive_bash_command(command), command
+    for command in (
+        "cd ~/.agents; false && cd ~/project; unzip bundle.zip -d docs",
+        "cd ~; true || cd ~/project; cp -r stage ~/project",
+        "cd ~/.agents; cd ~/project; tar -tf archive.tar",
+        "cd ~/project && rsync -a stage/ ./",
+    ):
+        assert not security.is_sensitive_bash_command(command), command
+    monkeypatch.chdir(tmp_path)
+    assert security.is_sensitive_bash_command("false && cd project; cp -R stage .agents")
+
+
 def test_skill_trust_bulk_writes_only_fence_destinations(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))

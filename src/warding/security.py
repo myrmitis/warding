@@ -7893,7 +7893,14 @@ def _check_sensitive_shell_frame(
             )
         for destination in destinations:
             for value in _expansion_readings(destination, readings):
-                for dest_base in base_dirs or (None,):
+                # A later cd may fail, be short-circuited, or run in a subshell.
+                # Keep the original cwd and all earlier bases for relative writes.
+                bases: list[str | None] = [None]
+                if not os.path.isabs(value) and not value.startswith("~"):
+                    if len(seen_bases) >= _MAX_TRACKED_BASES:
+                        return "Blocked: too many candidate directories for a relative tree write"
+                    bases.extend(seen_bases)
+                for dest_base in bases:
                     if _contains_skill_trust(
                         value, dest_base, match_globs=True
                     ) or _path_in_home_dirs(value, _SKILL_TRUST_PATHS, dest_base):
