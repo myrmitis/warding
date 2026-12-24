@@ -31,3 +31,27 @@ test('new chat keeps useful suggestions and falls back after a stale setup-only 
     await request.delete('/api/chat/slots/' + slot)
   }
 })
+
+test('capabilities keeps personal aliases and describes skill scope without exposing storage keys', async ({ page }) => {
+  const agent = { workspace: '', memory_store: '', description: '', model: '', kiro_agent: 'kiro-legacy' }
+  await page.route('**/api/agents', route => route.fulfill({ json: {
+    default_agent: 'default',
+    agents: [
+      { ...agent, name: 'default', source: 'warding', kiro_agent: 'warding' },
+      { ...agent, name: 'kiro-legacy', source: 'builtin' },
+      { ...agent, name: 'personal-writer', source: 'user', kiro_agent: 'writer' },
+    ],
+  } }))
+  await page.route('**/api/skills', route => route.fulfill({ json: [
+    { key: 'kiro-user/docs', name: 'docs', source: 'kiro-user', description: 'Browse documentation' },
+    { key: 'kiro-workspace/query', name: 'query', source: 'kiro-workspace', description: 'Run a project query' },
+  ] }))
+  await page.goto('/capabilities', { waitUntil: 'domcontentloaded' })
+  const main = page.locator('#main-content')
+  await expect(main.getByText('personal-writer', { exact: true }).first()).toBeVisible({ timeout: 15000 })
+  await expect(main).not.toContainText(/kiro-legacy/i)
+  await main.locator('nav').getByRole('button', { name: 'Skills', exact: true }).click()
+  await expect(main.getByText('Global · docs', { exact: true })).toBeVisible()
+  await expect(main.getByText('Workspace · query', { exact: true })).toBeVisible()
+  await expect(main).not.toContainText(/kiro-(user|workspace)\//i)
+})

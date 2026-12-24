@@ -27,6 +27,7 @@ import {
   installStaleOwnerHandler,
   noteStaleOwnerResponse,
 } from './staleOwnerSignal'
+import { showInRoster } from '../lib/agentRoster'
 import { beginArtifactWrite, endArtifactWrite } from '../lib/artifactWrites'
 import { installApiTransport } from './apiTransport'
 import type { SessionSummary } from '../types/sessionSummary'
@@ -2226,7 +2227,12 @@ export const api = {
   wardingAgents: (sessionKey?: string) =>
     fetch('/api/agents', {
       headers: sessionKey ? { 'X-Session-Key': sessionKey } : { ..._sk },
-    }).then(j),
+    }).then(j).then(data => {
+      if (!Array.isArray(data?.agents)) return data
+      const agents = data.agents.filter((agent: { name: string; source: string; kiro_agent: string }) =>
+        showInRoster(agent.name, agent, data.default_agent))
+      return { ...data, agents }
+    }),
   /** The model a new session on this Warding agent would run on. Empty
    *  `agent` resolves the configured default agent. */
   agentResolvedModel: (agent: string) =>

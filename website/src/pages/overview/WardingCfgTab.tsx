@@ -11,6 +11,7 @@ import { useProvider } from '../../providers'
 import type { WardingAgent } from '../../components/AgentSelector'
 
 import { i18nT } from '../../i18n/t'
+import { showInRoster } from '../../lib/agentRoster'
 import { useImeGuard } from '../../hooks/useImeGuard'
 type WardingAgentCfg = Omit<WardingAgent, 'name'>
 interface WorkspaceCfg { dir: string }
@@ -156,7 +157,7 @@ export default function WardingCfgTab() {
   if (err) return <Card><ErrorNotice message={err} askAgent /></Card>
   if (!cfg) return <Card><div className="skeleton h-40 rounded" /></Card>
 
-  const agents = Object.entries(cfg.agents)
+  const agents = Object.entries(cfg.agents).filter(([name, agent]) => showInRoster(name, agent, cfg.default_agent))
   const workspaces = Object.entries(cfg.workspaces)
   const stores = Object.entries(cfg.memory_stores)
 
