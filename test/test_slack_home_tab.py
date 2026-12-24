@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -210,12 +211,24 @@ class TestPublishHomeTabCapabilities:
         return_value="*SSO:* ✅ 5.0h remaining",
     )
     async def test_shows_mcp_servers_and_skills(self, _mw, mock_loader, _servers, _yolo):
-        mock_loader.return_value.list_skills.return_value = [
-            {"name": "example-skill", "key": "example-skill", "description": "d", "always": False},
-        ]
+        list_threads = []
+
+        def list_skills():
+            list_threads.append(threading.get_ident())
+            return [
+                {
+                    "name": "example-skill",
+                    "key": "example-skill",
+                    "description": "d",
+                    "always": False,
+                },
+            ]
+
+        mock_loader.return_value.list_skills.side_effect = list_skills
         orch = _make_orch()
         await _publish_home_tab(orch, "U123")
 
+        assert list_threads and threading.get_ident() not in list_threads
         text = str(orch.slack.views_publish.call_args[1]["view"]["blocks"])
         assert "Capabilities" in text
         assert "MCP Integrations (2)" in text

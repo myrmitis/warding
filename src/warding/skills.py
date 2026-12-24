@@ -20,7 +20,7 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import Callable, Iterator
 
-from warding import skill_trust
+from warding import skill_admission, skill_trust
 from warding.atomic_write import atomic_write
 from warding.config.loader import WardingConfig, config_dir
 from warding.cron import referenced_skill_names
@@ -1639,10 +1639,25 @@ class SkillsLoader:
         key = self._trusted_project_key(project_dir)
         cached = self._iter_cache.get(key)
         if cached is not None and time.monotonic() < cached[0]:
-            return cached[1]
-        results = self._iter_uncached(key or None)
-        self._iter_cache[key] = (time.monotonic() + _ITER_CACHE_TTL_SECS, results)
-        return results
+            results = cached[1]
+        else:
+            results = self._iter_uncached(key or None)
+            self._iter_cache[key] = (time.monotonic() + _ITER_CACHE_TTL_SECS, results)
+
+        # Cache the walk, never a trust decision. A withdrawn pin or changed helper
+        # must suppress metadata and trigger matching before the next turn.
+        revoked = skill_admission.revocations()
+        active = []
+        for name, path, within in results:
+            if revoked.blocks(name):
+                continue
+            if skill_admission.public_key(name):
+                if within is not None or path != self._dir / name / "SKILL.md":
+                    continue
+                if skill_admission.verified_body(name, path.parent, revoked) is None:
+                    continue
+            active.append((name, path, within))
+        return active
 
     def catalog_project_skills(self, project_dir: str | Path) -> list[dict]:
         """Return confined project rows without requiring or exercising trust.
@@ -1791,6 +1806,12 @@ class SkillsLoader:
             #
             # A direct read also keeps the failure policy intact for free: an
             # unreadable file raises OSError here, which writers must hear.
+            if path.is_relative_to(self._dir):
+                name = path.parent.relative_to(self._dir).as_posix()
+                if skill_admission.public_key(name):
+                    return skill_admission.verified_body(
+                        name, path.parent, skill_admission.revocations()
+                    )
             return path.read_bytes()
         try:
             raw = safe_read_file_bytes_nolink(str(path), within_root=within, max_bytes=max_bytes)
@@ -1943,7 +1964,7 @@ class SkillsLoader:
                     ),
                     "size_bytes": size_bytes,
                     "deliveries": self._delivery_count(name),
-                    "owned": self._owned_hint(skill_file),
+                    "owned": not skill_admission.public_key(name) and self._owned_hint(skill_file),
                 }
             )
         return skills
@@ -2256,8 +2277,15 @@ class SkillsLoader:
         """
         if not self._safe_name(name):
             return None
+        revoked = skill_admission.revocations()
+        if revoked.blocks(name):
+            return None
         _t0 = time.monotonic()
         skill_file = self._dir / name / "SKILL.md"
+        if skill_admission.public_key(name):
+            raw = skill_admission.verified_body(name, skill_file.parent, revoked)
+            self._emit_lazy_load_metric(_t0, hit=raw is not None)
+            return _decode_skill_text(raw) if raw is not None else None
         if skill_file.exists():
             content = skill_file.read_text(encoding="utf-8")
             self._emit_lazy_load_metric(_t0, hit=True)
@@ -2333,7 +2361,7 @@ class SkillsLoader:
 
     def create_skill(self, name: str, content: str) -> bool:
         """Create a new skill directory with SKILL.md.  Returns True on success."""
-        if not self._safe_name(name):
+        if not self._safe_name(name) or skill_admission.public_key(name):
             return False
         # Normalise and re-check containment in the same function that touches
         # the disk. ``_safe_name`` already rejects escapes; this guard keeps the
@@ -2353,7 +2381,7 @@ class SkillsLoader:
 
     def update_skill(self, name: str, content: str) -> bool:
         """Overwrite an existing skill's SKILL.md.  Returns True if found."""
-        if not self._safe_name(name):
+        if not self._safe_name(name) or skill_admission.public_key(name):
             return False
         skill_file = self._dir / name / "SKILL.md"
         if not skill_file.exists():
@@ -2700,7 +2728,7 @@ class SkillsLoader:
         frontmatter block to edit — the caller surfaces that as a failed toggle
         rather than silently reporting success on a no-op.
         """
-        if not self._safe_name(name):
+        if not self._safe_name(name) or skill_admission.public_key(name):
             return False
         skill_file = self._resolve_path(name)
         if skill_file is None or not skill_file.exists():

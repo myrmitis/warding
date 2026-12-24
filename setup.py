@@ -24,13 +24,13 @@ from setuptools.command.build_py import build_py
 
 
 class E2eTestCommand(Command):
-    """Run the gated E2E smoke suite (``test/test_e2e_smoke.py``).
+    """Run the gateway, skill admission and dashboard E2E suites.
 
     Invoked as ``python setup.py test_e2e``. Distinct from the regular test run
     (the Makefile ``test`` target / plain ``pytest``) on purpose:
       * sets ``WARDING_E2E=1`` to lift the ``skipif`` gate in
         test_e2e_smoke.py (those tests spawn a real gateway subprocess);
-      * runs only that one file, serially, clearing the default
+      * runs the three E2E files serially, clearing the default
         ``[tool:pytest]`` addopts (``-n auto`` + ``--cov`` + ``--timeout=120``)
         -- xdist would spawn one gateway per worker and coverage of a
         subprocess gateway is meaningless.
@@ -66,6 +66,7 @@ class E2eTestCommand(Command):
         cmd = [
             sys.executable, "-m", "pytest",
             os.path.join("test", "test_e2e_smoke.py"),
+            os.path.join("test", "test_e2e_skill_admission.py"),
             # Folded in: the dashboard Playwright suite boots the same harness
             # gateway (wired to the packaged fake ACP backend via
             # WARDING_KIRO_BIN) and shells `playwright test` against it, so

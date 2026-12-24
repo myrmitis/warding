@@ -147,6 +147,7 @@ LEAVES: tuple[ProtectedLeaf, ...] = (
         "admission_policy.json", _R, "Signed-plugin admission trust root.", keystone=True
     ),
     ProtectedLeaf("app_admission.json", _R, "App Kit admission ceiling."),
+    ProtectedLeaf("skillsh-policy.json", _R, "Reviewed registry sources and bundle pins."),
     ProtectedLeaf(
         "denied_commands.json",
         _R,
@@ -255,6 +256,16 @@ LEAVES: tuple[ProtectedLeaf, ...] = (
 
 
 # ── Tool-gate view ──
+
+
+def external_skill_policies() -> tuple[str, ...]:
+    """The operator's required revocations file and its optional publisher blocklist."""
+    configured = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
+    if not configured or not os.path.isabs(configured):
+        return ()
+    required = os.path.normpath(configured)
+    sibling = os.path.join(os.path.dirname(required), "blocked-sources.json")
+    return (required,) if required == sibling else (required, sibling)
 
 
 def tool_gate_leaves() -> list[str]:
