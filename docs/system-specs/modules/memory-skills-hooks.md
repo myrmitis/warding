@@ -961,8 +961,9 @@ scan; observer failures in either phase are logged and swallowed.
 The agent-facing twins of the dashboard's Skills → Discover panel, covering the
 skills that are *not* on disk. Both are read-only and reach the existing
 `skill_providers/` registry (skills.sh today) through the gateway rather than the
-network directly, so provider timeouts, the 1 MiB response cap, the SSRF
-denylist, and `_redact_external` all still apply:
+network directly. Live search and human preview retain the 1 MiB response cap.
+Pinned GitHub archives have a separate 32 MiB transport cap and 5 MiB skill cap.
+Both paths retain the provider timeout, redirect checks and response redaction.
 
 For public registry skills, `skill_discover` returns structured candidate
 identities. `skill_fetch` requires a matching operator pin and retrieves the
@@ -994,16 +995,11 @@ dashboard action. Registry skills ARE bundles: `skill_fetch` returns only the
 instruction file and reports the sibling file list so the agent knows when the
 in-context copy is not sufficient rather than trying and failing.
 
-**Both tools label their output untrusted**, because a registry publisher's text
-reaches the model verbatim: `skill_fetch` prefixes the body, and `skill_discover`
-leads with the label. The gateway's `_redact_external` scrubs credential shapes
-and exfiltration URLs but cannot tell imperative prose from a description, so the
-label is the only signal — and it must **lead**, not trail. `sanitize_response`
-drops the TAIL at `MAX_RESPONSE_LEN` (100k) and `SkillSearchResult` puts no bound
-on `id` / `name` / `author`, so a trailing label could be padded off the end by
-the very publisher it warns about. `skill_discover` additionally clamps those
-fields per entry (name 120, id 200, author 80, description 240) so one padded
-entry cannot crowd the other candidates out of the response.
+**Both tools label their output untrusted.** Agent search results omit
+publisher prose and popularity counts. A reviewed fetch still carries the
+warning before the body, where response truncation preserves it. Admission
+and revocation are checked separately at each public load, including after
+a catalog cache hit. Prompt warnings never grant authorization.
 
 **Trigger matching (`get_triggered_skills`) — per-message hot path.** Runs on
 every non-custom-agent message via the context builder, scoring word-overlap of

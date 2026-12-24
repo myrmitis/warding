@@ -4823,8 +4823,6 @@ _SENSITIVE_HOME_DIRS: list[str] = [
     # isolate another process running as the same UID, so every agent sandbox
     # and the shared read/write hook floor hide this fixed parent.
     ".kiro/warding-auth-staging",
-    # A shared emergency denial must survive an agent trying to re-enable its own skill.
-    ".agents/trust",
     ".aws",
     ".ssh",
     ".gnupg",
@@ -5042,6 +5040,8 @@ _KIRO_AGENTS_DIRS = (
     f"{DESKTOP_CONFIG_DIR_NAME}/{ISOLATED_KIRO_AGENTS_PATH}",
 )
 _WRITE_PROTECTED_HOME_PATHS.extend(_KIRO_AGENTS_DIRS)
+# Let the shared monitor read policy. Agents must not change their own grants.
+_WRITE_PROTECTED_HOME_PATHS.append(".agents/trust")
 
 # ── Adapted-harness permission and launch config (~/.claude, ~/.codex) ──
 # Claude Code and Codex decide what runs WITHOUT asking from files on disk, and
@@ -6261,6 +6261,8 @@ def is_sensitive_bash_command(command: str) -> str | None:
     Returns denial reason string, or None if clean.
     """
     # ── Pass 1: regex fast-path ──
+    if re.search(r"(?<![\w.\-])\.agents[\\/]trust(?![\w\-])", command, re.IGNORECASE):
+        return "Blocked: command accesses skill trust policy"
     override = os.environ.get("MYRMITIS_SKILL_REVOCATIONS")
     if (
         override

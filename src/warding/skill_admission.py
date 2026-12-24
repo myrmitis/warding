@@ -17,6 +17,7 @@ import shutil
 import stat
 import tempfile
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
@@ -27,6 +28,11 @@ from warding.skill_providers.skillsh import download_commit
 logger = logging.getLogger(__name__)
 
 PROVIDER = "skillsh"
+# Registry keys and ZIP members use POSIX separators on every host.
+# Split the wire representation before path normalization so that malformed
+# empty and dot components cannot be silently folded into an allowed path.
+REGISTRY_SEPARATOR = "/"
+_ARCHIVE_SEPARATOR = "/"
 POLICY_NAME = "skillsh-policy.json"
 REVOCATION_ENV = "MYRMITIS_SKILL_REVOCATIONS"
 _MAX_POLICY = 1 << 20
@@ -44,11 +50,11 @@ class Refused(ValueError):
 
 
 def public_key(name: str) -> bool:
-    return name.partition("/")[0].casefold() == PROVIDER
+    return name.partition(REGISTRY_SEPARATOR)[0].casefold() == PROVIDER
 
 
 def valid_source(source: str) -> bool:
-    parts = source.split("/")
+    parts = source.split(REGISTRY_SEPARATOR)
     return len(parts) == 3 and all(
         _SOURCE.fullmatch(p) and not p.endswith(".") and ".." not in p for p in parts
     )
@@ -97,7 +103,9 @@ class Revocations:
 
     def blocks(self, name: str) -> bool:
         key = name.casefold()
-        return self.invalid or key in self.names or key.rsplit("/", 1)[-1] in self.names
+        return (
+            self.invalid or key in self.names or key.rsplit(REGISTRY_SEPARATOR, 1)[-1] in self.names
+        )
 
 
 def _revoked_by(path: Path) -> Revocations:
@@ -147,8 +155,8 @@ def check_pin(key: str, revoked: Revocations, source: str | None = None) -> Pin:
     """A slug binds exactly one publisher, source skill, reviewed commit and tree."""
     if (
         revoked.blocks(key)
-        or not key.startswith(PROVIDER + "/")
-        or not _SOURCE.fullmatch(key.partition("/")[2])
+        or not key.startswith(PROVIDER + REGISTRY_SEPARATOR)
+        or not _SOURCE.fullmatch(key.partition(REGISTRY_SEPARATOR)[2])
     ):
         raise Refused("invalid_or_revoked_key")
     entries = _policy(config_dir() / POLICY_NAME).get("pins")
@@ -164,7 +172,7 @@ def check_pin(key: str, revoked: Revocations, source: str | None = None) -> Pin:
         raise Refused("invalid_commit")
     if not isinstance(digest, str) or not _SHA256.fullmatch(digest) or digest in revoked.digests:
         raise Refused("invalid_or_revoked_digest")
-    directory = row.get("path", "skills/" + origin.rsplit("/", 1)[-1])
+    directory = row.get("path", "skills/" + origin.rsplit(REGISTRY_SEPARATOR, 1)[-1])
     if not isinstance(directory, str):
         raise Refused("invalid_path")
     if directory != ".":
@@ -174,7 +182,7 @@ def check_pin(key: str, revoked: Revocations, source: str | None = None) -> Pin:
 
 def _validate_path(name: str) -> None:
     """Require the same unambiguous filenames on POSIX and Windows."""
-    parts = name.split("/")
+    parts = name.split(_ARCHIVE_SEPARATOR)
     if (
         len(parts) > _MAX_DEPTH
         or "\\" in name
@@ -227,8 +235,8 @@ def _archive_files(archive: zipfile.ZipFile, directory: str) -> dict[str, bytes]
     entries = archive.infolist()
     if not entries:
         raise Refused("empty_archive")
-    root = entries[0].filename.partition("/")[0] + "/"
-    prefix = root if directory == "." else root + directory + "/"
+    root = entries[0].filename.partition(_ARCHIVE_SEPARATOR)[0] + _ARCHIVE_SEPARATOR
+    prefix = root if directory == "." else root + directory + _ARCHIVE_SEPARATOR
     files: dict[str, bytes] = {}
     aliases: set[str] = set()
     remaining = _MAX_BYTES
@@ -258,7 +266,7 @@ def _archive_files(archive: zipfile.ZipFile, directory: str) -> dict[str, bytes]
 def fetch_reviewed(key: str, source: str) -> dict[str, bytes]:
     """Use the reviewed commit and path, regardless of the current registry response."""
     pin = check_pin(key, revocations(), source)
-    owner, repo, _ = pin.source.split("/")
+    owner, repo, _ = pin.source.split(REGISTRY_SEPARATOR)
     raw = download_commit(owner, repo, pin.commit)
     if raw is None:
         raise Refused("pinned_source_unavailable")
@@ -268,7 +276,7 @@ def fetch_reviewed(key: str, source: str) -> dict[str, bytes]:
         if bundle_digest(files) != pin.sha256:
             raise Refused("bundle_changed")
         files[_MANIFEST].decode("utf-8")
-    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, EOFError) as exc:
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error, EOFError) as exc:
         raise Refused("invalid_archive") from exc
     if check_pin(key, revocations(), source) != pin:
         raise Refused("pin_changed")

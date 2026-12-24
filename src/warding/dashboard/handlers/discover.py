@@ -175,7 +175,7 @@ async def api_skills_discover(request: web.Request) -> web.Response:
             # instructions, links or a manipulated popularity signal.
             if not skill_admission.valid_source(r.id):
                 continue
-            owner, repo, leaf = r.id.split("/")
+            owner, repo, leaf = r.id.split(skill_admission.REGISTRY_SEPARATOR)
             items.append({
                 "id": _redact_external(r.id),
                 "name": _redact_external(leaf),
