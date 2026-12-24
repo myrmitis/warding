@@ -40,7 +40,9 @@ function SuggestedPills({ setInput }: { setInput: (v: string) => void }) {
     i18nT('components.welcomeView.suggestion_write_design_doc'),
     i18nT('components.welcomeView.suggestion_review_pr'),
   ]
-  const pills = data?.suggestions?.length ? data.suggestions : fallbackSuggestions
+  // Older gateways and previously populated query caches may still offer setup prompts.
+  const suggestions = data?.suggestions?.filter(s => !/kiro/i.test(s))
+  const pills = suggestions?.length ? suggestions : fallbackSuggestions
 
   const handleRefresh = async () => {
     setRefreshing(true)

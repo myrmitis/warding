@@ -729,6 +729,9 @@ def _is_eligible(
     tip: dict, st: TipsState, now: float, snooze_hours: float  # type: ignore[type-arg]
 ) -> bool:
     """Check if a tip is eligible (not dismissed, not actively snoozed)."""
+    # Applies to freshly generated suggestions and outstanding offers on disk.
+    if any("kiro" in str(tip.get(key, "")).casefold() for key in _TIP_ALLOWED_FIELDS):
+        return False
     tid = tip.get("id", "")
     if tid in st.dismissed:
         return False

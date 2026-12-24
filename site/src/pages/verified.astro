@@ -3,7 +3,7 @@ import PageLayout from "../layouts/PageLayout.astro";
 import StatusChip from "../components/StatusChip.astro";
 import WardBars from "../components/WardBars.astro";
 import { site } from "../data/site";
-import { notRunHereCount, notYet, rowSource, unverifiedCount, verifiedCount, verifiedRowsSorted } from "../data/rev-verified";
+import { notYet, rowSource, unverifiedCount, verifiedCount, verifiedRowsSorted } from "../data/rev-verified";
 
 /**
  * /verified/: the verification log. One row per harness × feature with the
@@ -14,7 +14,7 @@ import { notRunHereCount, notYet, rowSource, unverifiedCount, verifiedCount, ver
 const title = "What we have verified, with dates";
 const description = "Every checkmark on this site links to a dated row here: harness, feature, machine, date, log. One row is verified today; the rest say so.";
 const chip = (r: (typeof verifiedRowsSorted)[number]) =>
-  r.status === "verified" ? { kind: "approved" as const, label: "Verified" } : r.note ? { kind: "info" as const, label: "Not run here" } : { kind: "coming" as const, label: "Unverified" };
+  r.status === "verified" ? { kind: "approved" as const, label: "Verified" } : { kind: "coming" as const, label: "Unverified" };
 ---
 <PageLayout title={title} description={description} h1="The verification log" lead="A capability counts as verified only with a dated row on this page. A checkmark anywhere on the site links to its row; a row with no run says so." breadcrumbs={[{ label: "Verified", href: "/verified/" }]}>
   <div class="vlog">
@@ -23,7 +23,6 @@ const chip = (r: (typeof verifiedRowsSorted)[number]) =>
     <dl class="tally" aria-label="Row counts">
       <div><dt>Verified</dt><dd class="clock clock-44">{verifiedCount}</dd></div>
       <div><dt>Registered, unverified</dt><dd class="clock clock-44">{unverifiedCount}</dd></div>
-      <div><dt>Not run here (kiro-cli)</dt><dd class="clock clock-44">{notRunHereCount}</dd></div>
     </dl>
 
     <section class="block" aria-labelledby="rows-h">

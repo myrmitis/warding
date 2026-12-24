@@ -2,6 +2,7 @@
  * Dropdown panel for HookSkillsSelect — renders inside a portal.
  * Separated for coverage isolation (createPortal doesn't render in happy-dom).
  */
+import { skillKeyLabel } from '../lib/skillLabels'
 import { useCallback, useLayoutEffect, useState } from 'react'
 import { Brain, Minus } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -110,7 +111,7 @@ export default function HookSkillsDropdown({
                 <Minus className="lucide-inline shrink-0 text-danger" />
                 <span className="flex flex-col min-w-0">
                   <span className="font-medium truncate">{skill?.name || key.split('/').pop()}</span>
-                  <span className="text-muted text-[11px] font-mono truncate">{key}</span>
+                  <span className="text-muted text-[11px] font-mono truncate">{skillKeyLabel(key)}</span>
                 </span>
               </button>
             )
@@ -130,7 +131,7 @@ export default function HookSkillsDropdown({
           <Brain className="lucide-inline shrink-0 text-accent" />
           <span className="flex flex-col min-w-0">
             <span className="font-medium truncate">{s.name}</span>
-            <span className="text-muted text-[11px] font-mono truncate">{s.key}</span>
+            <span className="text-muted text-[11px] font-mono truncate">{skillKeyLabel(s.key)}</span>
           </span>
         </button>
       ))}

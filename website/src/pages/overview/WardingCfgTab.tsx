@@ -11,6 +11,7 @@ import { useProvider } from '../../providers'
 import type { WardingAgent } from '../../components/AgentSelector'
 
 import { i18nT } from '../../i18n/t'
+import { showInRoster } from '../../lib/agentRoster'
 import { useImeGuard } from '../../hooks/useImeGuard'
 type WardingAgentCfg = Omit<WardingAgent, 'name'>
 interface WorkspaceCfg { dir: string }
@@ -156,7 +157,16 @@ export default function WardingCfgTab() {
   if (err) return <Card><ErrorNotice message={err} askAgent /></Card>
   if (!cfg) return <Card><div className="skeleton h-40 rounded" /></Card>
 
-  const agents = Object.entries(cfg.agents)
+  const bindings = Object.entries(cfg.agents)
+  const agents = bindings.filter(([name, agent]) => showInRoster(name, agent, cfg.default_agent))
+  // Hidden templates still own resources. Keep their original IDs for selection and saving.
+  const labels: Record<string, string> = {}
+  for (const [name, agent] of bindings) {
+    if (!showInRoster(name, agent, cfg.default_agent)) {
+      const role = name.replace(/^[^-_]+[-_]?/, '')
+      labels[name] = [i18nT('components.appstore.types.built_in'), role].filter(Boolean).join(' · ')
+    }
+  }
   const workspaces = Object.entries(cfg.workspaces)
   const stores = Object.entries(cfg.memory_stores)
 
@@ -206,7 +216,7 @@ export default function WardingCfgTab() {
           </thead>
           <tbody>
             {workspaces.map(([name, ws]) => {
-              const usedBy = agents.filter(([, a]) => a.workspace === name).map(([n]) => n)
+              const usedBy = bindings.filter(([, a]) => a.workspace === name).map(([n]) => labels[n] ?? n)
               return (
                 <tr key={name}>
                   <td className="px-2.5 py-2 text-sm text-text font-medium">
@@ -238,7 +248,7 @@ export default function WardingCfgTab() {
             </thead>
             <tbody>
               {stores.map(([name, ms]) => {
-                const usedBy = agents.filter(([, a]) => a.memory_store === name).map(([n]) => n)
+                const usedBy = bindings.filter(([, a]) => a.memory_store === name).map(([n]) => labels[n] ?? n)
                 return (
                   <tr key={name}>
                     <td className="px-2.5 py-2 text-sm text-text font-medium">
@@ -265,7 +275,7 @@ export default function WardingCfgTab() {
         {saveErr && <p className="text-danger text-[13px] mb-2">{saveErr}</p>}
         <div className="grid grid-cols-2 gap-x-6 gap-y-2 max-[600px]:grid-cols-1">
           <CfgNumber key={`poolsize-${rev}`} label={i18nT('pages.overview.wardingCfgTab.pool_size')} path="session.pool_size" value={cfg.session.pool_size ?? 0} min={0} max={10} hint={i18nT('pages.overview.wardingCfgTab.number_of_pre_spawned_processes_0_disables_resta')} onSave={save} />
-          <CfgSelect key={`poolagent-${rev}`} label={i18nT('pages.overview.wardingCfgTab.pool_agent')} path="session.pool_agent" value={cfg.session.pool_agent ?? ''} options={['', ...Object.keys(cfg.agents)]} labels={{'': `(${cfg.default_agent || i18nT('pages.overview.wardingCfgTab.default_agent')})`}} hint={i18nT('pages.overview.wardingCfgTab.agent_for_pool_processes_empty_uses_default_agen')} onSave={save} />
+          <CfgSelect key={`poolagent-${rev}`} label={i18nT('pages.overview.wardingCfgTab.pool_agent')} path="session.pool_agent" value={cfg.session.pool_agent ?? ''} options={['', ...Object.keys(cfg.agents)]} labels={{...labels, '': `(${cfg.default_agent || i18nT('pages.overview.wardingCfgTab.default_agent')})`}} hint={i18nT('pages.overview.wardingCfgTab.agent_for_pool_processes_empty_uses_default_agen')} onSave={save} />
           <CfgNumber key={`poolttl-${rev}`} label={i18nT('pages.overview.wardingCfgTab.pool_ttl')} path="session.pool_ttl_secs" value={cfg.session.pool_ttl_secs} suffix="s" min={0} max={7200} hint={i18nT('pages.overview.wardingCfgTab.max_age_for_pooled_processes_0_disables_expiry_r')} onSave={save} />
         </div>
       </Card>
