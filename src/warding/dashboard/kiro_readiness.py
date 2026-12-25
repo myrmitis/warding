@@ -14,9 +14,7 @@ latched value can be arbitrarily stale. That splits the callers in two:
   (:func:`reject_if_kiro_unverified`) — the poll-driven ``kiro-cli`` spawn sites
   and the destructive reruns. Neither can rely on the ACP attempt as its
   authority: one has no turn at all, the other has already rewritten durable
-  history by the time the turn fails. See
-  ``docs/system-specs/modules/acp-client.md`` § "Poll-driven spawn sites are
-  readiness-gated".
+  history by the time the turn fails. The live check belongs before either spawn.
 
 Only the harnesses in ``ACP_BACKENDS_KIRO_READINESS`` are verified through the
 Kiro prerequisite. When the active harness is another agent (Codex, Claude Code,

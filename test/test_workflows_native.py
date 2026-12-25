@@ -7,7 +7,7 @@ gateway's job; here we assert the ctx surface calls the port with the right args
 A primitive with no port wired raises a clear RuntimeError (not NotImplementedError).
 
 All against stubs — no real service, no network, no kiro-cli.
-See ``docs/system-specs/modules/workflows.md`` and GATES.md (D1–D5).
+See ``src/warding/workflows`` and GATES.md (D1–D5).
 """
 
 from __future__ import annotations

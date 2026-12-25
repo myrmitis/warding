@@ -24,7 +24,7 @@ script's scope) so the stream stays deterministic / resume-stable. ``time`` is u
 here in the RUNNER (host code), only for the wall-clock guard and duration — never
 exposed to the script.
 
-Spec: ``docs/system-specs/modules/workflows.md``.
+Spec: ``src/warding/workflows``.
 """
 
 from __future__ import annotations

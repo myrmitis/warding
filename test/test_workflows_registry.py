@@ -9,7 +9,7 @@ A workflow run must outlive a single request and be addressable by run_id:
   * list() shows runs newest-first; eviction never drops a running run
 
 All against a stub agent_fn — no real model, no kiro-cli.
-See ``docs/system-specs/modules/workflows.md`` (run registry) + GATES (M6).
+See ``src/warding/workflows`` (run registry) + GATES (M6).
 """
 
 from __future__ import annotations

@@ -193,18 +193,6 @@ custom-rules:
         and a security test whose payload escapes its own assertion is worse
         than no test, because it reports the guarantee it failed to check.
 
-      THE PROCESS WORKING DIRECTORY IS SHARED STATE. It is per-PROCESS, so under
-      xdist one test's `os.chdir` becomes every later test's starting directory on
-      that worker. FLAG a bare `os.chdir` in a test; `monkeypatch.chdir` reverts on
-      its own. This is not untidiness: a passing test's `tmp_path` is removed at that
-      test's teardown, so a test that chdirs into `tmp_path` and does not come back
-      leaves the worker in a DELETED directory, and `Path.cwd()` then raises
-      FileNotFoundError in every later test that reaches it — including from inside
-      production code (`taskrunner.TaskRunner.__init__` does `work_dir or Path.cwd()`).
-      Measured instance and its numbers: testing-conventions.md § Rules. The shape to
-      recognise in review is that it reads as "the suite is flaky" -- many files, each
-      passing in isolation -- rather than as one test missing one line.
-
       A BACKGROUND WORKER BEATS EVERY FILESYSTEM CLEANUP, and this is the shape
       neither paragraph above catches. A process singleton whose writer is a daemon
       thread binds its directory ONCE, from whatever the first caller resolved. The

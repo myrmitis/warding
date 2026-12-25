@@ -24,12 +24,13 @@ byte the locale fallback this gate exists to stop), or by a ``**UTF8_TEXT``
 splat (the shared mapping from ``warding.subprocess_utf8``, which carries the
 encoding).
 
-Matching is BY NAME, deliberately: resolving imports would miss the wrappers
-and monkeypatched aliases this repository actually uses, and an aliased
-``from subprocess import run as spawn`` is an evasion this gate does not try to
-outrun -- the marker below is the sanctioned escape. The cost is that an
-unrelated ``client.run(x, text=True)`` is flagged; the fix there is one marker
-or a real ``encoding=``, and no such call exists in the tree today.
+Matching preserves the existing function-name check for wrappers and
+monkeypatched calls. Imported aliases from ``subprocess`` and
+``warding.sandbox`` are also checked in their lexical scope. Parameters and
+local bindings shadow aliases; sibling functions do not share local imports.
+This is static import resolution, not analysis of dynamically assigned
+callables. The existing name check still flags an unrelated
+``client.run(x, text=True)``; that call needs a marker or a real ``encoding=``.
 
 The check is AST-based so a call formatted across multiple lines is judged as
 one call, which a regex cannot do reliably. A file that does not parse is a
@@ -193,6 +194,306 @@ def _callee_name(node: ast.Call) -> str:
     return ""
 
 
+def _imported_spawn_calls(tree: ast.AST) -> set[ast.Call]:
+    """Calls to imported aliases, with function and comprehension scope."""
+
+    class Bindings(ast.NodeVisitor):
+        def __init__(self) -> None:
+            self.locals: set[str] = set()
+            self.nonlocals: set[str] = set()
+            self.imports: dict[str, bool] = {}
+
+        def visit_Name(self, node: ast.Name) -> None:
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                self.locals.add(node.id)
+
+        def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+            supported = (
+                SPAWN_FUNCS
+                if node.module == "subprocess"
+                else WRAPPER_FUNCS if node.module == "warding.sandbox" else frozenset()
+            )
+            for alias in node.names:
+                name = alias.asname or alias.name
+                self.locals.add(name)
+                self.imports[name] = node.level == 0 and alias.name in supported
+
+        def visit_Import(self, node: ast.Import) -> None:
+            for alias in node.names:
+                name = alias.asname or alias.name.split(".")[0]
+                self.locals.add(name)
+                self.imports[name] = False
+
+        def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
+            if node.name:
+                self.locals.add(node.name)
+            self.generic_visit(node)
+
+        def visit_MatchAs(self, node: ast.MatchAs) -> None:
+            if node.name:
+                self.locals.add(node.name)
+            self.generic_visit(node)
+
+        visit_MatchStar = visit_MatchAs
+
+        def visit_MatchMapping(self, node: ast.MatchMapping) -> None:
+            if node.rest:
+                self.locals.add(node.rest)
+            self.generic_visit(node)
+
+        def visit_Global(self, node: ast.Global) -> None:
+            self.nonlocals.update(node.names)
+
+        visit_Nonlocal = visit_Global
+
+        def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+            self.locals.add(node.name)
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+        visit_ClassDef = visit_FunctionDef
+
+        def visit_Lambda(self, node: ast.Lambda) -> None:
+            pass
+
+        def visit_ListComp(
+            self, node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp
+        ) -> None:
+            for generator in node.generators:
+                self.visit(generator.iter)
+                for condition in generator.ifs:
+                    self.visit(condition)
+            if isinstance(node, ast.DictComp):
+                self.visit(node.key)
+                self.visit(node.value)
+            else:
+                self.visit(node.elt)
+
+        visit_SetComp = visit_ListComp
+        visit_DictComp = visit_ListComp
+        visit_GeneratorExp = visit_ListComp
+
+    def bindings(body: list[ast.stmt]) -> Bindings:
+        result = Bindings()
+        for statement in body:
+            result.visit(statement)
+        return result
+
+    found: set[ast.Call] = set()
+
+    class Visitor(ast.NodeVisitor):
+        def __init__(self) -> None:
+            self.scopes: list[tuple[str, dict[str, bool]]] = [
+                ("module", bindings(tree.body).imports)
+            ]
+
+        @property
+        def names(self) -> dict[str, bool]:
+            return self.scopes[-1][1]
+
+        def enclosing(self) -> dict[str, bool]:
+            return next(names for kind, names in reversed(self.scopes) if kind != "class")
+
+        def visit_ImportFrom(self, node: ast.ImportFrom | ast.Import) -> None:
+            imported = Bindings()
+            imported.visit(node)
+            self.names.update(imported.imports)
+
+        visit_Import = visit_ImportFrom
+
+        def visit_Name(self, node: ast.Name) -> None:
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                self.names[node.id] = False
+
+        def restore(self, names: dict[str, bool]) -> None:
+            self.names.clear()
+            self.names.update(names)
+
+        @staticmethod
+        def join(states: list[dict[str, bool]]) -> dict[str, bool]:
+            # A call still needs a pin when any branch can leave its name bound
+            # to an imported subprocess function.
+            return {
+                name: any(state.get(name, False) for state in states)
+                for name in set().union(*(state.keys() for state in states))
+            }
+
+        def visit_Try(self, node: ast.Try) -> None:
+            exceptional = [self.names.copy()]
+            for statement in node.body:
+                self.visit(statement)
+                exceptional.append(self.names.copy())
+            for statement in node.orelse:
+                self.visit(statement)
+            exits = [self.names.copy()]
+            for handler in node.handlers:
+                self.restore(self.join(exceptional))
+                self.visit(handler)
+                exits.append(self.names.copy())
+            self.restore(self.join(exits))
+            if node.finalbody:
+                continuation = self.names.copy()
+                # Finally also runs while an uncaught exception is propagating.
+                # Inspect those calls without leaking that path past the try.
+                self.restore(self.join([continuation, *exceptional]))
+                for statement in node.finalbody:
+                    self.visit(statement)
+                self.restore(continuation)
+            for statement in node.finalbody:
+                self.visit(statement)
+
+        visit_TryStar = visit_Try
+
+        def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
+            if node.type is not None:
+                self.visit(node.type)
+            if node.name:
+                self.names[node.name] = False
+            for statement in node.body:
+                self.visit(statement)
+            if node.name:
+                self.names[node.name] = False
+
+        @staticmethod
+        def irrefutable(pattern: ast.pattern) -> bool:
+            if isinstance(pattern, ast.MatchAs):
+                return pattern.pattern is None or Visitor.irrefutable(pattern.pattern)
+            if isinstance(pattern, ast.MatchOr):
+                return any(Visitor.irrefutable(child) for child in pattern.patterns)
+            return False
+
+        def visit_Match(self, node: ast.Match) -> None:
+            self.visit(node.subject)
+            pending: dict[str, bool] | None = self.names.copy()
+            exits: list[dict[str, bool]] = []
+            for case in node.cases:
+                if pending is None:
+                    break
+                self.restore(pending)
+                self.visit(case.pattern)
+                if case.guard is not None:
+                    self.visit(case.guard)
+                guarded = self.names.copy()
+                for statement in case.body:
+                    self.visit(statement)
+                exits.append(self.names.copy())
+                # A capture or wildcard always matches. With a false guard its
+                # captures still exist in the following case.
+                if self.irrefutable(case.pattern):
+                    pending = guarded if case.guard is not None else None
+                else:
+                    pending = self.join([pending, guarded])
+            if pending is not None:
+                exits.append(pending)
+            self.restore(self.join(exits))
+
+        def visit_MatchAs(self, node: ast.MatchAs) -> None:
+            self.generic_visit(node)
+            if node.name:
+                self.names[node.name] = False
+
+        visit_MatchStar = visit_MatchAs
+
+        def visit_MatchMapping(self, node: ast.MatchMapping) -> None:
+            self.generic_visit(node)
+            if node.rest:
+                self.names[node.rest] = False
+
+        def visit_Assign(self, node: ast.Assign) -> None:
+            self.visit(node.value)
+            for target in node.targets:
+                self.visit(target)
+
+        def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+            if node.value is not None:
+                self.visit(node.value)
+            self.visit(node.target)
+
+        def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
+            self.visit(node.value)
+            self.visit(node.target)
+
+        def visit_For(self, node: ast.For | ast.AsyncFor) -> None:
+            self.visit(node.iter)
+            self.visit(node.target)
+            for statement in (*node.body, *node.orelse):
+                self.visit(statement)
+
+        visit_AsyncFor = visit_For
+
+        def function(self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> None:
+            for default in (*node.args.defaults, *node.args.kw_defaults):
+                if default is not None:
+                    self.visit(default)
+            if not isinstance(node, ast.Lambda):
+                self.names[node.name] = False
+            names = self.enclosing().copy()
+            if not isinstance(node, ast.Lambda):
+                local = bindings(node.body)
+                names.update((name, False) for name in local.locals - local.nonlocals)
+                names.update(local.imports)
+            for argument in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
+                names[argument.arg] = False
+            for argument in (node.args.vararg, node.args.kwarg):
+                if argument is not None:
+                    names[argument.arg] = False
+            self.scopes.append(("function", names))
+            if isinstance(node, ast.Lambda):
+                self.visit(node.body)
+            else:
+                for statement in node.body:
+                    self.visit(statement)
+            self.scopes.pop()
+
+        def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+            for decorator in node.decorator_list:
+                self.visit(decorator)
+            self.function(node)
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+        visit_Lambda = function
+
+        def visit_ClassDef(self, node: ast.ClassDef) -> None:
+            for expression in (*node.decorator_list, *node.bases):
+                self.visit(expression)
+            for keyword in node.keywords:
+                self.visit(keyword.value)
+            self.scopes.append(("class", self.enclosing().copy()))
+            for statement in node.body:
+                self.visit(statement)
+            self.scopes.pop()
+            self.names[node.name] = False
+
+        def visit_ListComp(
+            self, node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp
+        ) -> None:
+            self.visit(node.generators[0].iter)
+            self.scopes.append(("comprehension", self.enclosing().copy()))
+            for index, generator in enumerate(node.generators):
+                if index:
+                    self.visit(generator.iter)
+                self.visit(generator.target)
+                for condition in generator.ifs:
+                    self.visit(condition)
+            if isinstance(node, ast.DictComp):
+                self.visit(node.key)
+                self.visit(node.value)
+            else:
+                self.visit(node.elt)
+            self.scopes.pop()
+
+        visit_SetComp = visit_ListComp
+        visit_DictComp = visit_ListComp
+        visit_GeneratorExp = visit_ListComp
+
+        def visit_Call(self, node: ast.Call) -> None:
+            if isinstance(node.func, ast.Name) and self.names.get(node.func.id):
+                found.add(node)
+            self.generic_visit(node)
+
+    Visitor().visit(tree)
+    return found
+
+
 def _splat_kind(node: ast.Call) -> str:
     """'utf8' for **UTF8_TEXT; 'text' for a dict-literal splat that requests
     text mode without a real encoding pin (missing or literal-None); '' else."""
@@ -244,12 +545,13 @@ def _violations_in_source(source: str) -> list[int]:
     """
     tree = ast.parse(source)
     markers = _marker_lines(source)
+    alias_calls = _imported_spawn_calls(tree)
     found: list[int] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
         name = _callee_name(node)
-        if name not in SPAWN_FUNCS and name not in WRAPPER_FUNCS:
+        if name not in SPAWN_FUNCS and name not in WRAPPER_FUNCS and node not in alias_calls:
             continue
         splat = _splat_kind(node)
         if splat == "utf8":

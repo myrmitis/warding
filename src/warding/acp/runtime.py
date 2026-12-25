@@ -2810,9 +2810,8 @@ class AcpRuntime:
             # session/new — kiro-cli re-initializes the session's servers on
             # load, and the runtime stages mcp/oauth_request frames while
             # EITHER request is in flight (the _session_inits_in_flight-keyed
-            # staging in _reader_loop, closed by _finish_session_init; see
-            # docs/system-specs/modules/acp-client.md "loading a session
-            # triggers MCP re-initialization") — so it gets the same budget.
+            # staging in _reader_loop, closed by _finish_session_init in
+            # src/warding/acp/client.py) — so it gets the same budget.
             resp = await self._send_and_await(METHOD_SESSION_LOAD, load_params, timeout=budget)
 
             # A genuine resume echoes "modes" in the response (same signal AcpClient

@@ -46,8 +46,8 @@ Denied-command rule counts are not restated here;
 - Model-router health/status is observe-only. It does not punch the
   keystone, log secrets, or store provider keys in `WARDING_HOME`
   outside the router's own secret-entry rules.
-- Specs:
+- Specs and executable contracts:
   [`../system-specs/modules/security.md`](../system-specs/modules/security.md),
-  [`../system-specs/modules/governance.md`](../system-specs/modules/governance.md),
-  [`../system-specs/modules/harness-parity.md`](../system-specs/modules/harness-parity.md),
+  [`../system-specs/modules/governance.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/docs/system-specs/modules/governance.md),
+  [`test/test_harness_parity.py`](../../test/test_harness_parity.py),
   [`../architecture/security-deep-dive.md`](../architecture/security-deep-dive.md).

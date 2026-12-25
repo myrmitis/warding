@@ -1,6 +1,6 @@
 ---
 name: dashboard-i18n
-description: "Dashboard user-facing strings in website/. Use when adding copy, dates, numbers, or sort order. Never hardcode English. Interpolate {{productName}}. DEFAULT_PRODUCT_NAME is Warding. Manifest-sync and GitHub attribution keys stay literal."
+description: "Dashboard user-facing strings in website/. Use when adding copy, dates, numbers, or sort order. Never hardcode English. Interpolate {{productName}}. Manifest-sync and GitHub attribution keys stay literal."
 ---
 
 # Dashboard i18n
@@ -16,8 +16,6 @@ Frontend router: [`../../../website/AGENTS.md`](../../../website/AGENTS.md).
   (`website/src/i18n/format.ts`).
 - New copy that names the product writes `{{productName}}`, not a
   literal. Translations must keep the placeholder.
-- Warding's `DEFAULT_PRODUCT_NAME` is `Warding`
-  (`website/src/i18n/index.ts`).
 - Manifest-sync `apps.<id>.manifest.*` keys and repo-attribution strings
   that wrap the repository GitHub URL stay literal by contract — see the
   catalog doc.

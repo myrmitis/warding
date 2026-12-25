@@ -85,11 +85,8 @@ _DEFAULT_SSM_RUN_AS = "ec2-user"
 
 # The port a stock gateway binds, so "add a remote that has not been
 # reconfigured" needs no edit. NOT a second definition of the number:
-# ``config/loader.py`` owns it per docs/system-specs/common/code-style.md, which
-# names that module as the single owner of the dashboard port and cites
-# ``dashboard/origin.py`` importing it rather than restating it. This is the same
-# re-export seam, giving the value a name that says what it means HERE (the
-# REMOTE's port, not ours).
+# Imported from ``config.loader._DEFAULT_PORT``; this alias describes the remote
+# gateway rather than the local forwarding port.
 #
 # It was previously 7777 -- an earlier default dashboard port -- which left the
 # Add form pre-filling a port no stock remote listens on. Correcting it

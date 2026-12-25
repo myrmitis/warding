@@ -25,7 +25,6 @@ synthesis of observed behavior, not a CMDB.
 number comes from the ledger, the dispatch index, or the live registry. A stale
 handover is worse than none, so it is computed at request time rather than cached.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` § Shift handover.
 """
 
 from __future__ import annotations

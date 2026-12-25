@@ -8,10 +8,10 @@ The runner, schema enforcement, the Workflows UI app, and the wrappers for the
 ports native to Warding are all written against this contract — several of them
 without importing it, so nothing but the conformance test catches a drift.
 Changing a signature or event shape here is a re-freeze and must update that test
-(GATE F2 in ``docs/system-specs/modules/workflow-gates.md``).
+(GATE F2 in ``test/test_workflows_invariants.py``).
 
-Spec: ``docs/system-specs/modules/workflows.md``.
-Gate catalog: ``docs/system-specs/modules/workflow-gates.md``.
+Spec: ``src/warding/workflows``.
+Gate catalog: ``test/test_workflows_invariants.py``.
 
 NOTE: This module is intentionally implementation-free. It declares Protocols and
 typed event records only. ``import``-ing it must have no side effects.
@@ -209,7 +209,7 @@ class WorkflowEvent:
     """One run event. Serialized to/from JSON only — never pickle.
 
     ``data`` carries the event-specific fields documented in
-    ``docs/system-specs/modules/workflows.md`` (run event stream table).
+    ``src/warding/workflows`` (run event stream table).
     """
 
     run_id: str

@@ -14,7 +14,7 @@ superseded-by: []
 - Created: 2026-08-18
 - Measured: code line numbers below were verified when the document was written
   and drift as the code moves; symbols are the stable reference.
-- Related: [`../../TENETS.md`](../../TENETS.md) (tenet 8 states the rule this
+- Related: [`../../TENETS.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/TENETS.md) (tenet 8 states the rule this
   document's boundary serves) and
   [`rfc-amend-tenets-everything-is-an-app.md`](rfc-amend-tenets-everything-is-an-app.md)
   (why the tenet was added and where it sits),
@@ -324,11 +324,11 @@ Each phase is independently shippable and independently abandonable. Phases 0 an
 
 ### Phase 0 — declare the boundary and ratchet the inventory
 
-Land the boundary in [`../architecture/overview.md`](../architecture/overview.md)
+Land the boundary in [`../architecture/overview.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/docs/architecture/overview.md)
 and add a test that records today's declared-but-unread manifest fields as a
 frozen list, failing when a new one appears. The list may shrink freely.
 
-The tenet itself ([`TENETS.md`](../../TENETS.md), tenet 8) is not this RFC's to
+The tenet itself ([`TENETS.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/TENETS.md), tenet 8) is not this RFC's to
 word. This RFC supplies the architecture the tenet points at, and the two are
 independent: the boundary section and the ratchet test stand on their own if the
 tenet is reworded, and the tenet stands on its own if these phases are.

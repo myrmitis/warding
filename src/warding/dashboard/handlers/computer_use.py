@@ -562,7 +562,7 @@ async def api_computer_use_config_save(request: web.Request) -> web.Response:
     **There is no governance ceiling on this route, and therefore no 409.** Computer
     use is one operator opt-in: ``SCOPE_CATALOG`` carries no ``computer_use*`` row, so
     there is nothing that can forbid a widening request (there is no ``status=409`` in
-    this module) — see ``docs/system-specs/modules/governance.md`` for why computer
+    this module) — see ``src/warding/platform/governance.py`` for why computer
     use is deliberately ungoverned. Other outcomes: ``400`` for a malformed body or an
     out-of-range value, ``403`` for an app token (above), and ``500`` for a corrupt
     keystone or ``config.json``, which is left byte-identical rather than clobbered

@@ -3,7 +3,7 @@
 ``maybe_start_wecom`` had no coverage at all, which mattered most for one thing:
 the ``on_status`` wiring is the **documented compensating control** for not
 verifying WeCom credentials at save time (see the WeCom settings API section of
-``docs/system-specs/modules/messaging.md``). If that wiring breaks, a wrong bot
+``src/warding/messaging``). If that wiring breaks, a wrong bot
 secret leaves the settings badge green forever and the operator is told nothing —
 and nothing would have failed to tell us.
 

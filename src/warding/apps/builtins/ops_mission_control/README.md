@@ -176,5 +176,5 @@ The agent-facing skill and its SOPs are **not** here — they ship in
 directory is never copied into the data home. The dashboard UI is in
 `website/src/apps/ops-mission-control/`.
 
-Full design rationale and every durable contract:
-`docs/system-specs/modules/ops-mission-control.md`.
+The implementation and its durable state owners are in
+`src/warding/apps/builtins/ops_mission_control/backend`.

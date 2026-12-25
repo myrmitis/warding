@@ -9,7 +9,7 @@ Asserts build_agent_fn's wiring WITHOUT a real model/kiro-cli:
 
 ``stream_and_collect`` is patched (it's the tested core primitive elsewhere); this
 suite is about agent_exec's session lifecycle + opts plumbing.
-See GATES (M6) and docs/system-specs/modules/workflows.md.
+See GATES (M6) and src/warding/workflows.
 """
 
 from __future__ import annotations

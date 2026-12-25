@@ -31,9 +31,9 @@ already on `main`.
 
 ## Consequences
 
-- Architecture prose lives in [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md).
+- Architecture prose lives in [`../../ARCHITECTURE.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/ARCHITECTURE.md).
 - Sidecar vs vendor is [0003](0003-sidecar-not-vendor.md).
 - Health/status contract:
-  [`../system-specs/modules/model-router.md`](../system-specs/modules/model-router.md).
+  [`test/test_model_router.py`](../../test/test_model_router.py).
 - Agents may later set `openai_base_url` at the sidecar; that is M2, not a
   license to vendor.

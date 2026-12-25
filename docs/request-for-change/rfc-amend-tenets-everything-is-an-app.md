@@ -9,7 +9,7 @@ superseded-by: []
 ---
 # RFC: Amend TENETS.md — add "Everything is an app" as tenet 8
 
-- Status: accepted — tenet 8 is in [`../../TENETS.md`](../../TENETS.md); this
+- Status: accepted — tenet 8 is in [`../../TENETS.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/TENETS.md); this
   document records why it was added and where it sits.
 - Author: Warding contributors
 - Created: 2026-08-18
@@ -55,7 +55,7 @@ Because a tenet is the one document in the repository whose whole job is to deci
 future arguments, and because nothing says how it changes:
 
 - `grep -i tenet` returns **zero hits** in [`../../GOVERNANCE.md`](../../GOVERNANCE.md),
-  [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md) and
+  [`../../CONTRIBUTING.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/CONTRIBUTING.md) and
   [`../../AGENTS.md`](../../AGENTS.md). TENETS.md closes by pointing at
   GOVERNANCE.md for "who decides what lands and how", and GOVERNANCE.md's
   amendment clause is scoped to itself ("**This document** changes the same way
@@ -137,9 +137,9 @@ date. Chat in particular stays core, on the reasoning in
 
 ## 7. How it landed
 
-One change appended the tenet to [`../../TENETS.md`](../../TENETS.md) and
+One change appended the tenet to [`../../TENETS.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/TENETS.md) and
 referenced this document. No code, no schedule, no other file. The tenet's forward
-link points at [`../architecture/overview.md`](../architecture/overview.md#the-app-boundary),
+link points at [`../architecture/overview.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/docs/architecture/overview.md#the-app-boundary),
 which is landed by [`rfc-everything-is-an-app.md`](rfc-everything-is-an-app.md)
 Phase 0.
 

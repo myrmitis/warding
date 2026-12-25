@@ -526,7 +526,7 @@ The call is idempotent: registering again with a newer version updates the entry
 omitted. Use this when the app has its own build or package system, needs
 runtime-dynamic agent configuration, or manages its own agent, skill, and MCP
 registration. See
-[../system-specs/modules/app-kit-platform.md](../system-specs/modules/app-kit-platform.md)
+[../system-specs/modules/app-kit-platform.md](../../src/warding/apps/backend.py)
 for what each classification value changes.
 
 ## 13. Updates and versioning

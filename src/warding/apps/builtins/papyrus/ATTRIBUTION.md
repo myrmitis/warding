@@ -38,5 +38,5 @@ preserved in `app.json`.
   **managed Tectonic install** (`backend/tectonic.py`), which a user provisions
   in one click from the Papyrus page. Upstream, a host with no TeX simply could
   not compile. The managed copy is probed after PATH and the userspace TeX Live
-  locations, so it never displaces a real distribution. See the "Managed
-  compiler" section of `docs/system-specs/modules/papyrus.md`.
+  locations, so it never displaces a real distribution. The managed installation
+  is implemented in `backend/tectonic.py`.

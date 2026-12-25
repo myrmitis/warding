@@ -987,8 +987,7 @@ def governance_permits(
     (``capabilities.script_hooks``); app activation (``apps``); and the sandbox
     ordinal floor (``sandbox.min_level`` via ``governance_floor_ordinal``).  Only
     the *live* ``approval_mode`` clamp remains reserved (the ordinal is still
-    boot-floor-checked) — see ``docs/system-specs/modules/governance.md`` →
-    "Still-reserved in v1".
+    boot-floor-checked).
 
     Fail-closed discipline matches the gate: a ``PlatformCompositionError``
     propagates; any other unexpected error returns a permissive Decision (the

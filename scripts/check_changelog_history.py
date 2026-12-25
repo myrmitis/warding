@@ -102,6 +102,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from datetime import date
 from pathlib import Path
 from typing import Callable, NamedTuple
 
@@ -312,6 +313,29 @@ def draft_headings(text: str, grammar: Grammar = HEAD_GRAMMAR) -> list[str]:
         if not is_shipped_heading(raw, grammar):
             drafts.append(raw)
     return drafts
+
+
+def release_heading_errors(text: str) -> list[str]:
+    """Validate release headings independently of the historical renderer grammar."""
+    pattern = re.compile(r"^## \[(\d+)\.(\d+)\.(\d+)\] — (\d{4}-\d{2}-\d{2})$")
+    previous: tuple[int, ...] | None = None
+    problems: list[str] = []
+    for line_number, line in enumerate(text.splitlines(), 1):
+        if not HEAD_GRAMMAR.h2_re.match(line):
+            continue
+        match = pattern.fullmatch(line)
+        if match is None:
+            problems.append(f"line {line_number}: expected ## [X.Y.Z] — YYYY-MM-DD")
+            continue
+        version = tuple(int(part) for part in match.groups()[:3])
+        try:
+            date.fromisoformat(match.group(4))
+        except ValueError:
+            problems.append(f"line {line_number}: invalid release date {match.group(4)!r}")
+        if previous is not None and version >= previous:
+            problems.append(f"line {line_number}: releases must be unique and newest first")
+        previous = version
+    return problems
 
 
 def compare(
@@ -594,11 +618,26 @@ def _self_test() -> int:
         if bool(draft_headings(probe_text)) != should_flag:
             failures.append(f"draft-section rule: {label}")
 
+    heading_probes = [
+        ("empty release history", "# Changelog\n", False),
+        ("newest first", base, False),
+        ("missing date", "## [1.0.0]\n", True),
+        ("invalid date", "## [1.0.0] — 2026-02-30\n", True),
+        ("wrong separator", "## [1.0.0] - 2026-02-28\n", True),
+        ("oldest first", shipped + latest, True),
+        ("duplicate release", latest + latest, True),
+        ("numeric version order", "## [1.10.0] — 2026-02-28\n## [1.9.0] — 2026-02-27\n", False),
+    ]
+    for label, probe_text, should_flag in heading_probes:
+        if bool(release_heading_errors(probe_text)) != should_flag:
+            failures.append(f"release heading rule: {label}")
+
     if failures:
         for line in failures:
             print(f"self-test FAILED: {line}", file=sys.stderr)
         return 1
-    print(f"changelog-history self-test: {len(cases) + 2 + len(draft_probes)} probes, all correct")
+    count = len(cases) + 2 + len(draft_probes) + len(heading_probes)
+    print(f"changelog-history self-test: {count} probes, all correct")
     return 0
 
 
@@ -616,6 +655,11 @@ def main(argv: list[str]) -> int:
         head_text = None
 
     if head_text is not None:
+        heading_errors = release_heading_errors(head_text)
+        if heading_errors:
+            for error in heading_errors:
+                print(f"::error::changelog-history: {error}", file=sys.stderr)
+            return 1
         drafts = draft_headings(head_text)
         if drafts:
             for heading in drafts:
