@@ -1136,3 +1136,55 @@ def test_overlong_skill_name_on_write_routes_is_not_a_server_error(gateway, meth
     data = json.dumps({"content": "x"}).encode("utf-8") if method == "PUT" else None
     status, payload = _send_raw(gateway, method, f"/api/skills/{'a' * 5000}", data)
     assert status == 404, payload
+
+
+def test_security_verify_exit_status(tmp_path):
+    """A script must be able to distinguish a clean audit from a failed check."""
+    home = tmp_path / "data"
+    env = {
+        **os.environ,
+        "HOME": str(tmp_path),
+        "USERPROFILE": str(tmp_path),
+        "WARDING_HOME": str(home),
+        "KIRO_HOME": str(home / "kiro"),
+        "WARDING_WORKSPACE": str(tmp_path / "workspace"),
+        "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
+        "WARDING_SKIP_MODEL_DOWNLOAD": "1",
+    }
+
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-m", "warding", *args],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=30,
+        )
+
+    assert run("security", "verify").returncode == 0
+    change = run("config", "set", "session.timeout_secs", "90")
+    assert change.returncode == 0, change.stderr
+    clean = run("security", "verify")
+    assert clean.returncode == 0 and "chain intact" in clean.stdout
+    log = home / "security_events.jsonl"
+    with log.open("ab") as stream:
+        stream.write(b'{"incomplete":\n')
+    before = log.read_bytes()
+    invalid = run("security", "verify")
+    assert invalid.returncode == 1 and "failed verification" in invalid.stdout
+    assert log.read_bytes() == before
+
+    log.rename(home / "original.jsonl")
+    log.mkdir()
+    unreadable = run("security", "verify")
+    assert unreadable.returncode == 1 and "UNVERIFIABLE" in unreadable.stdout
+    log.rmdir()
+    (home / "original.jsonl").rename(log)
+    segments = home / "security_events.d"
+    if segments.exists():
+        segments.rename(home / "original-segments")
+    segments.write_text("not a directory", encoding="utf-8")
+    refused = run("security", "verify")
+    assert refused.returncode == 1 and "UNVERIFIABLE" in refused.stdout
+    assert log.read_bytes() == before

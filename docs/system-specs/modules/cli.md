@@ -180,7 +180,7 @@ choice blob makes the usage line unreadable.
 | `warding logs -f` | Follow logs live (long-running tail). |
 | `warding cloud launch/list/status/connect/stop/start/destroy/iam-policy/doctor` | Provision, connect to, and manage a Warding EC2 instance in the user's AWS account. |
 | `warding security events` | Show recent SEL audit events (`-n N` for count) |
-| `warding security verify` | Verify SEL HMAC chain integrity |
+| `warding security verify` | Verify SEL HMAC chain integrity. Exit 1 on invalid records or unverifiable history. |
 | `warding snapshot` | Create a .tar.gz snapshot of all Warding state |
 | `warding snapshot --keep N` | Auto-prune to N most recent snapshots (default 7) |
 | `warding snapshot --list` | List existing snapshots |

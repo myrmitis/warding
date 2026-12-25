@@ -2220,6 +2220,12 @@ class SecurityEventLog:
                 file_total, file_valid = self._verify_file(path, pin=pin)
                 total += file_total
                 valid += file_valid
+        except (OSError, UnicodeError):
+            if not detailed:
+                raise
+            logger.warning("SEL verification could not read the audit history", exc_info=True)
+            # Never present partial totals as the result for the live log.
+            return SelVerification(0, 0, False, "could not read the audit history")
         finally:
             if pin is not None:
                 pin.close()
@@ -2295,6 +2301,8 @@ class SecurityEventLog:
         prev_hash = ""
         handle = self._reader_handle(path, binary=False, pin=pin)
         if handle is None:
+            if path == self._path:
+                raise OSError("could not open the live audit log for verification")
             return 0, 0
         with handle:
             for raw_line in handle:
@@ -3093,6 +3101,8 @@ class SelVerification(NamedTuple):
     whose job is to surface tampering must not report that run as "intact"
     over the live log alone. A directory that simply does not exist yet
     stays verifiable — a fresh install has no history to vouch for.
+    On a read error, partial counts are discarded and the reason reports
+    the failed read rather than presenting an incomplete log as intact.
     """
 
     total: int

@@ -1467,7 +1467,10 @@ Examples:
     )
     sel_parser.add_argument("--since", default="", help=f"Only entries at or after {_time_help}")
     sel_parser.add_argument("--until", default="", help=f"Only entries before {_time_help}")
-    sec_sub.add_parser("verify", help="Verify security event log HMAC integrity")
+    sec_sub.add_parser(
+        "verify",
+        help="Verify security event log integrity (exit 1 on failure or incomplete history)",
+    )
 
     # policy — governance model inspection (read-only; MCP-safe)
     tn_parser = cli_help.add_command(sub, "tailnet")
@@ -2601,7 +2604,8 @@ The dashboard port is set with the WARDING_PORT env var, not a config key.
     elif args.command == "security":
         from warding.cli_commands import _security
 
-        _security(args)
+        if status := _security(args):
+            raise SystemExit(status)
     elif args.command == "tailnet":
         from warding.cli_commands import _tailnet
 
