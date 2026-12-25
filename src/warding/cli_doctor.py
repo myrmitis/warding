@@ -23,7 +23,7 @@ from warding._bootstrap import _source_checkout_root
 from warding.acp import kas_assets, kas_auth
 from warding.acp.client import KIRO_CLI_BIN
 from warding.acp.types import ACP_BACKEND_KAS
-from warding.agent import AGENT_FILENAME
+from warding.agent import AGENT_FILENAME, _gated_off_servers
 from warding.agent_discovery import (
     _read_agent_spec,
     project_agent_files,
@@ -351,12 +351,6 @@ def _os_fix_hint(mac: str, linux: str, windows: str | None = None) -> str:
     return linux
 
 
-# Warding's agent backend is kiro-cli (the sole public ACP backend). The
-# claude-agent-acp binary below is only the dormant protocol seam an internal
-# companion re-registers (see acp/client.py) — report it, when present, as that
-# optional seam rather than as a user-facing backend.
-_CLAUDE_ACP_BIN = "claude-agent-acp"
-
 # Managed servers doctor must NEVER add to ``allowedTools``.
 #
 # ``allowedTools`` is kiro-cli's blanket auto-approve list, and an auto-approved
@@ -516,6 +510,12 @@ def _doctor_mcp_tools(agent_path: Path, issues: list[str]) -> None:
     mcps = agent_data.get("mcpServers", {})
     config_changed = False
 
+    if not isinstance(mcps, dict) or not isinstance(tools, list) or not isinstance(allowed, list):
+        print("  Invalid agent spec: expected a server map and tool lists; run `warding setup`.")
+        issues.append("agent tool configuration")
+        return
+
+    gated_off = _gated_off_servers()
     probe_targets = []
     for name in _MANAGED_MCPS:
         ref = f"@{name}"
@@ -524,6 +524,10 @@ def _doctor_mcp_tools(agent_path: Path, issues: list[str]) -> None:
             # the normal state, not a broken install. Say nothing and probe
             # nothing; the always-on servers below are the ones whose absence
             # means `warding setup` did not finish.
+            if name in gated_off:
+                # Agent rebuild preserves the user's @ref for re-enable, but
+                # deliberately withholds the server while the gate is closed.
+                continue
             if name in _OPT_IN_MCPS:
                 if ref in tools:
                     # Half a grant: the ref mounts a server the spec never
@@ -723,7 +727,8 @@ def _doctor_mcp_governance(agent_path: Path, issues: list[str]) -> None:
     # ones from the denominator would make a spec that declares NOTHING — a
     # malformed or emptied ``mcpServers`` — read as fully marked, which is the
     # exact failure this section exists to catch.
-    expected = list(_ALWAYS_ON_MCPS) + [
+    gated_off = _gated_off_servers()
+    expected = [name for name in _ALWAYS_ON_MCPS if name not in gated_off or name in servers] + [
         name for name in _OPT_IN_MCPS if isinstance(servers.get(name), dict)
     ]
     marked = sorted(
@@ -1986,6 +1991,46 @@ def _venv_deps_ok(venv_py: Path) -> bool:
     return proc.returncode == 0
 
 
+async def _doctor_harnesses(issues: list[str]) -> None:
+    """Separate current CLI sign-in from the last ACP startup probe. No model prompt."""
+    from warding.acp.types import ACP_BACKEND_CLAUDE, ACP_BACKEND_CODEX
+    from warding.harness_router.cli_auth import LoginCheckTimeout, login_status
+    from warding.harness_router.connect import sign_in_facts
+    from warding.harness_router.service import HarnessRouter
+    from warding.planes import harness_snapshot
+
+    snapshot = harness_snapshot()
+    installed = {row["id"] for row in snapshot["runtimes"] if row["available"]}
+    selected = snapshot["selected"]
+    probes = HarnessRouter().probes.load()
+
+    async def check(name: str) -> str:
+        if name not in installed:
+            return "not installed"
+        try:
+            signed_in = await login_status(name)
+        except LoginCheckTimeout:
+            return "login check timed out"
+        if signed_in is None:
+            return "login unverified"
+        return "signed in" if signed_in else "signed out"
+
+    names = (ACP_BACKEND_CLAUDE, ACP_BACKEND_CODEX)
+
+    print("Agent sign-in (no prompt)")
+    states = await asyncio.gather(*(check(name) for name in names))
+    for name, state in zip(names, states):
+        facts = sign_in_facts(name)
+        probe = probes.get(name)
+        previous = ascii(probe.status) if probe else "not checked"
+        marker = " (selected)" if name == selected else ""
+        print(f"  {facts['agent']}{marker}: {state}; last connection check: {previous}")
+        if state == "signed out":
+            print(f"    Sign in: {facts['login']}")
+        if name == selected and state in ("not installed", "signed out"):
+            issues.append(f"{name} {state}")
+
+
 def _doctor_planes() -> None:
     """Harness + model compose. A missing catalog is never a doctor failure."""
     try:
@@ -2106,8 +2151,6 @@ def _doctor(
 
     # ── Dependencies ──
     print("Dependencies")
-    # kiro-cli is an optional harness. claude-agent-acp is only the dormant
-    # protocol seam (re-registered by an enterprise companion).
     kiro = shutil.which(KIRO_CLI_BIN)
     if kiro:
         print(f"  kiro-cli:    ✅ {kiro} (optional harness)")
@@ -2129,10 +2172,6 @@ def _doctor(
     else:
         print("  kiro-cli:    ⏭  not found (optional — dock another ACP runtime)")
         print("               Install kiro-cli only if you want that harness, then: kiro-cli login")
-
-    claude_acp = shutil.which(_CLAUDE_ACP_BIN)
-    if claude_acp:
-        print(f"  claude-acp:  ✅ {claude_acp} (dormant seam — not used by the public core)")
 
     git = shutil.which("git")
     if git:
@@ -2265,7 +2304,7 @@ def _doctor(
     _local = is_local_only(_host, _has_slack)
     if _local:
         print("  bind:        127.0.0.1 (local-only, SSH tunnel for remote)")
-        print("  auth:        loopback trusted (no token required)")
+        print("  auth:        dashboard token required (run: warding token)")
     else:
         print("  bind:        0.0.0.0 (all interfaces)")
         print("  auth:        ✅ token auth required (via !dashboard)")
@@ -2298,6 +2337,11 @@ def _doctor(
     # Ahead of MCP Tools: the probes below spawn through the sandbox chokepoint,
     # so this verdict is the context for any probe failure they report.
     _doctor_sandbox(issues)
+    try:
+        asyncio.run(_doctor_harnesses(issues))
+    except Exception:
+        logger.debug("harness status unavailable", exc_info=True)
+        print("  agent sign-in: could not check")
 
     # ── Memory pressure preparedness (swap / userspace OOM killer) ──
     _doctor_memory_pressure(issues)
@@ -2721,14 +2765,18 @@ def _doctor(
     # ── Connectivity ──
     print("\nConnectivity")
     if kiro:
-        kiro_result = subprocess.run(
-            [KIRO_CLI_BIN, "--version"], capture_output=True, text=True, timeout=5
-        )
-        if kiro_result.returncode == 0:
-            ver = kiro_result.stdout.strip() or kiro_result.stderr.strip()
-            print(f"  kiro-cli:    ✅ {ver}")
+        try:
+            kiro_result = subprocess.run(
+                [KIRO_CLI_BIN, "--version"], capture_output=True, timeout=5, **UTF8_TEXT
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            print("  kiro-cli:    could not check version (optional backend)")
         else:
-            print("  kiro-cli:    ⚠️  exits with error (optional backend)")
+            if kiro_result.returncode == 0:
+                ver = kiro_result.stdout.strip() or kiro_result.stderr.strip()
+                print(f"  kiro-cli:    ✅ {ver}")
+            else:
+                print("  kiro-cli:    ⚠️  exits with error (optional backend)")
     else:
         print("  kiro-cli:    ⏭  skipped (not installed)")
 

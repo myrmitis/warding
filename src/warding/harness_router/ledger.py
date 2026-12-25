@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from warding.harness_router.lanes import MAX_WINDOW_HOURS
-from warding.harness_router.limits import LANE_FAILURES, cooldown_seconds
+from warding.harness_router.limits import FAILURE_AUTH, LANE_FAILURES, cooldown_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -145,6 +145,11 @@ class LaneUsage:
         if dispatch_seq is None:
             return True
         return self.cooldown_seq < dispatch_seq <= self.seq
+
+
+def lane_needs_login(usage: LaneUsage | None, harness: str) -> bool:
+    """Only a matching harness owns this lane's unresolved sign-in failure."""
+    return usage is not None and usage.cooldown_reason == FAILURE_AUTH and usage.harness == harness
 
 
 def _nonneg_int(raw: object) -> int:

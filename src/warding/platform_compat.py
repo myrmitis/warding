@@ -974,6 +974,65 @@ def _darwin_libproc_handle() -> Any:
     return _darwin_libproc
 
 
+# sys/proc_info.h: proc_taskallinfo is proc_bsdinfo followed by proc_taskinfo
+# (six uint64s and twelve int32s). Read parent and RSS from one kernel record.
+_DARWIN_PIDTASKALLINFO = 2
+_DARWIN_TASKALLINFO_SIZE = _DARWIN_PROC_BSDINFO_SIZE + 96
+
+
+def _darwin_pids(lib: Any, parent: int | None = None) -> list[int]:
+    # Both libproc list functions return a count of PIDs, not a byte count.
+    # Allow for forks between sizing and filling. Retry a saturated buffer.
+    for _ in range(2):
+        capacity = lib.proc_listallpids(None, 0) + 64
+        pids = (ctypes.c_int * capacity)()
+        if parent is None:
+            count = lib.proc_listallpids(pids, ctypes.sizeof(pids))
+        else:
+            count = lib.proc_listchildpids(parent, pids, ctypes.sizeof(pids))
+        if count <= 0:
+            return []
+        if count < capacity:
+            return list(pids[:count])
+    return []
+
+
+def darwin_process_table() -> dict[int, tuple[int, int]] | None:
+    """PID -> (parent, RSS bytes) for inspectable processes; None without libproc.
+
+    A wedged system-wide sysctl can leave ps in an uninterruptible wait even
+    after subprocess timeout and SIGKILL. libproc enumerates PIDs separately.
+    """
+    if sys.platform != "darwin":
+        return None
+    lib = _darwin_libproc_handle()
+    if lib is None:
+        return None
+    result: dict[int, tuple[int, int]] = {}
+    buf = ctypes.create_string_buffer(_DARWIN_TASKALLINFO_SIZE)
+    for pid in _darwin_pids(lib):
+        if pid <= 0:
+            continue
+        size = lib.proc_pidinfo(pid, _DARWIN_PIDTASKALLINFO, 0, buf, len(buf))
+        if size != len(buf):
+            continue  # vanished, denied, or unexpected layout
+        actual, parent = struct.unpack_from("<II", buf, 12)
+        if actual == pid:
+            rss = struct.unpack_from("<Q", buf, _DARWIN_PROC_BSDINFO_SIZE + 8)[0]
+            result[pid] = parent, rss
+    return result
+
+
+def darwin_child_pids(pid: int) -> list[int] | None:
+    """Return current direct children, without asking pgrep to scan the host."""
+    if sys.platform != "darwin":
+        return None
+    lib = _darwin_libproc_handle()
+    if lib is None:
+        return None
+    return [child for child in _darwin_pids(lib, pid) if child > 1]
+
+
 def _darwin_process_cwd(pid: int) -> str | None:
     """macOS cwd of *pid* via ``libproc``, or None when it cannot be read.
 
@@ -1613,10 +1672,13 @@ def tool_outside_trusted_dirs(name: str) -> str | None:
 
 
 def _posix_process_parent_map() -> dict[int, int]:
-    """Return one ``ps`` PID -> PPID snapshot; empty when enumeration fails."""
+    """Return one PID -> PPID snapshot; empty when enumeration fails."""
 
     if IS_WINDOWS:
         return {}
+    native = darwin_process_table()
+    if native is not None:
+        return {pid: parent for pid, (parent, _rss) in native.items()}
     ps_bin = trusted_system_bin("ps")
     if ps_bin is None:
         return {}
@@ -4203,6 +4265,15 @@ def find_python_interpreter(reject: Optional[Callable[[str], bool]] = None) -> s
             continue
         if _is_windows_store_python_stub(p):
             continue
+        if sys.platform == "darwin":
+            # A File Provider placeholder can block inside exec, before Popen
+            # returns and the subprocess timeout starts. Prefer a local Python.
+            try:
+                flags = getattr(os.stat(p), "st_flags", 0)
+            except OSError:
+                flags = 0  # Let the existing version probe handle lookup failures.
+            if flags & 0x40000000:  # SF_DATALESS (sys/stat.h)
+                continue
         try:
             # -I isolates the probe from the caller's environment: without it,
             # ``site`` imports any ``sitecustomize.py`` found on the caller's

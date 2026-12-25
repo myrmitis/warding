@@ -34,7 +34,7 @@
 1 src/warding/builtin_skills/browser-recording/scripts/record_browser.py
 2 src/warding/builtin_skills/ios-simulator-preview/scripts/sim_mirror.py
 1 src/warding/cli.py
-5 src/warding/cli_doctor.py
+4 src/warding/cli_doctor.py
 1 src/warding/cli_perf.py
 2 src/warding/cli_setup.py
 1 src/warding/cloud/aws.py

@@ -3478,6 +3478,7 @@ def test_parent_map_is_empty_when_no_trusted_ps_exists(monkeypatch):
     """No trusted binary must degrade to best-effort, never fall back to PATH."""
     from warding import platform_compat
 
+    monkeypatch.setattr(platform_compat, "darwin_process_table", lambda: None)
     monkeypatch.setattr(platform_compat, "trusted_system_bin", lambda name: None)
     assert platform_compat._posix_process_parent_map() == {}
     assert platform_compat.process_descendants(os.getpid()) == []

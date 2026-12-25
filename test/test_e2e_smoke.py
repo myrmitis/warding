@@ -111,6 +111,107 @@ def _api_post(gateway, path: str, body: dict) -> dict:
 # --- Smoke tests ---
 
 
+def test_gateway_without_writable_kiro_staging(tmp_path, monkeypatch):
+    """A private auth directory is optional for the rest of the gateway."""
+    from warding.testing import fake_acp_backend
+    from warding.testing.harness import spawn_feature_gateway
+
+    home = tmp_path / "user"
+    home.mkdir()
+    # Even a root CI worker cannot create a directory below a regular file.
+    sentinel = home / ".kiro"
+    sentinel.write_text("not writable as a directory", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("WARDING_WORKSPACE", str(tmp_path / "workspace"))
+    monkeypatch.setenv("WARDING_KIRO_BIN", str(fake_acp_backend.__file__))
+    with spawn_feature_gateway(fixture="minimal", approval="reads") as handle:
+        assert "version" in _api_get(handle, "/api/status")
+    assert sentinel.read_text(encoding="utf-8") == "not writable as a directory"
+
+
+def _cli_env(tmp_path: Path) -> dict[str, str]:
+    home = tmp_path / "data"
+    return {
+        **os.environ,
+        "HOME": str(tmp_path),
+        "USERPROFILE": str(tmp_path),
+        "WARDING_HOME": str(home),
+        "KIRO_HOME": str(home / "kiro"),
+        "WARDING_WORKSPACE": str(tmp_path / "workspace"),
+        "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
+        "WARDING_SKIP_MODEL_DOWNLOAD": "1",
+    }
+
+
+def test_signed_out_harness_is_not_an_automatic_pick(tmp_path):
+    env = _cli_env(tmp_path)
+    home = Path(env["WARDING_HOME"])
+    (home / "routing").mkdir(parents=True)
+    # Status checks availability, never executes the adapters or needs an account.
+    for name in ("claude", "codex", "npx"):
+        shutil.copy2(sys.executable, tmp_path / (name + (".exe" if os.name == "nt" else "")))
+    env["PATH"] = str(tmp_path)
+    lanes = [{"id": name, "harness": name} for name in ("claude", "codex")]
+    (home / "routing.json").write_text(json.dumps({"lanes": lanes}), encoding="utf-8")
+    (home / "routing" / "harnesses.json").write_text(
+        json.dumps({"claude": {"status": "needs_login", "checked_at": 1}}), encoding="utf-8"
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "warding", "route", "status", "--json"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=30,
+        check=True,
+    )
+    status = json.loads(result.stdout)
+    assert all(row["installed"] for row in status["lanes"])
+    assert {row["id"] for row in status["lanes"] if row["needs_login"]} == {"claude"}
+    assert set(status["preview"].values()) == {"codex"}
+
+
+def test_config_set_validates_before_replacing_either_file(tmp_path):
+    env = _cli_env(tmp_path)
+    home = Path(env["WARDING_HOME"])
+
+    def write(*args):
+        return subprocess.run(
+            [sys.executable, "-m", "warding", "config", "set", *args],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=30,
+        )
+
+    base = home / "config.json"
+    overlay = home / "config.local.json"
+    bulk = tmp_path / "changes.json"
+    assert write("session.timeout_secs", "45").returncode == 0
+    assert write("--local", "dashboard.theme_mode", "light").returncode == 0
+    assert json.loads(base.read_bytes())["session"]["timeout_secs"] == 45
+    assert json.loads(overlay.read_bytes())["dashboard"]["theme_mode"] == "light"
+    before = base.read_bytes(), overlay.read_bytes()
+    bulk.write_text('{"session":{"timeout_secs":"banana"}}', encoding="utf-8")
+    for args in (
+        ("session.timeout_secs", "banana"),
+        ("instances.tunnel_base_port", "65536"),
+        ("--local", "dashboard.theme_mode", "neon"),
+        ("--file", str(bulk)),
+        ("--local", "--file", str(bulk)),
+    ):
+        result = write(*args)
+        assert result.returncode != 0, result.stdout
+        assert "Invalid config" in result.stderr, result.stderr
+        assert (base.read_bytes(), overlay.read_bytes()) == before
+    bulk.write_text('{"dashboard":{"theme_mode":"dark"}}', encoding="utf-8")
+    assert write("--local", "--file", str(bulk)).returncode == 0
+    assert json.loads(overlay.read_bytes())["dashboard"]["theme_mode"] == "dark"
+    assert base.read_bytes() == before[0]
+
+
 def test_health_check(gateway):
     """Gateway responds to /api/status with uptime and version."""
     data = _api_get(gateway, "/api/status")
@@ -1293,3 +1394,51 @@ async def test_reviewed_skill_commit_download(monkeypatch, tmp_path):
         default.parent.mkdir(parents=True)
         default.write_text(json.dumps({"version": 1, "skills": [], "digests": [pin["sha256"]]}))
         assert loader.load_skill(key) is None
+
+
+def test_security_verify_exit_status(tmp_path):
+    """A script must be able to distinguish a clean audit from a failed check."""
+    env = _cli_env(tmp_path)
+    home = Path(env["WARDING_HOME"])
+
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-m", "warding", *args],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=30,
+        )
+
+    assert run("security", "verify").returncode == 0
+    change = run("config", "set", "session.timeout_secs", "90")
+    assert change.returncode == 0, change.stderr
+    clean = run("security", "verify")
+    assert clean.returncode == 0 and "chain intact" in clean.stdout
+    log = home / "security_events.jsonl"
+    segments = home / "security_events.d"
+    segments.mkdir(exist_ok=True)
+    rotated = segments / "security_events-000001-20260821T000000Z.jsonl"
+    log.rename(rotated)
+    without_live = run("security", "verify")
+    assert without_live.returncode == 0 and "chain intact" in without_live.stdout
+    rotated.rename(log)
+    with log.open("ab") as stream:
+        stream.write(b'{"incomplete":\n')
+    before = log.read_bytes()
+    invalid = run("security", "verify")
+    assert invalid.returncode == 1 and "failed verification" in invalid.stdout
+    assert log.read_bytes() == before
+
+    log.rename(home / "original.jsonl")
+    log.mkdir()
+    unreadable = run("security", "verify")
+    assert unreadable.returncode == 1 and "UNVERIFIABLE" in unreadable.stdout
+    log.rmdir()
+    (home / "original.jsonl").rename(log)
+    segments.rename(home / "original-segments")
+    segments.write_text("not a directory", encoding="utf-8")
+    refused = run("security", "verify")
+    assert refused.returncode == 1 and "UNVERIFIABLE" in refused.stdout
+    assert log.read_bytes() == before

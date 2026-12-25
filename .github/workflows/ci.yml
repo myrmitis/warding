@@ -924,6 +924,7 @@ jobs:
         # job it does not depend on today. Separate change; the omit carries the pointer.
         run: |
           pytest -q --timeout=180 --no-cov \
+            test/test_protected_manifest.py::test_linux_launcher_masks_every_hidden_row \
             test/test_script_hooks.py \
             test/test_cron_script.py \
             src/warding/apps/builtins/ops_mission_control/tests/test_ledger_sync_git.py \

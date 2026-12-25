@@ -1328,7 +1328,7 @@ def parse_time_selector(raw: str, *, now: datetime | None = None) -> datetime | 
     return parsed.astimezone(timezone.utc)
 
 
-def _security(args: argparse.Namespace) -> None:
+def _security(args: argparse.Namespace) -> int:
     """Security audit and deny list commands."""
 
     action = getattr(args, "sec_action", None)
@@ -1387,7 +1387,7 @@ def _security(args: argparse.Namespace) -> None:
             )
         if not events:
             print(f"No security events recorded{window}.")
-            return
+            return 0
         print(f"📋 Last {len(events)} security event(s){window}:\n")
         for e in events:
             ts = e.get("timestamp", "?")[:19]
@@ -1409,21 +1409,18 @@ def _security(args: argparse.Namespace) -> None:
         # "intact" over the live log alone.
         result = sel().verify_integrity(detailed=True)
         if not result.history_verifiable:
-            # The live-log clause is derived from the SAME pass's counts, so
-            # it can never claim "intact" over entries that did not verify.
-            if result.total and result.total != result.valid:
+            print(f"⚠️  Audit history UNVERIFIABLE: {result.reason}.")
+            if not result.total:
+                return 1
+            if result.total != result.valid:
                 live = (
                     f"the live log shows tampered entries: "
                     f"{result.valid}/{result.total} entries valid"
                 )
-            elif result.total:
-                live = f"the live log verified intact: {result.valid}/{result.total} entries"
             else:
-                live = "no events to verify"
-            print(
-                f"⚠️  Audit history UNVERIFIABLE: {result.reason}. "
-                f"Rotated segments were not checked — {live}."
-            )
+                live = f"the live log verified intact: {result.valid}/{result.total} entries"
+            print(f"Rotated segments were not checked — {live}.")
+            return 1
         elif result.total == 0:
             print("No security events to verify.")
         elif result.total == result.valid:
@@ -1431,10 +1428,12 @@ def _security(args: argparse.Namespace) -> None:
         else:
             print(
                 f"⚠️  HMAC chain COMPROMISED: {result.valid}/{result.total} entries "
-                f"valid, {result.total - result.valid} tampered."
+                f"valid, {result.total - result.valid} failed verification."
             )
+            return 1
     else:
         print("Usage: warding security {audit|deny-list|events|verify}")
+    return 0
 
 
 def _print_denied_command_summary(*, ids: bool) -> None:

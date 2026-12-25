@@ -1041,43 +1041,62 @@ class SecurityEventLog:
         # reports THIS resolved path (normally trust/sel_hmac.key; the legacy
         # path only on a failed migration above).
         self._hmac_key_file = key_path
-        if key_path.exists():
-            existing = key_path.read_bytes()
-            # Validate the key BEFORE it is ever used to sign the chain. A
-            # 0-byte or too-short key is accepted silently by hmac.new(),
-            # producing a predictable, forgeable MAC that disables the audit
-            # chain's tamper-evidence. Fail HARD (mirroring token_secret.py's
-            # >= 32-byte requirement) rather than silently falling back to a
-            # weak key. We RAISE instead of regenerating (unlike
-            # token_secret.py's fall-through) because a fresh key would orphan
-            # every already-chained record — an operator must consciously
-            # rotate/restore the key.
-            if len(existing) < _HMAC_KEY_MIN_BYTES:
-                raise RuntimeError(
-                    f"SEL HMAC key {key_path} is too short ({len(existing)} bytes; "
-                    f"require >= {_HMAC_KEY_MIN_BYTES}). Refusing to sign the audit "
-                    "chain with a weak/forgeable key. Restore the correct key from "
-                    "backup, or remove the file to start a fresh chain with a new key."
-                )
-            # Re-enforce owner-only perms at LOAD time, not just at creation:
-            # the mode may have been relaxed since (backup restore, manual edit,
-            # migration) and this key signs the entire audit chain — a
-            # group/world-readable key lets any local user forge valid MACs.
-            # Mirrors token_secret.py's load-time restrict_to_owner. Fail-SOFT
-            # at the call site (warn, don't crash): a read-only FS / chmod
-            # failure must not take down SecurityEventLog init.
-            try:
-                platform_compat.restrict_to_owner(key_path)  # lockdown-ok: load-time re-assert; the only preceding write to key_path is the legacy-key migration rename in a mutually exclusive branch
-            except OSError:
-                # Logs the key file PATH, never the key bytes.
-                logger.warning(  # nosemgrep: python-logger-credential-disclosure
-                    "failed to enforce owner-only permissions on SEL HMAC key %s; "
-                    "file may be readable by other users",
-                    key_path,
-                    exc_info=True,
-                )
-            return existing
-        key = os.urandom(32)
+        if not key_path.exists():
+            # Atomic replacement prevents a partial key, not two writers each
+            # publishing a different key. Lock a stable sibling, then recheck.
+            lock = self._open_lock_file(
+                key_path.with_suffix(".lock"), "key lock", "refusing to create key", strict=True
+            )
+            if lock is None:
+                raise OSError("SEL key lock unavailable; refusing to create key")
+            with lock, platform_compat.file_lock(lock.fileno(), exclusive=True):
+                if platform_compat.is_link_or_junction(key_path):
+                    raise OSError("Refusing a linked SEL key")
+                if not key_path.exists():
+                    return self._create_hmac_key(key_path)
+        return self._read_hmac_key(key_path)
+
+    @staticmethod
+    def _read_hmac_key(key_path: Path) -> bytes:
+        existing = key_path.read_bytes()
+        # Validate the key BEFORE it is ever used to sign the chain. A
+        # 0-byte or too-short key is accepted silently by hmac.new(),
+        # producing a predictable, forgeable MAC that disables the audit
+        # chain's tamper-evidence. Fail HARD (mirroring token_secret.py's
+        # >= 32-byte requirement) rather than silently falling back to a
+        # weak key. We RAISE instead of regenerating (unlike
+        # token_secret.py's fall-through) because a fresh key would orphan
+        # every already-chained record — an operator must consciously
+        # rotate/restore the key.
+        if len(existing) < _HMAC_KEY_MIN_BYTES:
+            raise RuntimeError(
+                f"SEL HMAC key {key_path} is too short ({len(existing)} bytes; "
+                f"require >= {_HMAC_KEY_MIN_BYTES}). Refusing to sign the audit "
+                "chain with a weak/forgeable key. Restore the correct key from "
+                "backup, or remove the file to start a fresh chain with a new key."
+            )
+        # Re-enforce owner-only perms at LOAD time, not just at creation:
+        # the mode may have been relaxed since (backup restore, manual edit,
+        # migration) and this key signs the entire audit chain — a
+        # group/world-readable key lets any local user forge valid MACs.
+        # Mirrors token_secret.py's load-time restrict_to_owner. Fail-SOFT
+        # at the call site (warn, don't crash): a read-only FS / chmod
+        # failure must not take down SecurityEventLog init.
+        try:
+            platform_compat.restrict_to_owner(key_path)  # lockdown-ok: load-time re-assert; the only preceding write to key_path is the legacy-key migration rename in a mutually exclusive branch
+        except OSError:
+            # Logs the key file PATH, never the key bytes.
+            logger.warning(  # nosemgrep: python-logger-credential-disclosure
+                "failed to enforce owner-only permissions on SEL HMAC key %s; "
+                "file may be readable by other users",
+                key_path,
+                exc_info=True,
+            )
+        return existing
+
+    @staticmethod
+    def _create_hmac_key(key_path: Path) -> bytes:
+        key = os.urandom(_HMAC_KEY_MIN_BYTES)
         # Create the key ATOMICALLY (temp file + rename via ``atomic_write``,
         # whose short-write loop was modelled on the hand-rolled one this call
         # replaces): a plain os.open()+os.write() is NOT atomic — a crash or
@@ -2220,6 +2239,12 @@ class SecurityEventLog:
                 file_total, file_valid = self._verify_file(path, pin=pin)
                 total += file_total
                 valid += file_valid
+        except (OSError, UnicodeError):
+            if not detailed:
+                raise
+            logger.warning("SEL verification could not read the audit history", exc_info=True)
+            # Never present partial totals as the result for the live log.
+            return SelVerification(0, 0, False, "could not read the audit history")
         finally:
             if pin is not None:
                 pin.close()
@@ -2272,8 +2297,8 @@ class SecurityEventLog:
                 if binary:
                     return open(path, "rb")
                 return open(path, encoding="utf-8")
-            except OSError:
-                logger.warning("SEL could not open the live log %s", path.name, exc_info=True)
+            except FileNotFoundError:
+                # No live file yet, including the gap after a rotation.
                 return None
         fd = _open_segment(path, pin=pin)
         if fd is None:
@@ -2479,10 +2504,10 @@ class SecurityEventLog:
         live log itself opens ordinarily, matching its writer. A read holding
         a directory pin resolves segments relative to it.
         """
-        handle = self._reader_handle(path, binary=True, pin=pin)
-        if handle is None:
-            return
         try:
+            handle = self._reader_handle(path, binary=True, pin=pin)
+            if handle is None:
+                return
             with handle as f:
                 f.seek(0, 2)
                 pos = f.tell()
@@ -2898,7 +2923,7 @@ def _open_segment(path: Path, *, pin: _SegmentDirPin | None = None) -> int | Non
             # this open — a normal race, not an incident.
             logger.debug("SEL audit file %s vanished before open", path.name)
         else:
-            logger.warning("SEL could not open audit file %s", path.name, exc_info=True)
+            raise
         return None
     try:
         opened = os.fstat(fd)
@@ -3093,6 +3118,8 @@ class SelVerification(NamedTuple):
     whose job is to surface tampering must not report that run as "intact"
     over the live log alone. A directory that simply does not exist yet
     stays verifiable — a fresh install has no history to vouch for.
+    On a read error, partial counts are discarded and the reason reports
+    the failed read rather than presenting an incomplete log as intact.
     """
 
     total: int
