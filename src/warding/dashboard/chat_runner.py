@@ -3207,7 +3207,6 @@ async def _eager_spawn(
             model_pick
             and not allow_resume
             and slot.project
-            and slot.model
             and not slot.running
             and not slot.messages
         )

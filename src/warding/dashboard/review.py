@@ -185,8 +185,9 @@ _WRITING_GUIDANCE = (
     "avoid extra layers, repeated setup or narration. Account for library costs. "
     "Trace malformed inputs through helpers. Validate untrusted values once "
     "before use, including null rows and nested items. Project only public fields "
-    "of valid runtime types. Check missing numbers and keep totals finite even "
-    "on overflow. Preserve valid data, precision and errors. Test each likely "
+    "of valid runtime types. Check missing numbers and keep totals finite, including "
+    "intermediate subtotals: finite operands can overflow through rounding. "
+    "Preserve valid data, precision and errors. Test each likely "
     "regression with distinct values and precise assertions. Include empty "
     "inputs, boundaries and required side effects or lack of mutation. "
     "Never cut coverage. Self-check applied hunks; inspect or fix as needed. "
@@ -215,7 +216,20 @@ def writing_context(desk: Desk | None, request: str, *, project_turn: bool) -> s
             "Run all relevant checks and tests unless instructed otherwise. Report "
             "results and gaps briefly; never claim unrun tests.]"
         )
-    if project_turn and _WRITE_REQUEST.match(request.lstrip()) and not _READ_ONLY.search(request):
+    if not project_turn:
+        return None
+    instruction = request.lstrip()
+    if instruction.startswith("[KNOWLEDGE CONTEXT — injected by user from knowledge library]\n\n"):
+        _, end, instruction = instruction.partition("\n[END KNOWLEDGE CONTEXT]\n\n")
+        if not end or "[END KNOWLEDGE CONTEXT]" in instruction:
+            return None
+    if instruction.startswith("![image]("):
+        images, separator, instruction = instruction.partition("\n\n")
+        if not separator or not all(
+            re.fullmatch(r"!\[image\]\((?:[\w/.@:~-]+|<.+>)\)", line) for line in images.split("\n")
+        ):
+            return None
+    if _WRITE_REQUEST.match(instruction.lstrip()) and not _READ_ONLY.search(instruction):
         return (
             f"[System: Warding project edit: Only edit if requested. {_WRITING_GUIDANCE.rstrip()}]"
         )
