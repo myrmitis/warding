@@ -3032,6 +3032,7 @@ async def _consume_pending_reset(state: DashboardState, slot: _ChatSlot) -> None
 # (slot create immediately followed by a project set, or a user re-picking
 # the project) so only the settled state spawns a session.
 _EAGER_SPAWN_DEBOUNCE_SECS = 1.5
+_PICKED_PROJECT_DEBOUNCE_SECS = 0.1
 # A slow or stalled speculative start must not hold the first message indefinitely.
 _EAGER_JOIN_TIMEOUT_SECS = 30.0
 
@@ -3088,7 +3089,11 @@ async def _cap_armed_prefetches(sessions: Any, new_key: str) -> None:
 
 
 def schedule_eager_spawn(
-    state: "DashboardState", slot: "_ChatSlot", *, allow_resume: bool = False
+    state: "DashboardState",
+    slot: "_ChatSlot",
+    *,
+    allow_resume: bool = False,
+    model_pick: bool = False,
 ) -> "asyncio.Task | None":
     """Speculatively create *slot*'s session ahead of its first message.
 
@@ -3116,7 +3121,9 @@ def schedule_eager_spawn(
     prev = getattr(slot, "_eager_spawn_task", None)
     if prev is not None and not prev.done():
         prev.cancel()
-    task = asyncio.create_task(_eager_spawn(state, slot, allow_resume=allow_resume))
+    task = asyncio.create_task(
+        _eager_spawn(state, slot, allow_resume=allow_resume, model_pick=model_pick)
+    )
     slot._eager_spawn_task = task
     return task
 
@@ -3173,7 +3180,11 @@ async def _recover_app_agent_binding(
 
 
 async def _eager_spawn(
-    state: "DashboardState", slot: "_ChatSlot", *, allow_resume: bool = False
+    state: "DashboardState",
+    slot: "_ChatSlot",
+    *,
+    allow_resume: bool = False,
+    model_pick: bool = False,
 ) -> None:
     """Debounce, re-validate, then create the slot's session and release it.
 
@@ -3192,7 +3203,19 @@ async def _eager_spawn(
        the handshake instead of racing a second provider into existence.
     """
     try:
-        await asyncio.sleep(_EAGER_SPAWN_DEBOUNCE_SECS)
+        picked_project = (
+            model_pick
+            and not allow_resume
+            and slot.project
+            and slot.model
+            and not slot.running
+            and not slot.messages
+        )
+        await asyncio.sleep(
+            min(_PICKED_PROJECT_DEBOUNCE_SECS, _EAGER_SPAWN_DEBOUNCE_SECS)
+            if picked_project
+            else _EAGER_SPAWN_DEBOUNCE_SECS
+        )
         sessions = getattr(state, "sessions", None)
         if sessions is None:
             return
@@ -5526,32 +5549,16 @@ async def _run_chat(
         _span_probe = ""
         _span_base_len = -1
         desk = getattr(slot, "_review_desk", None)
-        paired_context = None
-        if desk is not None and desk.pairing and not is_slash:
-            local_check = (
-                "Warding checks the final tracked patch with git diff --check; don't repeat "
-                "it, fetch stats or reread unchanged files to summarize unless asked. "
-                if desk.warm is not None
-                else ""
-            )
-            paired_context = (
-                "[System: Warding paired turn: You write; Warding handles independent review "
-                "when needed. Respect user and project instructions. For bounded edits, "
-                "batch one scoped read of small targets, adjacent helpers, type definitions, "
-                "aliases, fixtures and config, then use one native patch including tests. "
-                "Favor the smallest readable change: reuse existing paths and literals; "
-                "avoid extra layers, repeated setup or narration. Account for library costs. "
-                "Trace malformed inputs through helpers. Validate untrusted values once "
-                "before use, including null rows and nested items. Project only public fields "
-                "of valid runtime types. Check missing numbers and keep totals finite even "
-                "on overflow. Preserve valid data, precision and errors. Test each likely "
-                "regression with distinct values and precise assertions. Include empty "
-                "inputs, boundaries and required side effects or lack of mutation. "
-                "Never cut coverage. Self-check applied hunks; inspect or fix as needed. "
-                "No delegation, branch changes or commits unless requested or required. "
-                f"{local_check}"
-                "Run all relevant checks and tests unless instructed otherwise. Report "
-                "results and gaps briefly; never claim unrun tests.]"
+        from warding.dashboard.review import writing_context
+
+        action_context = None
+        if not is_slash:
+            action_context = writing_context(
+                desk,
+                user_request,
+                project_turn=bool(slot.project)
+                and not _is_synthetic
+                and not first_word.startswith("/"),
             )
 
         if is_slash:
@@ -5768,7 +5775,7 @@ async def _run_chat(
                     quick_prompt=_is_quick_prompt,
                     prompt_expanded=prompt_expanded,
                 ),
-                action_context=paired_context,
+                action_context=action_context,
                 user_span_out=_user_span,
                 needs_reinjection=_needs_reinjection,
             )
@@ -5786,7 +5793,7 @@ async def _run_chat(
                 _span_base_len = len(full_message)
             full_message = _apply_incognito_prefix(slot, full_message)
         else:
-            full_message = f"{paired_context}\n\n{message}" if paired_context else message
+            full_message = f"{action_context}\n\n{message}" if action_context else message
 
         # Re-inject history if session was reset but messages haven't been
         # saved to JSONL yet (e.g. stop button killed the process mid-chat).
