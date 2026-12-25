@@ -4256,7 +4256,8 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     setTimeout(() => scrollBottom(), SCROLL_AFTER_RENDER_MS)
     if (slot) dispatch(startLocalTurn(slot))
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 10_000)
+    // A pair can spend 8s checking accounts and 6s validating Git before its receipt.
+    const timeout = setTimeout(() => controller.abort(), pair ? 20_000 : 10_000)
     /**
      * Put the composer back the way it was before this send.
      *
@@ -4336,7 +4337,13 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
         dispatch(setSlotRunning(false))
         if (pair && body.error === 'review_unavailable') {
           if (activeSlotRef.current === pair.slot) {
-            setPairRefusal(body.reason === 'busy' ? i18nT('reviewDesk.busy') : i18nT('studio.clean'))
+            const login = typeof body.login === 'string' ? body.login : ''
+            const timeoutMessage = body.reason === 'login_timeout' ? i18nT('studio.loginTimeout')
+              : body.reason === 'project_timeout' ? i18nT('studio.projectTimeout') : ''
+            if ((login || timeoutMessage) && !pair.mode) setPairFor(JSON.stringify([slot, pair.project, pair.author]))
+            setPairRefusal(timeoutMessage || (login
+              ? i18nT('studio.signInFirst', { login })
+              : body.reason === 'busy' ? i18nT('reviewDesk.busy') : i18nT('studio.clean')))
           }
           restoreComposerAfterFailedSend()
           return
@@ -7432,7 +7439,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                 <>
                 {pairRefusal && <div role="alert" className="mb-2 text-[13px] text-warn">{pairRefusal}</div>}
                 {activeSlot && currentSlot && pairAuthor && (
-                  <PairBar key={deskKey} slot={activeSlot} author={pairAuthor} project={_slotProject}
+                  <PairBar key={deskKey} timing={currentSlot.review_handoff} slot={activeSlot} author={pairAuthor} project={_slotProject}
                     faster={lowEffortModel && lowEffortModel !== writerModel
                       ? { model: lowEffortModel, pick: switchModel } : undefined}
                     busy={composerBusy || !connected} enabled={pairing} auto={autoReview} choose={chooseReview} status={currentSlot.review_status}
