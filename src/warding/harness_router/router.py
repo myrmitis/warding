@@ -29,7 +29,7 @@ from typing import Any
 
 from warding.harness_router.kinds import normalize_kind
 from warding.harness_router.lanes import Lane, RoutingSettings
-from warding.harness_router.ledger import LaneUsage
+from warding.harness_router.ledger import LaneUsage, lane_needs_login
 from warding.harness_router.profiles import BILLING_METERED
 
 # Nominal dispatches per window for one unit of weight when a lane states no
@@ -58,6 +58,7 @@ DECISION_DISABLED = "routing_disabled"
 EXCLUDED_DISABLED = "disabled"
 EXCLUDED_NOT_INSTALLED = "not_installed"
 EXCLUDED_COOLDOWN = "cooldown"
+EXCLUDED_LOGIN = "needs_login"
 EXCLUDED_DAILY_CAP = "daily_cap"
 EXCLUDED_BY_CALLER = "excluded"
 
@@ -147,6 +148,7 @@ def score_lane(
     now: float,
     installed: bool,
     excluded_by_caller: bool = False,
+    needs_login: bool = False,
     preferred: bool = False,
 ) -> Candidate:
     """Score one lane for *kind*. Pure."""
@@ -163,6 +165,8 @@ def score_lane(
         excluded = EXCLUDED_DISABLED
     elif not installed:
         excluded = EXCLUDED_NOT_INSTALLED
+    elif needs_login or lane_needs_login(usage, lane.harness):
+        excluded = EXCLUDED_LOGIN
     elif usage.cooling(now):
         excluded = EXCLUDED_COOLDOWN
         note = usage.cooldown_reason
@@ -213,6 +217,7 @@ def decide(
     role: str | None = None,
     prefer: Iterable[str] = (),
     exclude: Iterable[str] = (),
+    signed_out: Collection[str] = (),
     now: float | None = None,
 ) -> Decision:
     """Rank every lane for *kind* and pick the best eligible one.
@@ -238,6 +243,7 @@ def decide(
             usage.get(lane.id),
             now=moment,
             installed=lane.harness in installed,
+            needs_login=lane.harness in signed_out,
             excluded_by_caller=bool({lane.id, lane.harness} & exclude_set),
             preferred=bool({lane.id, lane.harness} & prefer_set),
         )
@@ -249,6 +255,8 @@ def decide(
     if not eligible:
         if not settings.lanes:
             reason = "no harness is installed; install one (see `warding route status`)"
+        elif any(c.excluded == EXCLUDED_LOGIN for c in candidates):
+            reason = "no eligible lane; sign in and verify with `warding route run --harness LANE PROMPT`"
         else:
             reason = "every lane is excluded, disabled, resting after a limit, or not installed"
         return Decision(

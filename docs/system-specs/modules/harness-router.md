@@ -272,6 +272,10 @@ upgrade. Live behavior is unverified.
 
 ### Terminal (`warding route run`)
 
+Automatic routing and the pick previews exclude every lane of a harness with a recorded `needs_login` probe. A routed sign-in failure also excludes its own lane while the ledger records that failure for its current harness. Waiting out a cooldown is not proof of sign-in. Explicit targets stay available: sign in, then run `warding route run --harness LANE "Reply OK"`. Success clears the earlier refusal, not one received during the turn. A new connection check can replace a probe but cannot prove a failed prompt now works. “Eligible” is not a guarantee that an account has quota.
+
+Both one-shot chat and route commands fail on an incomplete stream or abnormal stop, including cancellation. A noninteractive routed run also exits nonzero on a declined tool request, even when the adapter finishes with a written explanation. A refusal is not itself a reason to retry on another lane.
+
 Runs one prompt on the resolved lane with the same failover rules, streaming to
 stdout. Tool permission requests are asked at the terminal when both ends are a
 TTY, else denied (`--no-prompt` forces deny). It warms the sandbox probe before

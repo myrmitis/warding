@@ -187,6 +187,8 @@ Every row is read+write-blocked in the tool gate. The disposition sets what the 
 - **READONLY.** Code inside the sandbox reads the leaf, and a write would let the agent pick its own ceiling. The policy, profile, admission and consent files belong here. A missing policy resolves to the permissive standalone default (`load_security_policy` returns `None`, and an empty `profiles/` governs nothing), so hiding a ceiling from the process that enforces it removes the ceiling. macOS denies writes and links and keeps reads. The Linux launcher has no read-only mount step yet, so READONLY rows are not enforced on Linux. This gap is declared in `test_protected_manifest.py` (`LINUX_READONLY_ENFORCED`) and the test fails once the step lands without the flag changing.
 - **VISIBLE.** Code inside the sandbox needs read and write (the SEL trust root and log, `.local_secret`, `crons.json`, `cron-history`, `run/`, and the leaves that sandboxed builtin app backends open: Notes, Ops Mission Control, Dev Fleet). No OS rule can apply without breaking that code, so the tool gate is the only layer. Each row names the reader.
 
+Folder checks match wildcard prefixes without walking the tree: a Notes vault cannot include the apps root or an individual app's secret. Copy and archive commands naming those app folders are also refused. On Linux the standalone launcher expands the wildcard rows, keeping directory reads off the gateway event loop and covering apps installed between launcher generation and execution.
+
 A `*` path segment matches one directory level. `apps/*/.app_secret` is the per-app proxy secret. The gateway hands it to the backend through the environment, so no sandboxed process needs the file. The tool gate matches it by file name under any directory (`_path_names_manifest_leaf`). The shell matcher uses a pattern that matches under any leading path, so a relocated data home and `$WARDING_HOME/...` are covered. The seatbelt profile uses a regex rule, so an app installed after the spawn is covered. The regex escapes every metacharacter of the data-home path, and a path in `extra_visible_dirs` that the regex matches is left visible, the same as the literal rows. **Linux limit:** the launcher binds the files that exist at spawn. An app installed while a long-lived sandboxed process runs keeps its `.app_secret` visible to that process on Linux. A bind mount cannot cover a path that does not exist yet, and closing this needs a launcher change. Each new spawn masks the files that exist by then, so only long-lived children are exposed.
 
 A relocated data home is covered. The seatbelt profile and launcher add the `config_dir()` spelling of every row next to the `$HOME`-relative one. `normpath` only, with no extra filesystem call on the spawn path.
@@ -1259,6 +1261,9 @@ install so the Install button cannot silently succeed without producing a workin
 target.
 Auth commands use `mode="standard"`; the fixed `~/.kiro/warding-auth-staging`
 parent is on the shared sensitive-path floor and hidden by every agent sandbox.
+If the normal home is read-only at startup, the dashboard and other agents still start.
+Operations that need staged credentials stay unavailable until permissions are fixed and
+the gateway restarts; no credentials are staged at an alternate location.
 Sign-in is delegated to Kiro CLI: `login --use-device-flow` runs against the
 user's real home and environment with only the Warding data home — the
 configured home and `~/.warding` — hidden, and the CLI writes

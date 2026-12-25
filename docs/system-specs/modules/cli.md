@@ -868,7 +868,7 @@ Each step checks if the tool is already installed and skips if present.
 
 ## Doctor Checks
 
-1. `kiro-cli` binary in PATH
+1. Optional `kiro-cli` binary in PATH. For Claude Code and Codex, show local sign-in separately from the last ACP check. A missing or signed-out selected agent is a problem; an unused agent is not. Intentionally gated-off MCP servers do not need repair.
 2. Project directory and git repo
 3. Agent config installed
 4. Config values (provider, model, approval mode, dashboard port)

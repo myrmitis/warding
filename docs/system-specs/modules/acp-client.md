@@ -87,6 +87,8 @@ cancelled caller still lets the worker settle).
 
 ## Tool Permission Protocol
 
+Codex can classify a shell execution as a read or search in its initial notification. For a Codex `exec-` call, Warding preserves the command classification across permission frames. A known MCP identity still takes precedence. This does not grant access: an actual command is required, the tool gate runs, and the CLI asks for one-time approval. A display title is never a command.
+
 `session/request_permission` is the single inbound channel. The agent sends:
 
 ```jsonc

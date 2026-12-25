@@ -1488,10 +1488,16 @@ def _build_launcher_script(
         env_prefixes = env_prefixes + list(_PYTHON_ENV_PREFIXES)
     hide_ssh = sandbox_level == "strict"
     hidden_dirs = [os.path.join(home, d) for d in dirs]
-    # Manifest leaves under a data home that ``WARDING_HOME`` moved out from under
-    # ``$HOME``, and the per-app files (``apps/*/.app_secret``) that exist now.
     hidden_dirs.extend(protected_manifest.relocated_targets(_HIDDEN, home))
-    hidden_dirs.extend(protected_manifest.expand_wildcards(_HIDDEN, home))
+    patterns = protected_manifest.wildcard_patterns(_HIDDEN, home)
+    patterns_json = json.dumps(patterns)
+    visible_json = json.dumps(
+        [
+            os.path.abspath(path)
+            for path in extra_visible_dirs
+            if any(_hidden_path_contains_visible_path(root, (path,)) for root, _ in patterns)
+        ]
+    )
     hidden_dirs.extend(os.path.abspath(path) for path in extra_hidden_dirs)
     hidden_dirs = [
         path
@@ -1576,6 +1582,26 @@ REAL_UID = {uid}
 REAL_GID = {gid}
 SENSITIVE_DIRS = {dirs_json}
 SENSITIVE_FILES = {files_json}
+# Expand in the launcher, never on the gateway event loop. Classify the final
+# components in the mount loops below, just like the literal manifest rows.
+for root, parts in {patterns_json}:
+    paths = [root]
+    for part in parts:
+        if part != "*":
+            paths = [os.path.join(base, part) for base in paths]
+            continue
+        matches = []
+        for base in paths:
+            try:
+                with os.scandir(base) as entries:
+                    matches.extend(e.path for e in entries if e.is_dir(follow_symlinks=False))
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+        paths = matches
+    for path in paths:
+        if not any(os.path.commonpath((path, v)) == path for v in {visible_json}):
+            SENSITIVE_DIRS.append(path)
+            SENSITIVE_FILES.append(path)
 EXPOSE_FILES = {expose_json}
 ENV_PREFIXES = {env_prefixes_json}
 SSH_DIR = {ssh_dir}

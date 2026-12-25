@@ -106,6 +106,7 @@ from warding.acp.types import (
     OPTION_ALLOW_ONCE,
     OUTCOME_CANCELLED,
     OUTCOME_SELECTED,
+    STOP_REASON_CANCELLED,
     STOP_REASON_END_TURN,
     UPDATE_AGENT_MESSAGE_CHUNK,
     UPDATE_AGENT_THOUGHT_CHUNK,
@@ -5161,8 +5162,10 @@ class AcpClient:
                         got_complete = True
                         for tr_event in await asyncio.to_thread(self._read_new_tool_results_sync):
                             yield tr_event
+                        self._last_stop_reason = STOP_REASON_CANCELLED
                         yield AcpEvent(
                             kind=EVENT_COMPLETE,
+                            stop_reason=STOP_REASON_CANCELLED,
                             usage=TurnUsage(credits=self.last_prompt_stats.credits),
                         )
                         return
@@ -6034,6 +6037,17 @@ class AcpClient:
             self.last_prompt_stats.tool_calls.append((kind, title))
             logger.debug("ACP tool_call: %s (%s)", title, kind)
 
+    def _is_command_notification(self, kind: str, call_id: str) -> bool:
+        # Codex labels a recognized shell action by its effect. Classify it
+        # from the original execution notification, never the permission
+        # title or its inline kind. A missing command still takes the hard deny.
+        return _is_shell_kind(kind) or (
+            self.backend == ACP_BACKEND_CODEX
+            and isinstance(call_id, str)
+            and call_id.startswith("exec-")
+            and kind in ("read", "search")
+        )
+
     def _extract_tool_event(self, msg: JsonRpcMessage) -> AcpEvent | None:
         params = msg.params or {}
         update = params.get("update", {})
@@ -6116,7 +6130,7 @@ class AcpClient:
             # Capture the canonical shell signal from the raw kind BEFORE
             # redaction so the later permission_request event (which carries no
             # kind) can inherit it via the toolCallId cache below.
-            is_shell = False if codex_mcp is not None else _is_shell_kind(kind)
+            is_shell = codex_mcp is None and self._is_command_notification(kind, tool_call_id)
             mcp_server = codex_mcp[0] if codex_mcp is not None else _kiro_mcp_server_name(update)
             tool_name = codex_mcp[1] if codex_mcp is not None else _kiro_tool_name(update)
             if tool_call_id:
@@ -6327,8 +6341,14 @@ class AcpClient:
             self._tool_call_is_shell[tool_use_id] = True
             self._tool_call_mcp_server.pop(tool_use_id, None)
             self._tool_call_tool_name.pop(tool_use_id, None)
-        elif isinstance(kind, str) and kind:
-            self._tool_call_is_shell[tool_use_id] = _is_shell_kind(kind)
+        elif (
+            isinstance(kind, str)
+            and kind
+            and not (
+                self.backend == ACP_BACKEND_CODEX and self._tool_call_mcp_server.get(tool_use_id)
+            )
+        ):
+            self._tool_call_is_shell[tool_use_id] = self._is_command_notification(kind, tool_use_id)
         is_shell = self._tool_call_is_shell.get(tool_use_id, False)
         # Prefer rawInput.description over the SDK-supplied title (e.g.
         # Bash's "List Warding ACP module files" rather than `ls /home/user/project/...`).

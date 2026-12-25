@@ -27,6 +27,7 @@ from typing import Any
 
 from warding.harness_router.kinds import KIND_DESCRIPTIONS, TASK_KINDS
 from warding.harness_router.lanes import routing_path, template_document
+from warding.harness_router.ledger import lane_needs_login
 from warding.harness_router.limits import LANE_FAILURES
 from warding.harness_router.service import HarnessRouter, RoutingError
 
@@ -65,7 +66,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
     check = sub.add_parser(
-        "check", help="Start each harness once without a prompt: install and startup, not sign-in"
+        "check", help="Start each harness once without a prompt: check local sign-in and startup"
     )
     check.add_argument("lanes", nargs="*", help="Lane ids (default: every enabled lane)")
 
@@ -158,10 +159,12 @@ def _print_status(router: HarnessRouter, *, as_json: bool) -> None:
             state = "disabled"
         elif not row["installed"]:
             state = "not installed"
+        elif row.get("needs_login"):
+            state = "needs login (sign in, then verify with a named run)"
         elif row["cooldown_until"]:
             state = f"resting {_fmt_until(row['cooldown_until'])} ({row['cooldown_reason']})"
         else:
-            state = "ready"
+            state = "eligible"
         cap = row["window_limit"] or "?"
         window = f"{row['window_used']}/{cap}"
         model = f" model={row['model']}" if row["model"] else ""
@@ -252,7 +255,7 @@ async def _stream_once(
     provider: Any, prompt: str, *, interactive: bool, progress: _TurnProgress
 ) -> str:
     """Stream one turn to stdout, recording progress as it goes. Returns the reply text."""
-    from warding.cli_chat import _answer_permission, _build_tool_gate
+    from warding.cli_chat import _answer_permission, _build_tool_gate, _require_complete_turn
     from warding.providers.base import (
         EVENT_COMPLETE,
         EVENT_PERMISSION_REQUEST,
@@ -275,9 +278,9 @@ async def _stream_once(
             # having done work.
             if await _answer_permission(provider, event, interactive=interactive, gate=gate):
                 progress.approved_tool = True
-            elif getattr(event, "tool_call_id", ""):
+            else:
                 progress.refused_tools.add(
-                    (getattr(event, "sub_session_id", ""), event.tool_call_id)
+                    (getattr(event, "sub_session_id", ""), getattr(event, "tool_call_id", ""))
                 )
         elif event.kind == EVENT_TOOL_CALL or (
             event.kind == EVENT_SUBAGENT_ACTIVITY and event.tool_call_id
@@ -286,12 +289,18 @@ async def _stream_once(
                 (getattr(event, "sub_session_id", ""), getattr(event, "tool_call_id", ""))
             )
         elif event.kind == EVENT_COMPLETE:
+            # Providers can finish the stream normally after a refusal or cancellation.
+            # Never turn that into a success or replay a partial turn on another agent.
+            _require_complete_turn(event)
             break
+    else:
+        raise RuntimeError("agent stream ended without a completion")
     print()
     return "".join(reply)
 
 
 async def _run(router: HarnessRouter, args: argparse.Namespace) -> int:
+    from warding.harness_router.connect import STATUS_NEEDS_LOGIN, STATUS_UNKNOWN, ProbeResult
     from warding.harness_router.limits import HarnessLaneFailure, limit_notice_failure
 
     kind = args.kind
@@ -313,10 +322,14 @@ async def _run(router: HarnessRouter, args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         # This attempt's own ticket: a failover attempt records a new one.
+        # A named run can prove a previous sign-in refusal obsolete. Keep the
+        # exact prior record so a refusal arriving during the turn still wins.
+        prior = router.probes.load().get(lane.harness) if not resolution.routed else None
         ticket = router.record_dispatch(lane.id, kind)
-        provider = _make_provider(lane, cwd)
+        provider = None
         progress = _TurnProgress()
         try:
+            provider = _make_provider(lane, cwd)
             await provider.start()
             reply = await _stream_once(
                 provider, args.prompt, interactive=interactive, progress=progress
@@ -326,6 +339,10 @@ async def _run(router: HarnessRouter, args: argparse.Namespace) -> int:
             )
             if notice:
                 raise HarnessLaneFailure(notice, reply)
+            if not interactive and progress.refused_tools:
+                # Some adapters return end_turn with a natural-language refusal.
+                # A script must not mistake that for the requested action running.
+                raise RuntimeError("tool permission denied; not all requested actions ran")
         except (KeyboardInterrupt, asyncio.CancelledError):
             raise
         except Exception as exc:
@@ -350,11 +367,17 @@ async def _run(router: HarnessRouter, args: argparse.Namespace) -> int:
             continue
         finally:
             try:
-                await provider.shutdown()
+                if provider is not None:
+                    await provider.shutdown()
             except Exception:
                 logger.debug("route run: provider shutdown failed", exc_info=True)
             gc.collect()
         router.record_success(lane.id, harness=lane.harness, dispatch_seq=ticket)
+        if prior is not None and prior.status == STATUS_NEEDS_LOGIN:
+            try:
+                router.probes.save(ProbeResult(lane.harness, STATUS_UNKNOWN), expected=prior)
+            except OSError:
+                logger.warning("could not update the connection check for %s", lane.harness)
         return 0
 
 
@@ -375,7 +398,6 @@ async def _check(router: HarnessRouter, lane_ids: list[str]) -> int:
         probe_harness,
         setup_for,
     )
-    from warding.harness_router.limits import FAILURE_AUTH
 
     settings = router.settings()
     installed = router.installed(refresh=True)
@@ -403,11 +425,7 @@ async def _check(router: HarnessRouter, lane_ids: list[str]) -> int:
             # Read after the probe, which can take minutes: a routed run that ended
             # meanwhile has already changed the answer.
             used = router.usage_snapshot().get(lane.id)
-            if (
-                used is not None
-                and used.cooldown_reason == FAILURE_AUTH
-                and used.harness == lane.harness
-            ):
+            if lane_needs_login(used, lane.harness):
                 status = STATUS_NEEDS_LOGIN
                 detail = "the harness starts, but its last routed run failed sign-in"
             else:

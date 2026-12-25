@@ -368,33 +368,14 @@ def wildcard_roots(home: str) -> list[str]:
     return _data_home_roots(home)
 
 
-def expand_wildcards(disposition: Disposition, home: str) -> list[str]:
-    """Existing files that the wildcard rows of *disposition* match right now.
-
-    The Linux launcher binds a path that exists at spawn time, so it needs concrete
-    paths. One ``scandir`` per ``*`` level. A directory that is missing or
-    unreadable yields nothing.
-    """
-    found: list[str] = []
-    for root in _data_home_roots(home):
-        for leaf in leaves_with(disposition):
-            if not leaf.is_wildcard:
-                continue
-            level = [root]
-            for part in leaf.path.split("/"):
-                nxt: list[str] = []
-                for base in level:
-                    if part != "*":
-                        nxt.append(os.path.join(base, part))
-                        continue
-                    try:
-                        with os.scandir(base) as it:
-                            nxt.extend(e.path for e in it if e.is_dir(follow_symlinks=False))
-                    except OSError:
-                        continue
-                level = nxt
-            found.extend(p for p in level if os.path.lexists(p))
-    return list(dict.fromkeys(found))
+def wildcard_patterns(disposition: Disposition, home: str) -> list[tuple[str, list[str]]]:
+    """Pass path components to the launcher without touching the apps tree."""
+    return [
+        (root, leaf.path.split("/"))
+        for root in _data_home_roots(home)
+        for leaf in leaves_with(disposition)
+        if leaf.is_wildcard
+    ]
 
 
 def seatbelt_regexes(disposition: Disposition, home: str) -> list[str]:

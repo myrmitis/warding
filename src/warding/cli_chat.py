@@ -997,6 +997,23 @@ async def _answer_permission(
         return False
 
 
+def _require_complete_turn(event: object) -> None:
+    """Only a normal stop counts as a successful one-shot command."""
+    from warding.acp.types import (
+        STOP_REASON_CANCELLED,
+        STOP_REASON_END_TURN,
+        STOP_REASON_REFUSAL,
+        STOP_REASON_TOOL_STALL,
+    )
+
+    reason = getattr(event, "stop_reason", "")
+    if reason and reason != STOP_REASON_END_TURN:
+        # Do not print untrusted adapter text or feed it into failover classification.
+        if reason not in (STOP_REASON_CANCELLED, STOP_REASON_REFUSAL, STOP_REASON_TOOL_STALL):
+            reason = "incomplete response"
+        raise AcpError(f"turn stopped: {reason}", transient=False)
+
+
 async def _send_and_print(
     provider: LLMProvider,
     message: str,
@@ -1025,7 +1042,12 @@ async def _send_and_print(
                 # never ends.
                 await _answer_permission(provider, event, interactive=interactive, gate=gate)
             elif event.kind == EVENT_COMPLETE:
+                if not interactive:
+                    _require_complete_turn(event)
                 break
+        else:
+            if not interactive:
+                raise AcpError("agent stream ended without a completion", transient=False)
         print()  # final newline
     except AcpTimeoutError as e:
         if e.partial_output:

@@ -5979,6 +5979,25 @@ def _path_names_manifest_leaf(path_str: str, base_dir: str | None = None) -> boo
     return False
 
 
+def _contains_manifest_secret(candidate: str, *, ancestors: bool = True) -> bool:
+    """Match directory prefixes of wildcard rows without enumerating installed apps."""
+    path = candidate.casefold().rstrip(os.sep)
+    for pattern in protected_manifest.wildcard_home_relative():
+        root, suffix = pattern.split("/*/", 1)
+        for anchor in _home_dir_targets([root]):
+            if path == anchor or (ancestors and anchor.startswith(path + os.sep)):
+                return True
+            if not path.startswith(anchor + os.sep):
+                continue
+            relative = path[len(anchor) + 1 :].split(os.sep)
+            parts = ["*", *suffix.casefold().split("/")]
+            if len(relative) <= len(parts) and all(
+                expected == "*" or actual == expected for actual, expected in zip(relative, parts)
+            ):
+                return True
+    return False
+
+
 def path_contains_sensitive(dir_str: str, base_dir: str | None = None) -> bool:
     """Return True if a read+write-sensitive location lies UNDER *dir_str*.
 
@@ -6002,6 +6021,8 @@ def path_contains_sensitive(dir_str: str, base_dir: str | None = None) -> bool:
         return False
     sensitive_targets = _home_dir_targets(_SENSITIVE_HOME_DIRS)
     for cand in _candidate_forms(dir_str, base_dir):
+        if _contains_manifest_secret(cand):
+            return True
         # Normalize away a trailing separator so `/home/u/` and `/home/u`
         # produce the same prefix (a bare `/` or `C:\` root rstrips to ""/"C:",
         # whose prefix form still matches everything under it — correct: every
@@ -7314,6 +7335,20 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
             _remember_bases(seen_bases, next_bases, base_sensitivity)
             continue
 
+        # Copy/archive tools can take a whole app without naming its secret.
+        # Do not reject ordinary ancestors such as /tmp as copy destinations.
+        bulk = os.path.basename(operands[0]).casefold() in {
+            "cp",
+            "mv",
+            "scp",
+            "rsync",
+            "tar",
+            "zip",
+            "ditto",
+            "copy-item",
+            "robocopy",
+        }
+
         # No read-verb requirement: the operands of this segment are checked
         # whatever the verb is, for the reason given in the docstring — naming a
         # sensitive path is itself the signal, and gating on the verb left every
@@ -7328,6 +7363,13 @@ def _check_sensitive_via_normalizer(command: str) -> str | None:
                     basename = os.path.basename(cand).lower()
                     if basename in _NORMALIZER_READ_VERBS or basename in _LINK_CREATE_VERBS:
                         continue
+
+                    if bulk and any(
+                        _contains_manifest_secret(form, ancestors=False)
+                        for base_dir in (None, *seen_bases)
+                        for form in _candidate_forms(cand, base_dir)
+                    ):
+                        return "Blocked: bulk command includes a protected app secret"
 
                     # is_sensitive_path handles symlink resolution, traversal, ~
                     # expansion, $HOME expansion, and all sensitive directory checks

@@ -56,6 +56,7 @@ from warding.harness_router.ledger import (
     UNRECORDED_DISPATCH,
     LaneUsage,
     UsageLedger,
+    lane_needs_login,
 )
 from warding.harness_router.limits import (
     FAILURE_OTHER,
@@ -77,6 +78,11 @@ ROUTE_TARGETS: frozenset[str] = frozenset({"route", "routed", "best"})
 # PATH walks are cheap but not free; a harness installed mid-session shows up
 # within this many seconds.
 INSTALLED_CACHE_SECS = 30.0
+
+
+def _signed_out(probes: Mapping[str, ProbeResult]) -> set[str]:
+    """An explicit login refusal applies to all lanes of that harness, not to chat pins."""
+    return {name for name, probe in probes.items() if probe.status == STATUS_NEEDS_LOGIN}
 
 
 class RoutingError(LookupError):
@@ -205,6 +211,7 @@ class HarnessRouter:
             role=role,
             prefer=prefer,
             exclude=exclude,
+            signed_out=_signed_out(self.probes.load()),
         )
 
     def resolve(
@@ -351,6 +358,7 @@ class HarnessRouter:
         usage = self._ledger.snapshot()
         probes = self.probes.load()
         now = time.time()
+        signed_out = _signed_out(probes)
         rows = []
         for name in ordered_harnesses(installed, [ln.harness for ln in settings.lanes]):
             profile = profile_for(name)
@@ -387,7 +395,12 @@ class HarnessRouter:
                     ),
                 }
             )
-        preview = {kind: self.decide(kind).to_dict()["lane"] for kind in TASK_KINDS}
+        preview = {
+            kind: decide(
+                settings, usage, installed, kind=kind, now=now, signed_out=signed_out
+            ).to_dict()["lane"]
+            for kind in TASK_KINDS
+        }
         return {
             "code": "ok",
             "enabled": settings.enabled,
@@ -495,11 +508,13 @@ class HarnessRouter:
         installed = self.installed(refresh=True)
         usage = self._ledger.snapshot()
         now = time.time()
+        signed_out = _signed_out(self.probes.load())
         lanes_out = []
         for lane in settings.lanes:
             used = usage.get(lane.id)
             row = lane.to_dict()
             row["installed"] = lane.harness in installed
+            row["needs_login"] = lane.harness in signed_out or lane_needs_login(used, lane.harness)
             row["window_used"] = used.count_since(now - lane.window_hours * 3600) if used else 0
             row["day_used"] = used.count_since(now - 86400) if used else 0
             row["ok"] = used.ok if used else 0
@@ -511,7 +526,12 @@ class HarnessRouter:
             row["last_used"] = used.last_used if used else 0.0
             lanes_out.append(row)
         configured = {lane.harness for lane in settings.lanes}
-        preview = {kind: self.decide(kind).to_dict()["lane"] for kind in TASK_KINDS}
+        preview = {
+            kind: decide(
+                settings, usage, installed, kind=kind, now=now, signed_out=signed_out
+            ).to_dict()["lane"]
+            for kind in TASK_KINDS
+        }
         return {
             "code": "ok",
             "enabled": settings.enabled,

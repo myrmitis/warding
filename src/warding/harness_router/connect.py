@@ -18,6 +18,7 @@ import asyncio
 import gc
 import json
 import logging
+import math
 import os
 import time
 from collections.abc import Callable, Iterable
@@ -181,12 +182,16 @@ class ProbeResult:
             return cls(harness=harness, status=STATUS_UNKNOWN)
         models = raw.get("models")
         checked = raw.get("checked_at")
+        try:
+            timestamp = float(checked) if isinstance(checked, (int, float)) else 0.0
+        except OverflowError:
+            timestamp = 0.0
         return cls(
             harness=harness,
             status=str(raw.get("status") or STATUS_UNKNOWN),
             detail=str(raw.get("detail") or ""),
             models=models if isinstance(models, int) and not isinstance(models, bool) else 0,
-            checked_at=float(checked) if isinstance(checked, (int, float)) else 0.0,
+            checked_at=timestamp if math.isfinite(timestamp) else 0.0,
             advertised=parse_advertised(raw.get("advertised")),
         )
 
@@ -250,7 +255,7 @@ class ProbeStore:
             raw = json.loads(self._path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError, RecursionError) as exc:
             logger.warning("harness probe record unreadable (%s); ignoring", exc)
             return {}
         if not isinstance(raw, dict):

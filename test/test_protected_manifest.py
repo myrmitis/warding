@@ -93,6 +93,13 @@ def test_tool_gate_blocks_the_per_app_secret():
     assert security.is_sensitive_path(secret)
     assert security.is_sensitive_write_path(secret)
     assert security.is_sensitive_bash_command("cat ~/.warding/apps/demo/.app_secret")
+    for leaf in WILDCARD:
+        for target in _targets(leaf):
+            folder = Path(target.replace("*", "demo")).parent
+            assert security.path_contains_sensitive(str(folder))
+            assert security.path_contains_sensitive(str(folder.parent))
+            assert not security.path_contains_sensitive(str(folder / "docs"))
+    assert security.is_sensitive_bash_command("cp -R ~/.warding/apps /tmp/out")
 
 
 def test_tool_gate_name_match_is_segment_exact():
@@ -241,25 +248,51 @@ def test_shell_matcher_windows_wildcard_match_is_segment_exact():
 
 
 def _launcher_lists(script: str) -> dict[str, list[str]]:
-    out: dict[str, list[str]] = {}
-    for line in script.splitlines():
-        for name in ("SENSITIVE_DIRS", "SENSITIVE_FILES"):
-            if line.startswith(f"{name} = "):
-                out[name] = json.loads(line.split(" = ", 1)[1])
-    return out
+    # Run the exact standalone mask-building block in a fresh process.
+    block = script[script.index("SENSITIVE_DIRS = ") : script.index("EXPOSE_FILES = ")]
+    program = (
+        "import os, json\n"
+        + block
+        + "print(json.dumps(dict(SENSITIVE_DIRS=SENSITIVE_DIRS, SENSITIVE_FILES=SENSITIVE_FILES)))"
+    )
+    run = subprocess.run(
+        [sys.executable, "-I", "-c", program],
+        cwd=config_dir(),
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+        timeout=15,
+    )
+    return json.loads(run.stdout)
 
 
 @pytest.mark.parametrize("mode", MODES)
 def test_linux_launcher_masks_every_hidden_row(mode):
+    script = sandbox._build_launcher_script(mode)
+    # Include an app installed after script generation, before launch.
     app = Path(config_dir()) / "apps" / "demo"
     app.mkdir(parents=True, exist_ok=True)
     (app / ".app_secret").write_text("s")
-    lists = _launcher_lists(sandbox._build_launcher_script(mode))
+    lists = _launcher_lists(script)
     for key in ("SENSITIVE_DIRS", "SENSITIVE_FILES"):
         for leaf in (x for x in LITERAL if x.disposition is D.HIDDEN):
             for target in _targets(leaf):
                 assert target in lists[key], (key, target)
         assert str(app / ".app_secret") in lists[key]
+
+    if sys.platform == "linux" and sandbox.userns_available():
+        secret = app / ".app_secret"
+        child = "import sys; print(len(open(sys.argv[1], 'rb').read()))"
+        run = subprocess.run(
+            [sys.executable, "-I", "-c", script, sys.executable, "-I", "-c", child, str(secret)],
+            cwd=app,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=30,
+        )
+        assert run.returncode == 0, run.stderr
+        assert run.stdout.strip() == "0"
+        assert secret.read_bytes() == b"s"
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -357,6 +390,9 @@ def test_real_sandboxed_child_cannot_read_hidden_or_write_readonly(mode, tmp_pat
         if leaf.path in {"profiles", ".vault", "whatsapp", "ledger", "webhooks", "mcp-apps"}:
             target.mkdir(exist_ok=True)
             (target / "inner").write_text("secret")
+        elif leaf.path == "security_policy.json":
+            # The real launcher loads the policy before it can apply the masks.
+            target.write_text(json.dumps({"version": 1, "boot": {}}), encoding="utf-8")
         else:
             target.write_text("secret")
     (data / "apps" / "demo").mkdir(parents=True, exist_ok=True)
