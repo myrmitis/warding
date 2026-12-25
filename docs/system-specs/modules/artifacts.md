@@ -241,9 +241,10 @@ provider's first page are reachable rather than silently truncated.
 
 - `/artifacts` — list page (name / kind / tags / updated_at), tag filter,
   name substring search, click-through to detail
-- `/artifacts/<slug>` — full-screen render of the current artifact in a
-  sandboxed iframe (same security model as inline `<mcwidget>`), with a
-  version dropdown
+- `/artifacts/<slug>` — detail and versions. Markdown, text, JSON and SVG
+  use the native source editor, including empty documents. JSON switches
+  between source and preview; SVG shows both. Widgets and HTML render in
+  a sandboxed iframe (same security model as inline `<mcwidget>`).
 
 ### Publish panel (`PublishHub`) — reading a publish outcome
 

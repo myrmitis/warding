@@ -41,6 +41,59 @@ async function seedArtifact(request: APIRequestContext, overrides?: {
 }
 
 test.describe('Artifacts Page — /artifacts', () => {
+  test('a new blank artifact accepts typing and paste on its first line', async ({ page }) => {
+    test.skip(!HARNESS_GATEWAY, 'creating an artifact requires the disposable gateway')
+    await page.goto('/artifacts', { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: 'New artifact', exact: true }).click()
+    const editor = page.locator('[data-content][contenteditable="true"]')
+    const save = page.getByRole('button', { name: 'Save', exact: true })
+    const saveAndReload = async () => {
+      const update = page.waitForResponse(response =>
+        response.request().method() === 'PATCH' && new URL(response.url()).pathname.startsWith('/api/artifacts/'),
+      )
+      await save.click()
+      expect((await update).ok()).toBe(true)
+      await expect(save).toBeDisabled()
+      await page.reload({ waitUntil: 'domcontentloaded' })
+    }
+    const text = 'Fresh artifact typing check'
+    await editor.click({ position: { x: 8, y: 8 } })
+    await page.keyboard.type(text)
+    await expect(editor).toHaveText(text)
+    await expect(save).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Snapshot', exact: true })).toBeEnabled()
+    await saveAndReload()
+    await expect(page.getByText(text, { exact: true }).first()).toBeVisible()
+    await page.getByRole('button', { name: 'Edit content', exact: true }).click()
+    await editor.click()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.press('Backspace')
+    await expect(editor).toHaveText('')
+    await editor.click({ position: { x: 8, y: 8 } })
+    // Exercise the paste handler without reading or replacing the host clipboard.
+    await editor.evaluate(element => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', 'Pasted into an empty artifact')
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+    })
+    await expect(editor).toHaveText('Pasted into an empty artifact')
+    await saveAndReload()
+    await expect(page.getByText('Pasted into an empty artifact', { exact: true }).first()).toBeVisible()
+  })
+
+  for (const [kind, sample] of [['text', 'First line'], ['json', '{}'], ['svg', '<svg/>']]) {
+    test(`empty ${kind} source accepts the first keystroke`, async ({ page, request }) => {
+      const { slug } = await seedArtifact(request, { kind, content: '' })
+      await page.goto(`/artifacts/${slug}`, { waitUntil: 'domcontentloaded' })
+      await page.getByRole('button', { name: 'Edit content', exact: true }).click()
+      const editor = page.locator('[data-content][contenteditable="true"]')
+      await editor.click({ position: { x: 8, y: 8 } })
+      await page.keyboard.type(sample)
+      await expect(editor).toHaveText(sample)
+      await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
+    })
+  }
+
   test('renders the page with header and filter controls', async ({ page }) => {
     await page.goto('/artifacts', { waitUntil: 'domcontentloaded' })
     // PageHeader with title "Artifacts"
