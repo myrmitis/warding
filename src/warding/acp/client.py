@@ -2014,9 +2014,9 @@ def _get_child_pids(parent_pid: int | None, _visited: set[int] | None = None) ->
 
     Uses a visited set to prevent infinite loops from PID cycles.
     On Linux, reads /proc/<pid>/task/*/children (kernel-provided, fast).
-    Falls back to pgrep -P on other platforms.
+    On macOS, asks libproc directly. Other POSIX hosts fall back to pgrep -P.
     """
-    if not parent_pid:
+    if type(parent_pid) is not int or parent_pid <= 0:
         return []
     if _visited is None:
         _visited = set()
@@ -2034,7 +2034,7 @@ def _get_child_pids(parent_pid: int | None, _visited: set[int] | None = None) ->
 
 
 def _direct_children(pid: int) -> list[int]:
-    """Return direct child PIDs. Uses /proc on Linux, pgrep on other POSIX.
+    """Return direct child PIDs via /proc, libproc, or the POSIX pgrep fallback.
 
     Windows: returns ``[]`` — there is no pgrep, and the tree kill goes through
     ``kill_process_tree`` (``taskkill /T``), which walks descendants itself, so
@@ -2042,6 +2042,10 @@ def _direct_children(pid: int) -> list[int]:
     """
     if platform_compat.IS_WINDOWS:
         return []
+    if sys.platform == "darwin":
+        native = platform_compat.darwin_child_pids(pid)
+        if native is not None:
+            return native
     if sys.platform == "linux":
         try:
             children: list[int] = []
@@ -2074,7 +2078,7 @@ def _get_start_time(pid: int) -> int | None:
     (a no-op on win32, where ``taskkill /T`` already walks the tree), so a
     missing start time has no effect there and avoids spawning a failing ``ps``.
     """
-    if platform_compat.IS_WINDOWS:
+    if platform_compat.IS_WINDOWS or type(pid) is not int or pid <= 1:
         return None
     try:
         if sys.platform == "linux":

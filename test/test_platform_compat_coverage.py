@@ -2695,6 +2695,10 @@ class TestTrustedSystemBinWindowsSuffixes:
 
 
 class TestPosixParentMapParsing:
+    @pytest.fixture(autouse=True)
+    def force_ps_fallback(self, monkeypatch):
+        monkeypatch.setattr(pc, "darwin_process_table", lambda: None)
+
     def test_returns_empty_on_windows(self, monkeypatch):
         monkeypatch.setattr(pc, "IS_WINDOWS", True)
         assert pc._posix_process_parent_map() == {}

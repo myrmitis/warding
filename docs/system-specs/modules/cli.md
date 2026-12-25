@@ -868,6 +868,8 @@ Each step checks if the tool is already installed and skips if present.
 
 ## Doctor Checks
 
+On macOS, Python interpreter discovery skips cloud-only File Provider placeholders before starting a version probe. Waiting to download an executable can otherwise stall before a subprocess timeout starts.
+
 1. Optional `kiro-cli` binary in PATH. For Claude Code and Codex, show local sign-in separately from the last ACP check. A missing or signed-out selected agent is a problem; an unused agent is not. Intentionally gated-off MCP servers do not need repair.
 2. Project directory and git repo
 3. Agent config installed

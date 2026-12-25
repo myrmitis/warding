@@ -1991,7 +1991,7 @@ def _venv_deps_ok(venv_py: Path) -> bool:
     return proc.returncode == 0
 
 
-def _doctor_harnesses(issues: list[str]) -> None:
+async def _doctor_harnesses(issues: list[str]) -> None:
     """Separate current CLI sign-in from the last ACP startup probe. No model prompt."""
     from warding.acp.types import ACP_BACKEND_CLAUDE, ACP_BACKEND_CODEX
     from warding.harness_router.cli_auth import LoginCheckTimeout, login_status
@@ -2017,11 +2017,9 @@ def _doctor_harnesses(issues: list[str]) -> None:
 
     names = (ACP_BACKEND_CLAUDE, ACP_BACKEND_CODEX)
 
-    async def check_both() -> list[str]:
-        return await asyncio.gather(*(check(name) for name in names))
-
     print("Agent sign-in (no prompt)")
-    for name, state in zip(names, asyncio.run(check_both())):
+    states = await asyncio.gather(*(check(name) for name in names))
+    for name, state in zip(names, states):
         facts = sign_in_facts(name)
         probe = probes.get(name)
         previous = ascii(probe.status) if probe else "not checked"
@@ -2340,7 +2338,7 @@ def _doctor(
     # so this verdict is the context for any probe failure they report.
     _doctor_sandbox(issues)
     try:
-        _doctor_harnesses(issues)
+        asyncio.run(_doctor_harnesses(issues))
     except Exception:
         logger.debug("harness status unavailable", exc_info=True)
         print("  agent sign-in: could not check")
