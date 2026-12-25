@@ -1507,7 +1507,7 @@ async def api_sel_verify(request: web.Request) -> web.Response:
             "valid": result.valid,
             "integrity": integrity,
             "tampered": result.total - result.valid,
-            "detail": result.reason,
+            "detail": result.reason or result.failure_summary,
         }
     )
 

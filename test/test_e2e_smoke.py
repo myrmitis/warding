@@ -1424,11 +1424,22 @@ def test_security_verify_exit_status(tmp_path):
     without_live = run("security", "verify")
     assert without_live.returncode == 0 and "chain intact" in without_live.stdout
     rotated.rename(log)
+
+    # A replayed signed record breaks order without changing its contents.
+    # A changed record fails authentication. Neither failure may be hidden.
+    signed = log.read_bytes().splitlines()[0]
+    changed = json.loads(signed)
+    changed["operation"] = "modified"
     with log.open("ab") as stream:
+        stream.write(signed + b"\n")
+        stream.write(json.dumps(changed).encode() + b"\n")
         stream.write(b'{"incomplete":\n')
     before = log.read_bytes()
     invalid = run("security", "verify")
     assert invalid.returncode == 1 and "failed verification" in invalid.stdout
+    assert "Signed records with broken links: 1" in invalid.stdout
+    assert "invalid signatures: 1" in invalid.stdout
+    assert "malformed records: 1" in invalid.stdout
     assert log.read_bytes() == before
 
     log.rename(home / "original.jsonl")

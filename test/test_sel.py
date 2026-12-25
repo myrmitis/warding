@@ -4014,10 +4014,20 @@ from pathlib import Path
 from warding.sel import SecurityEvent, SecurityEventLog
 
 base, name, count = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+
+# Pause after the unlocked startup read, before construction can sample
+# the identity of a file that the parent has since advanced.
+read_tip = SecurityEventLog._read_last_hash
+def paused_read(self, path=None):
+    tip = read_tip(self, path)
+    SecurityEventLog._read_last_hash = read_tip
+    (base / f"ready-{name}").write_text("ok")
+    while not (base / "go").exists():
+        time.sleep(0.001)
+    return tip
+
+SecurityEventLog._read_last_hash = paused_read
 log = SecurityEventLog(base_dir=base, sync=True)
-(base / f"ready-{name}").write_text("ok")
-while not (base / "go").exists():
-    time.sleep(0.001)
 for i in range(count):
     log.log(
         SecurityEvent(
@@ -4061,6 +4071,7 @@ class TestCrossProcessChain:
             while not all((sel_dir / f"ready-p{n}").exists() for n in range(procs)):
                 assert time.monotonic() < deadline, "a child never became ready"
                 time.sleep(0.01)
+            _fill(seed, 3, start=1)  # advance the tip while all three starters are paused
             (sel_dir / "go").write_text("go")  # release them together
             assert [c.wait(timeout=120) for c in children] == [0] * procs
         finally:
@@ -4069,7 +4080,7 @@ class TestCrossProcessChain:
                     c.kill()
 
         verified = SecurityEventLog(base_dir=sel_dir, sync=True).verify_integrity(detailed=True)
-        assert verified.total == 1 + procs * per_proc, "an append was dropped"
+        assert verified.total == 4 + procs * per_proc, "an append was dropped"
         assert verified.valid == verified.total, (
             f"{verified.total - verified.valid} records broke the chain"
         )
