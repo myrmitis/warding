@@ -60,6 +60,11 @@ from warding.providers.cleanup import _is_safe_path
 logger = logging.getLogger(__name__)
 
 
+def _is_task_worktree(work_dir: Path) -> bool:
+    """TaskRunner checkpoints this whole checkout; runtime preferences are not project edits."""
+    return work_dir.parent.name == ".warding-work" and (work_dir / ".git").is_file()
+
+
 def _write_cli_overlay(work_dir: Path, model: str, effort: str) -> None:
     """Write a workspace cli.json overlay so kiro-cli applies effort at spawn.
 
@@ -75,6 +80,8 @@ def _write_cli_overlay(work_dir: Path, model: str, effort: str) -> None:
 
         {"chat.modelDefaults": {"<model>": {"<key>": {"effort": "<level>"}}}}
     """
+    if _is_task_worktree(work_dir):
+        return
     settings_dir = work_dir / ".kiro" / "settings"
     settings_dir.mkdir(parents=True, exist_ok=True)
     cli_json = settings_dir / "cli.json"
@@ -172,6 +179,8 @@ def _write_tool_search_overlay(
     (e.g. ``"chat.modelDefaults"``), so the Tool Search keys are written flat to
     match.
     """
+    if _is_task_worktree(work_dir):
+        return
     settings_dir = work_dir / ".kiro" / "settings"
     settings_dir.mkdir(parents=True, exist_ok=True)
     cli_json = settings_dir / "cli.json"
@@ -199,6 +208,8 @@ def _clear_cli_overlay_effort(work_dir: Path, model: str) -> None:
     Merge-safe: leaves other models' settings intact and drops now-empty
     containers. No-op when the file or entry is absent.
     """
+    if _is_task_worktree(work_dir):
+        return
     cli_json = work_dir / ".kiro" / "settings" / "cli.json"
     if not cli_json.exists():
         return
@@ -962,7 +973,7 @@ class AcpProvider(LLMProvider):
         the model is not effort-capable or no level resolves. Called before
         every (re)spawn so resume/restart keeps the same level.
         """
-        if self.is_claude_backend:
+        if not self.is_acp_runtime_backend:
             return
         model = self._client._model
         level = self._resolve_effort()
@@ -981,7 +992,7 @@ class AcpProvider(LLMProvider):
         when no toggle value was supplied (``self._tool_search is None``).
         Called before every (re)spawn so resume/restart keeps the same setting.
         """
-        if self.is_claude_backend or self._tool_search is None:
+        if not self.is_acp_runtime_backend or self._tool_search is None:
             return
         try:
             _write_tool_search_overlay(
@@ -1157,7 +1168,8 @@ class AcpProvider(LLMProvider):
             return True
         # No default to push live — clear the overlay and let the caller reset
         # so kiro respawns at the model's built-in default.
-        _clear_cli_overlay_effort(self._client._work_dir, model)
+        if self.is_acp_runtime_backend:
+            _clear_cli_overlay_effort(self._client._work_dir, model)
         logger.info("ACP effort cleared (kiro); session reset needed for built-in default")
         return False
 
@@ -1252,6 +1264,7 @@ class AcpProvider(LLMProvider):
             server_name=e.server_name,
             oauth_url=e.oauth_url,
             subagents=e.subagents,
+            todo=e.todo,
             runtime_global=e.runtime_global,
             sub_session_id=e.sub_session_id,
             is_shell=e.is_shell,

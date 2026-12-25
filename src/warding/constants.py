@@ -261,7 +261,7 @@ PRODUCT_NAME = "Warding"
 
 # The one-line tagline printed under the wordmark. One definition so the CLI
 # banner, the setup wizard and the packaged docs cannot drift apart.
-TAGLINE = "The lamp stays on. The rules stay shut."
+TAGLINE = "Switch agents. Keep your place."
 
 # User-facing CLI binary. `warding` is a silent alias that dispatches to the
 # same entry point; prints, usage, and help name `warding`.

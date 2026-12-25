@@ -413,9 +413,7 @@ usual order and the harness reports its own failure on the turn. After the file
 write the handler calls `SessionManager.refresh_defaults()` (best effort: a failed
 rebuild is logged and the next cold start retries, see
 [session.md](session.md#harness-changes-on-disk)), so the models list and the
-warm pool follow at once and no restart is needed. After a successful save the
-dashboard refetches `['routing', 'harnesses']` and `['available-models']`, so a
-model picker never keeps the previous harness's list.
+warm pool follow at once and no restart is needed.
 
 **What changes, and what does not.** The setting applies to NEW chats. A chat
 that is open keeps the harness its process runs (an ACP session cannot be moved
@@ -473,7 +471,7 @@ assume kiro-cli reads it:
 | Surface | kiro-cli / KAS | Any other agent |
 |---|---|---|
 | Regenerate, edit-resend, rewind, `/v1/chat/completions` | Kiro prerequisite gate | `verified_connection` (5 min, 45 s budget); 503 `harness_not_connected` unless `connected` |
-| `/api/models` | `kiro-cli --list-models` | that agent's advertised models: newest live session, else last probe; `auto` first; 503 `harness_models_pending` while neither exists; 503 `auth_required` (with `harness`, `agent`, `login`) when no current list exists and the last start was refused for want of a sign-in (a resident session's list counts only if the session started after that refusal) |
+| `/api/models` | `kiro-cli --list-models` | that agent's advertised models: session or probe; `auto` first; 503 `harness_models_pending` while neither exists; 503 `auth_required` (with `harness`, `agent`, `login`) when no current list exists and the last start was refused for want of a sign-in (a resident session's list counts only if the session started after that refusal) |
 | `/api/sessions/usage` | Kiro credit scrape | `{"available": false, "reason": "harness_not_kiro"}` (pill hidden) |
 | Task runner steps | shared `AcpRuntime` | one dedicated provider per step on the configured agent |
 | Background one-liners | `_bg` runtime session | provider-backed `_ProviderBgSession` |

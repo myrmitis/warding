@@ -5,6 +5,7 @@
   },
   "agent": {
     "approval_mode": "auto",
+    "acp_backend": "kiro",
     "streaming": true,
     "bot_name": "warding",
     "default_agent": "warding",

@@ -156,7 +156,7 @@ export interface UpdateCheckResult {
 
 export interface SystemData {
   hostname: string; os: string; arch: string; cpu_count: number
-  load_1m: number; load_5m: number; load_15m: number
+  load_1m?: number; load_5m?: number; load_15m?: number
   /**
    * Probe-derived metrics are OPTIONAL by construction. The server assembles
    * `/api/system` key-by-key under a per-probe `try/except: pass`, seeded from
@@ -174,7 +174,7 @@ export interface SystemData {
   /** Live resident set size. `proc_mem_peak_mb` is the high-water mark since
    *  the gateway started, so it never falls; do not render it as live memory. */
   proc_mem_mb: number; proc_mem_peak_mb?: number; proc_cpu_pct: number
-  child_processes: number; thread_count: number
+  child_processes?: number; thread_count: number
   mcp_processes?: { sandbox: number; kiro_cli: number }
   mcp_total?: number
   ollama_running?: boolean; ollama_pid?: number; ollama_mem_mb?: number; ollama_remote?: boolean
@@ -685,7 +685,24 @@ export interface ConfiguredChannelTarget {
   unavailable_reason: string
 }
 
+export type HandoffPhase = 'startup' | 'writing' | 'approval' | 'checking' | 'review'
+
+export type HandoffClock = {
+  phase: HandoffPhase | null
+  elapsed_ms: number
+  durations_ms: Partial<Record<HandoffPhase, number>>
+}
+
+export type HandoffReading = HandoffClock & {
+  approval_ms?: number | null
+  retry_revision?: string | null
+  writer_failed?: boolean
+  login?: string
+}
+
 export interface ChatSlot {
+  review_status?: string
+  review_handoff?: HandoffReading | null
   key: string; title?: string; messages: number; running: boolean; stopping?: boolean; pending_approval?: boolean; created?: string; last_ts?: string; last_turn_ts?: string; last_message?: string; agent?: string; model?: string; reasoning_effort?: string; mode?: string; surface?: string; workspace?: string; trust?: boolean; trust_reads?: boolean; folder_id?: string; pinned?: boolean; tags?: string[]; links?: SessionLink[]; slack_linked?: boolean; slack_channel?: string; slack_thread_ts?: string; harness?: { id: string; label: string } | null; color_index?: number | null; color_hex?: string | null; memory_mode?: 'persistent' | 'incognito' | 'temporary'; clean_mode?: boolean; project?: string; forked_from?: string | null; source_links?: { provider: 'github' | 'gitlab' | 'jira'; number: number; url: string; repo?: string; ci?: 'running' | 'passed' | 'failed' | null; state?: 'open' | 'draft' | 'merged' | 'closed'; mergeable?: string; mergeStateStatus?: string; kind?: 'change' | 'issue' }[]; source_links_total?: number
   /** Provenance bucket from the backend `SlotOrigin` ("user" | "app" | "cron"
    * | "system"; absent/"" for untagged background slots). An imported Slack
@@ -994,6 +1011,7 @@ export interface SessionInfo {
 }
 
 export interface TaskDetail {
+  checkpoint_base?: string; checkpoint_head?: string
   index: number; title: string; description: string; status: string; error: string; result: string; attempts: number
   depends_on: number[]; requires_approval: boolean; force_approval?: boolean; task_type?: string
   created_at?: number; started_at?: number; finished_at?: number

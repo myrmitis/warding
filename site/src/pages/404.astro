@@ -13,7 +13,7 @@ const rec = new SvgRecorder();
 draw(state, rec, { S: 2, textScale: 1, hour: 2, minute: 14, noText: true }, 8);
 const frame = rec.toSvgGroup();
 ---
-<BaseLayout title="Page not found — Warding" description="That page is not on this floor. The lamp is on; the page is not. Head back to the night office." register="night" ogSlug="404" noindex bodyClass="page-404">
+<BaseLayout title="Page not found — Warding" description="This Warding page is missing. Head to the homepage or get the Mac beta and first chat guide." register="night" ogSlug="404" noindex bodyClass="page-404">
   <div class="vault">
     <section class="wrap lost">
       <svg class="lost-frame" viewBox="0 0 880 600" role="img" aria-label="An empty pixel-art night office with one lit window and a single sprite standing at the door">
@@ -24,12 +24,12 @@ const frame = rec.toSvgGroup();
         <rect x="33" y="256" width="2" height="2" fill="#B3301A" />
         <rect x="31" y="259" width="7" height="1" fill="#1A1814" />
       </svg>
-      <p class="eyebrow">404 · 02:14 your time</p>
-      <h1>That page is not on this floor.</h1>
-      <p class="lead">The lamp is on. The page is not. Try the desk you came from, or start at the door.</p>
+      <p class="eyebrow">404</p>
+      <h1>Page not found.</h1>
+      <p class="lead">The link may be out of date. You can still get the free Mac beta.</p>
       <div class="lost-ctas">
-        <LinkButton href="/">Back to the night office</LinkButton>
-        <a href="/security/">The rules it can't open</a>
+        <LinkButton href="/">Back to Warding</LinkButton>
+        <a href="/quickstart/">Mac download and setup</a>
       </div>
     </section>
   </div>

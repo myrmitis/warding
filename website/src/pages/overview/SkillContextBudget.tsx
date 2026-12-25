@@ -1,3 +1,4 @@
+import { skillKeyLabel } from '../../lib/skillLabels'
 import { useState } from 'react'
 import { Trans } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -284,9 +285,9 @@ function BudgetRow({
           {displayName(row.name)}
         </div>
         <div className="text-[10.5px] text-muted font-mono truncate">
-          {row.key}
+          {skillKeyLabel(row.key)}
           {row.folded_from && row.folded_from.length > 0 && (
-            <span className="text-muted"> + {row.folded_from.join(', ')} {i18nT('pages.overview.skillsTab.budget_renamed')}</span>
+            <span className="text-muted"> + {row.folded_from.map(skillKeyLabel).join(', ')} {i18nT('pages.overview.skillsTab.budget_renamed')}</span>
           )}
         </div>
       </div>

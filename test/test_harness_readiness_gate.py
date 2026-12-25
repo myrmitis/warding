@@ -227,6 +227,33 @@ async def test_models_come_from_the_live_agent_session() -> None:
 
 
 @pytest.mark.asyncio
+async def test_chat_models_stay_on_the_recorded_harness_when_the_default_changes() -> None:
+    providers = [
+        _live_provider("codex", [{"modelId": "gpt-x"}]),
+        _live_provider("claude", [{"modelId": "opus"}]),
+    ]
+    request = _request("claude", providers)
+    for query, expected in [({"harness": "codex"}, "gpt-x"), ({}, "opus")]:
+        request.query = query
+        response = await agents.api_models(request)
+        assert response.status == 200
+        assert [row["model_name"] for row in json.loads(response.text)] == ["auto", expected]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "harness, status", [("kiro", 503), ("auto", 400), ("unknown", 400), ("", 400)]
+)
+async def test_explicit_model_harness_keeps_its_own_gate(harness: str, status: int) -> None:
+    request = _request("codex", [_live_provider("codex", [{"modelId": "gpt-x"}])])
+    request.query = {"harness": harness}
+    with patch(_RESOLVE_TARGET, AsyncMock()) as resolve:
+        response = await agents.api_models(request)
+    assert response.status == status
+    resolve.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_models_fall_back_to_the_last_probe() -> None:
     _record_probe(
         ACP_BACKEND_OPENCODE,

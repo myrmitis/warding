@@ -44,7 +44,7 @@ import { gcOrphanedStorage } from './utils/storageGc'
 import { isMetricNumber, metricNumber } from './utils/metrics'
 import { Rocket, Bell, Code, RefreshCw, Package, Loader2, Download, Hammer, XCircle, Check, AlertTriangle, CheckCircle, X, AudioWaveform, ChevronUp, MoreHorizontal, Coins, ArrowLeftToLine, LayoutGrid, Fullscreen, SquareTerminal, Bot, Search as SearchIcon } from 'lucide-react'
 import { GithubIcon } from './components/BrandIcon'
-import { Toggle } from './components/ui'
+import { Btn, Toggle } from './components/ui'
 import OnboardingFlow from './components/OnboardingFlow'
 import AgentImportFlow from './components/AgentImportFlow'
 import PrivacyChapter from './components/PrivacyChapter'
@@ -111,6 +111,7 @@ import { useKeyboardShortcuts, IS_MAC } from './hooks/useKeyboardShortcuts'
 import { useInstanceShortcuts } from './hooks/useInstanceShortcuts'
 import { useCommandPalette } from './hooks/useCommandPalette'
 import { useProvider } from './providers/context'
+import { cachedChatModels } from './hooks/useAvailableModels'
 import { useAgents } from './hooks/useAgents'
 import ShortcutsModal from './components/ShortcutsModal'
 import QuickSearchSurface from './components/QuickSearchSurface'
@@ -122,7 +123,8 @@ import WindowsTitlebarMenu from './components/WindowsTitlebarMenu'
 import { i18nT } from './i18n/t'
 import { appNavTarget } from './appNav'
 import { resolveSlotOverlays, type SlotOwners } from './apps/overlaySlots'
-import { fmtCompact, fmtPercent } from './i18n/format'
+import './studio.css'
+import { fmtCompact, fmtNumber, fmtPercent } from './i18n/format'
 
 // Lazy on purpose: the update-found popup (its policy module, Trans runtime
 // wiring, and mutation plumbing) is dead weight for every session without an
@@ -214,6 +216,7 @@ export const memColorClass = metricColor
  * makes the compiler check the guards.
  */
 type SysMetricsFrame = {
+  load?: number
   memUsed?: number
   memTotal?: number
   cpuPct?: number
@@ -234,9 +237,9 @@ type SysMetricsFrame = {
  */
 function readMetricsFrame(raw: SysMetricsFrame) {
   return {
-    cpuValid: isMetricNumber(raw.cpuPct),
-    memValid: isMetricNumber(raw.memUsed) && isMetricNumber(raw.memTotal) && raw.memTotal > 0,
-    dskValid: isMetricNumber(raw.diskTotal) && isMetricNumber(raw.diskFree) && raw.diskTotal > 0,
+    cpuValid: isMetricNumber(raw.cpuPct) && raw.cpuPct >= 0 && raw.cpuPct <= 100,
+    memValid: isMetricNumber(raw.memUsed) && isMetricNumber(raw.memTotal) && raw.memTotal > 0 && raw.memUsed >= 0 && raw.memUsed <= raw.memTotal,
+    dskValid: isMetricNumber(raw.diskTotal) && isMetricNumber(raw.diskFree) && raw.diskTotal > 0 && raw.diskFree >= 0 && raw.diskFree <= raw.diskTotal,
     m: {
       cpuPct: metricNumber(raw.cpuPct),
       memUsed: metricNumber(raw.memUsed),
@@ -1171,7 +1174,7 @@ export default function App() {
   }, [colorTheme]) // eslint-disable-line react-hooks/exhaustive-deps
   useRumPageView()
   useNotificationSound()
-  const [navCollapsed, setNavCollapsed] = useState(() => localStorage.getItem('mc-nav') === '1')
+  const [navCollapsed, setNavCollapsed] = useState(() => (localStorage.getItem('mc-nav') ?? (isMacElectron ? '1' : '0')) === '1')
   const navCollapsedRef = useRef(navCollapsed)
   navCollapsedRef.current = navCollapsed
   // Preview expand mode from the Web Preview tab collapses the left nav
@@ -1669,6 +1672,25 @@ export default function App() {
       dispatch(setAgentSwitchNotice(agentSwitchFailureMessage(error)))
     }
   }, [dispatch])
+  const cycleModel = async (direction: 1 | -1) => {
+    const { chat: { activeSlot }, dashboard: { slots } } = store.getState()
+    if (!activeSlot) return
+    const slot = slots.find(s => s.key === activeSlot)
+    const models = cachedChatModels(queryClient, provider.id, slot?.harness?.id)
+    if (!models?.length) return
+    // Step from the pending choice so rapid presses advance before the store settles.
+    const base = pendingSlotSwitch('model', activeSlot) || slot?.model
+    const index = models.findIndex(m => m.name === base)
+    const next = direction === 1 ? (index + 1) % models.length : index <= 0 ? models.length - 1 : index - 1
+    const name = models[next].name
+    try {
+      await performSlotSwitch('model', activeSlot, name,
+        async () => (await api.chatSlotModel(activeSlot, name))?.model ?? name,
+        value => store.dispatch(updateSlot({ key: activeSlot, model: value })))
+    } catch (error) {
+      store.dispatch(setAgentSwitchNotice(agentSwitchFailureMessage(error)))
+    }
+  }
   useKeyboardShortcuts({ onToggleShortcutsModal: toggleShortcutsModal, onNewChat: () => newChatMutation.mutate(), disabled: shortcutsOpen,
     onToggleFocusMode: toggleFocusMode,
     onCycleAgent: () => {
@@ -1764,63 +1786,8 @@ export default function App() {
       const prev = APPROVAL_MODE_LEVELS[(idx - 1 + APPROVAL_MODE_LEVELS.length) % APPROVAL_MODE_LEVELS.length]
       store.dispatch(changeApprovalMode({ mode: prev, slot: activeSlot }))
     },
-    onCycleModel: async () => {
-      const activeSlot = store.getState().chat.activeSlot
-      if (!activeSlot) return
-      const models = queryClient.getQueryData<{ name: string }[]>(['available-models', provider.id])
-      if (!models || models.length === 0) return
-      const slots = store.getState().dashboard.slots
-      const currentSlot = slots.find((s: { key: string }) => s.key === activeSlot)
-      // Step from the newest IN-FLIGHT target when one exists: each press of a
-      // burst must advance one step even though the store base has not
-      // settled yet — recomputing from the store made a rapid triple-press
-      // send the same "next" three times and land one step ahead.
-      const base = pendingSlotSwitch('model', activeSlot) || currentSlot?.model || ''
-      const idx = base ? models.findIndex(m => m.name === base) : -1
-      const nextIdx = (idx + 1) % models.length
-      const name = models[nextIdx].name
-      // Same protocol as ChatPage.switchModel: without the store
-      // write a dead websocket wedges the cycle on one step; the shared
-      // per-slot registry means neither the other cycle direction, the
-      // dropdown, nor another slot's press can interleave stale.
-      try {
-        await performSlotSwitch('model', activeSlot, name,
-          async () => {
-            const r = await api.chatSlotModel(activeSlot, name)
-            return r?.model ?? name
-          },
-          (value) => store.dispatch(updateSlot({ key: activeSlot, model: value })))
-      } catch (e) {
-        store.dispatch(setAgentSwitchNotice(agentSwitchFailureMessage(e)))
-        // eslint-disable-next-line no-console -- failure diagnostic; the notice above already told the user
-        console.error('onCycleModel failed', e)
-      }
-    },
-    onCyclePrevModel: async () => {
-      const activeSlot = store.getState().chat.activeSlot
-      if (!activeSlot) return
-      const models = queryClient.getQueryData<{ name: string }[]>(['available-models', provider.id])
-      if (!models || models.length === 0) return
-      const slots = store.getState().dashboard.slots
-      const currentSlot = slots.find((s: { key: string }) => s.key === activeSlot)
-      // See onCycleModel above.
-      const base = pendingSlotSwitch('model', activeSlot) || currentSlot?.model || ''
-      const idx = base ? models.findIndex(m => m.name === base) : -1
-      const prevIdx = idx <= 0 ? models.length - 1 : idx - 1
-      const name = models[prevIdx].name
-      try {
-        await performSlotSwitch('model', activeSlot, name,
-          async () => {
-            const r = await api.chatSlotModel(activeSlot, name)
-            return r?.model ?? name
-          },
-          (value) => store.dispatch(updateSlot({ key: activeSlot, model: value })))
-      } catch (e) {
-        store.dispatch(setAgentSwitchNotice(agentSwitchFailureMessage(e)))
-        // eslint-disable-next-line no-console -- failure diagnostic; the notice above already told the user
-        console.error('onCyclePrevModel failed', e)
-      }
-    },
+    onCycleModel: () => cycleModel(1),
+    onCyclePrevModel: () => cycleModel(-1),
     // Panel toggles. The sidebar lives here in App; the session list and the
     // activity panel live on the chat page and already listen for these window
     // events (their in-header buttons dispatch the same ones).
@@ -1960,16 +1927,25 @@ export default function App() {
   // separate strip inset to relay to Electron — positionTrafficLights centers on
   // the header height directly. Remote panes get their own inset via `macInset`.
   const macInset = isMacElectron && !macFullscreen
-  const { data: sysMetrics, isError: sysMetricsError, dataUpdatedAt: sysMetricsUpdatedAt } = useQuery({ queryKey: ['system-metrics'], queryFn: () => api.system().then((d): SysMetricsFrame => ({ memUsed: d.mem_used_gb, memTotal: d.mem_total_gb, cpuPct: d.cpu_pct, diskTotal: d.disk_total_gb, diskFree: d.disk_free_gb, posture: d.resource_posture as 'ample' | 'tight' | 'critical' | 'unknown' | undefined, availableGb: d.resource_available_gb as number | undefined, subagentCap: d.subagent_cap as number | undefined })), refetchInterval: metricsOpen ? 30_000 : 60_000, enabled: true })
-  // Tick every 10s while widget is open so `sysMetricsStale` re-evaluates even when the query stops refetching (backgrounded tab, network drop).
+  const liveMetrics = !capsuleCollapsed && (metricsOpen || isMobile)
+  const { data: sysMetrics, isError: sysMetricsError, dataUpdatedAt: sysMetricsUpdatedAt, refetch: refreshMetrics } = useQuery({
+    queryKey: ['system-metrics'],
+    queryFn: () => api.system().then((d): SysMetricsFrame => ({
+      memUsed: d.mem_used_gb, memTotal: d.mem_total_gb, cpuPct: d.cpu_pct,
+      diskTotal: d.disk_total_gb, diskFree: d.disk_free_gb, load: d.load_1m,
+      posture: d.resource_posture, availableGb: d.resource_available_gb, subagentCap: d.subagent_cap,
+    })),
+    refetchInterval: liveMetrics ? 2500 : 30_000,
+    retry: false,
+  })
   const [, setStaleTick] = useState(0)
   useEffect(() => {
-    if (!metricsOpen) return
-    const id = setInterval(() => setStaleTick(t => t + 1), 10_000)
+    if (liveMetrics) void refreshMetrics({ cancelRefetch: false })
+    const id = setInterval(() => setStaleTick(t => t + 1), liveMetrics ? 2500 : 30_000)
     return () => clearInterval(id)
-  }, [metricsOpen])
-  // Consider metrics stale if last successful fetch was > 90s ago (3x the 30s poll interval) while the widget is open.
-  const sysMetricsStale = metricsOpen && (sysMetricsError || (sysMetricsUpdatedAt > 0 && Date.now() - sysMetricsUpdatedAt > 90_000))
+  }, [liveMetrics, refreshMetrics])
+  const sysMetricsStale = sysMetricsError ||
+    (sysMetricsUpdatedAt > 0 && Date.now() - sysMetricsUpdatedAt > (liveMetrics ? 9000 : 65_000))
 
   // Listen for dev mode changes from Settings > Developer
   useEffect(() => {
@@ -2180,14 +2156,17 @@ export default function App() {
   // hard target to keep the pointer inside — it puts itself away the moment you
   // drift off it. `navCollapsed` still holds the preference, so leaving focus mode
   // restores whatever the user had.
+  const activePath = location.pathname
+  const isChat = activePath === '/chat' || activePath.startsWith('/chat/') || activePath === '/'
   const effectiveCollapsed = navCollapsed && !isMobile && !focusActive
+  const deskIndex = isChat && effectiveCollapsed
   // Publish the rail track so consumers outside the shell can size against the
   // space actually left for content — ChatPage's activity panel decides
   // beside-vs-fill from it. Kept in sync with the gridTemplateColumns value
   // below; railWidthFor is the single source for both.
   useEffect(() => {
-    setRailWidth(focusActive ? 0 : railWidthFor({ isMobile, collapsed: effectiveCollapsed }))
-  }, [isMobile, effectiveCollapsed, focusActive])
+    setRailWidth(focusActive || deskIndex ? 0 : railWidthFor({ isMobile, collapsed: effectiveCollapsed }))
+  }, [isMobile, effectiveCollapsed, focusActive, deskIndex])
   // The header's three grid tracks (see `.topbar` in index.css) size themselves:
   // the search width is a function of the window, the two side groups split the
   // remainder, and each group re-lays-out its own contents with a container
@@ -2195,8 +2174,6 @@ export default function App() {
   // addresses the header itself and the layout tests match the group classes, so
   // the two cluster refs this used to keep are gone with the measurement.
   const closeMobileNav = isMobile ? () => setMobileNavOpen(false) : undefined
-  const activePath = location.pathname
-  const isChat = activePath === '/chat' || activePath.startsWith('/chat/') || activePath === '/'
   // /webhooks is a full-height rail-and-detail shell (like /capabilities), so it
   // owns its own scrolling and must not sit inside <main>'s scroll container.
   const needsFixedHeight = isChat || activePath === '/settings' || activePath.startsWith('/settings/') || activePath === '/developer' || activePath === '/capabilities' || activePath === '/webhooks'
@@ -2267,6 +2244,8 @@ export default function App() {
       <div className="absolute inset-0" style={{ display: activeInstanceId === null ? 'block' : 'none' }}>
     <div
       data-testid="dashboard-shell"
+      data-workspace={isChat ? 'desk' : undefined}
+      data-index={deskIndex ? 'folded' : undefined}
       className={`relative z-[1] h-full grid ${shellEntered ? '' : 'animate-rise'} overflow-hidden bg-bg p-safe ${isMacElectron ? `mac-electron ${macFullscreen ? 'mac-fullscreen' : ''}` : ''} ${isWinElectron ? 'win-electron' : ''} ${isLinuxFramelessElectron ? 'linux-electron' : ''} ${isMobile ? 'grid-cols-[minmax(0,1fr)] grid-rows-[42px_minmax(0,1fr)]' : bottomDock ? 'grid-rows-[42px_minmax(0,1fr)_auto]' : 'grid-rows-[42px_minmax(0,1fr)]'}`}
       // Retire the entrance animation once it has played, so re-showing this
       // pane cannot replay it. Guarded on BOTH the keyframe name and the event
@@ -2280,8 +2259,8 @@ export default function App() {
         gridTemplateAreas: isMobile ? '"topbar" "content"' : bottomDock ? '"topbar topbar" "nav content" "nav actbar"' : '"topbar topbar topbar" "nav content actbar"',
         ...(!isMobile && {
           gridTemplateColumns: bottomDock
-            ? `${focusActive ? 0 : railWidthFor({ isMobile, collapsed: effectiveCollapsed })}px minmax(0,1fr)`
-            : `${focusActive ? 0 : railWidthFor({ isMobile, collapsed: effectiveCollapsed })}px minmax(0,1fr) auto`,
+            ? `${focusActive || deskIndex ? 0 : railWidthFor({ isMobile, collapsed: effectiveCollapsed })}px minmax(0,1fr)`
+            : `${focusActive || deskIndex ? 0 : railWidthFor({ isMobile, collapsed: effectiveCollapsed })}px minmax(0,1fr) auto`,
           // Transition fires only when the template string itself changes (the
           // collapse toggle) — content-driven resizes of the auto track (e.g.
           // the Activity panel opening) don't alter the value, so keeping this
@@ -2412,6 +2391,15 @@ export default function App() {
                   for the tap target. `narrowFirstBaseline.test.ts` re-derives that sum. */}
               <img src={avatar} alt="" aria-hidden="true" className="w-6 h-6 rounded-md shrink-0 object-contain transition-transform duration-300 group-hover:rotate-[-8deg]" />
             </button>
+          )}
+          {deskIndex && (
+            <nav className="studio-index" aria-label={i18nT('app.main_navigation')}>
+              <Btn type="button" onClick={toggleNav} aria-label={i18nT('app.expand_sidebar')} aria-expanded={false} title={i18nT('app.main_navigation')}>
+                <img src={avatar} alt="" />
+                <span>{botName}</span>
+                <LayoutGrid className="lucide-inline" aria-hidden="true" />
+              </Btn>
+            </nav>
           )}
           <InstanceTabBar variant="inline" />
         </div>
@@ -2560,7 +2548,7 @@ export default function App() {
               </button>
             )
             // Resource pressure indicator — always visible when tight/critical
-            if (sysMetrics?.posture && sysMetrics.posture !== 'ample' && sysMetrics.posture !== 'unknown') {
+            if (!sysMetricsStale && sysMetrics?.posture && sysMetrics.posture !== 'ample' && sysMetrics.posture !== 'unknown') {
               segments.push(
                 <span
                   key="resource-health"
@@ -2579,8 +2567,15 @@ export default function App() {
             if (!isMobile) {
               if (!metricsOpen) {
                 segments.push(<button key="metrics" className={`${seg} text-muted hover:text-text`} onClick={() => { setMetricsOpen(true); safeSetItem('mc-topbar-metrics', '1') }} title={i18nT('app.system_metrics')} aria-label={i18nT('app.system_metrics')} aria-pressed={false}><AudioWaveform size={12} /></button>)
-              } else if (!sysMetrics) {
-                if (sysMetricsError) segments.push(<button key="metrics" className={`${seg} text-danger text-[11px]`} title={i18nT('app.click_to_hide')} onClick={() => { setMetricsOpen(false); safeSetItem('mc-topbar-metrics', '0') }}><AudioWaveform size={11} /> {i18nT('app.metrics_unavailable')}</button>)
+              } else if (!sysMetrics || sysMetricsStale) {
+                if (sysMetricsStale) {
+                  const failed = sysMetrics && sysMetricsError
+                  const hint = failed ? i18nT('app.metrics_are_stale_latest_fetch_failed') : i18nT('app.metrics_unavailable')
+                  segments.push(<button key="metrics" className={`${seg} text-danger text-[11px]`} title={`${hint} — ${i18nT('app.click_to_hide')}`} onClick={() => { setMetricsOpen(false); safeSetItem('mc-topbar-metrics', '0') }}>
+                    <AudioWaveform size={11} /> {i18nT('app.metrics_unavailable')}
+                    {failed && <span className="sr-only">{i18nT('app.stale_fetch_failing')}</span>}
+                  </button>)
+                }
               } else {
                 // Validity is decided on the RAW frame; formatting happens on a
                 // sanitized copy. A `memTotal > 0` check says nothing about
@@ -2591,7 +2586,7 @@ export default function App() {
                 const memPct = memValid ? m.memUsed / m.memTotal : 0
                 const dskUsed = m.diskTotal - m.diskFree
                 const dskPct = dskValid ? dskUsed / m.diskTotal : 0
-                const staleTitle = sysMetricsStale ? ` ${i18nT('app.stale_fetch_failing')}` : ''
+                const load = isMetricNumber(sysMetrics.load) && sysMetrics.load >= 0 ? fmtNumber(sysMetrics.load, { maximumFractionDigits: 2 }) : null
                 // The container query can collapse this button to a bare icon, and
                 // the per-value tooltips ride on the spans it hides — so the
                 // readings have to live on the BUTTON's own title or they become
@@ -2603,9 +2598,12 @@ export default function App() {
                   `${i18nT('app.cpu')} ${fmtPercent(cpuValid ? m.cpuPct / 100 : NaN)}`,
                   `${i18nT('app.mem')} ${fmtPercent(memValid ? memPct : NaN)}`,
                   `${i18nT('app.dsk')} ${fmtPercent(dskValid ? dskPct : NaN)}`,
+                  ...(memValid ? [i18nT('studio.memory', { used: fmtNumber(m.memUsed), total: fmtNumber(m.memTotal) })] : []),
+                  ...(dskValid ? [i18nT('studio.disk', { free: fmtNumber(m.diskFree), total: fmtNumber(m.diskTotal) })] : []),
+                  ...(load !== null ? [i18nT('pages.performanceTab.load_1m') + ' ' + load] : []),
                 ].join(' · ')
-                const metricsHint = sysMetricsStale ? i18nT('app.metrics_are_stale_latest_fetch_failed') : i18nT('app.click_to_hide')
-                segments.push(<button key="metrics" className={`${seg} gap-2 text-[11px] font-mono ${sysMetricsStale ? 'opacity-60' : ''}`} title={`${readings} — ${metricsHint}`} aria-pressed={true} onClick={() => { setMetricsOpen(false); safeSetItem('mc-topbar-metrics', '0') }}>
+                const metricsHint = i18nT('app.click_to_hide')
+                segments.push(<button key="metrics" className={`${seg} gap-2 text-[11px] font-mono`} title={`${readings} — ${metricsHint}`} aria-pressed={true} onClick={() => { setMetricsOpen(false); safeSetItem('mc-topbar-metrics', '0') }}>
                   {/* Both forms are rendered and the container query picks one:
                       the rung has to fire on the GROUP's width, which no JS
                       branch here can see. Collapsing to the icon (rather than
@@ -2622,10 +2620,17 @@ export default function App() {
                       change while still writing the preference. `aria-pressed`
                       carries the same distinction to assistive tech. */}
                   <AudioWaveform size={12} className="tb-narrow-only text-accent" />
-                  <span className="tb-drop-metrics flex items-center gap-2">
-                  <span className={cpuValid ? metricColor(m.cpuPct / 100) : 'text-muted'} title={cpuValid ? `CPU: ${m.cpuPct.toFixed(0)}%${staleTitle}` : i18nT('app.cpu_unavailable')}>{i18nT('app.cpu')} {cpuValid ? `${m.cpuPct.toFixed(0)}%` : '—'}</span>
-                  <span className={memValid ? metricColor(memPct) : 'text-muted'} title={memValid ? `Memory: ${m.memUsed.toFixed(1)}/${m.memTotal.toFixed(1)} GB${staleTitle}` : i18nT('app.memory_unavailable')}>{i18nT('app.mem')} {memValid ? `${(memPct * 100).toFixed(0)}%` : '—'}</span>
-                  <span className={dskValid ? metricColor(dskPct) : 'text-muted'} title={dskValid ? `Disk: ${dskUsed.toFixed(0)}/${m.diskTotal.toFixed(0)} GB${staleTitle}` : i18nT('app.disk_unavailable')}>{i18nT('app.dsk')} {dskValid ? `${(dskPct * 100).toFixed(0)}%` : '—'}</span>
+                  <span className="tb-drop-metrics desk-readings flex items-center gap-2">
+                  <span title={cpuValid ? i18nT('app.cpu') + ': ' + fmtPercent(m.cpuPct / 100, { maximumFractionDigits: 1 }) : i18nT('app.cpu_unavailable')}>{i18nT('app.cpu')} {fmtPercent(cpuValid ? m.cpuPct / 100 : NaN, { maximumFractionDigits: 1 })}</span>
+                  <span title={memValid ? i18nT('studio.memory', { used: fmtNumber(m.memUsed), total: fmtNumber(m.memTotal) }) : i18nT('app.memory_unavailable')}>
+                    <span className={memValid ? 'sr-only' : undefined}>{i18nT('app.mem')} {fmtPercent(memValid ? memPct : NaN)}</span>
+                    {memValid && <span>{i18nT('app.mem')} {i18nT('studio.capacity', { value: fmtNumber(m.memUsed) + '/' + fmtNumber(m.memTotal) })}</span>}
+                  </span>
+                  <span title={dskValid ? i18nT('studio.disk', { free: fmtNumber(m.diskFree), total: fmtNumber(m.diskTotal) }) : i18nT('app.disk_unavailable')}>
+                    <span className={dskValid ? 'sr-only' : undefined}>{i18nT('app.dsk')} {fmtPercent(dskValid ? dskPct : NaN)}</span>
+                    {dskValid && <span>{i18nT('app.dsk')} {i18nT('studio.free', { value: fmtNumber(m.diskFree) })}</span>}
+                  </span>
+                  {load !== null && <span className="studio-load" title={i18nT('studio.loadHint')}>{i18nT('studio.load')} {load}</span>}
                   </span>
                 </button>)
               }
@@ -2633,7 +2638,7 @@ export default function App() {
             // Mobile: show metrics as a passive readout (not a button) when the
             // capsule is expanded and data is available. No independent toggle —
             // visibility is tied to the capsule expand/collapse state.
-            if (isMobile && sysMetrics) {
+            if (isMobile && sysMetrics && !sysMetricsStale) {
               // Same derivation as the desktop readout, from the one helper, so
               // the two cannot disagree about what a partial frame means.
               const { cpuValid, memValid, dskValid, m } = readMetricsFrame(sysMetrics)
@@ -2950,6 +2955,7 @@ export default function App() {
           sliding away). The desktop rail therefore unmounts instantly at
           the threshold; only the fixed-position drawer animates in/out. */}
       {(() => {
+        if (deskIndex) return null
         const navBody = (<>
         {/* Top-fixed: menu row + primary destinations + Apps section header.
             The sidebar toggle lives HERE (menu row), not in the topbar. */}

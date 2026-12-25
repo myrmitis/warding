@@ -5,6 +5,8 @@ This is the stable index for this owner-controlled repository. Existing source d
 | Topic | Canonical reference |
 | --- | --- |
 | README.md | [README.md](../README.md) |
+| Free Mac beta and warding.dev | [Site guide](../site/README.md) · [release](https://github.com/myrmitis/warding/releases/tag/macos-0.5.1-beta.2) · [qualification](https://github.com/myrmitis/warding/issues/27) |
+| Codex and Claude Code model discovery | [Refresh rules](system-specs/modules/harness-router.md) · [adapter resolution](system-specs/modules/acp-client.md) · [picker coverage](../website/playwright/composer-harness.spec.ts) |
 | PRODUCT.md | [PRODUCT.md](../PRODUCT.md) |
 | WORKING_BRIEF.md | [WORKING_BRIEF.md](../WORKING_BRIEF.md) |
 | ARCHITECTURE.md | [ARCHITECTURE.md](../ARCHITECTURE.md) |

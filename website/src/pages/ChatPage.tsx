@@ -1,8 +1,10 @@
+import { harnessDisplayLabel } from '../hooks/useChatHarness'
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useModelsAuthRequired, useModelsDegraded } from '../providers/modelListHealth'
+import { Workflow as DeliveryIcon } from 'lucide-react'
+import ReviewDesk, { PairBar } from '../components/ReviewDesk'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useImeGuard } from '../hooks/useImeGuard'
 import { useRailWidth } from '../hooks/useRailWidth'
@@ -23,7 +25,7 @@ import {
   switchSlot, createSlot, deleteSlot, fetchHistory, loadOlderMessages, isSupersededPagingRejection,
   appendMessage, appendSlotMessage, resumeFromHistory, forkSlot,
   setSlotRunning, startLocalTurn, syncSlotRunningFromServer, setPendingInput, setAgentSwitchNotice, resolveByApprovalId, clearPendingPermissions, cancelQueuedMessage, editQueuedMessage,
-  selectComposerBusy,
+  selectComposerBusy, selectSlotMessages,
   selectContinuable,
   selectSignInBlocked,
   selectTurnInterrupted,
@@ -50,7 +52,7 @@ import type { PlanStepInput } from '../api/client'
 import { useProvider } from '../providers'
 import { type AutoNudgeLoop } from '../components/AutoNudgePopover'
 import { fileReadUrl } from '../utils/fileReadUrl'
-import { safeSetItem, safeSetSessionItem } from '../utils/safeStorage'
+import { safeGetItem, safeSetItem, safeSetSessionItem } from '../utils/safeStorage'
 import { handleStopPress, isEscalationState } from '../utils/stopDebounce'
 import { EmptyState, Btn, Input } from '../components/ui'
 import { type FileChangeEntry } from '../components/FileChangeChips'
@@ -93,7 +95,7 @@ import {
 import WelcomeView from '../components/WelcomeView'
 import { usePanelTabs, openPanelView, clearInlineDraft, getInlineDraft, claimAppAutoOpen, useAnyLiveAppTab } from '../hooks/usePanelTabs'
 import { useFilteredDropdown } from '../hooks/useFilteredDropdown'
-import { useAvailableModels } from '../hooks/useAvailableModels'
+import { useModelList } from '../hooks/useAvailableModels'
 import { useListboxKeyboard } from '../hooks/useListboxKeyboard'
 import { useAgents } from '../hooks/useAgents'
 import AgentDropdownList, { DefaultAgentRow, ManageAgentsFooter } from '../components/AgentDropdownList'
@@ -102,7 +104,7 @@ import ProjectPicker from '../components/ProjectPicker'
 import InboundLinkChip from '../components/InboundLinkChip'
 import SessionActionsMenu from '../components/SessionActionsMenu'
 import {
-  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent,
 } from '../components/ui/dropdown-menu'
 import ModelEffortDropdown from '../components/ModelEffortDropdown'
@@ -188,7 +190,7 @@ import { focusComposerAfter, revealComposer } from './chat/composerFocus'
 import { useHoverIntent } from '../hooks/useHoverIntent'
 import { useKnowledgeFetch, extractKnowledgeQuery, expandKnowledgeBlock } from './chat/useKnowledgeFetch'
 import { KnowledgePicker } from './chat/KnowledgePicker'
-import { BookOpen, EyeOff, Loader, Pen, ChevronDown, ChevronRight, Plug, ArrowDown, MessageSquare, Sparkles, VenetianMask, Clock, Undo2, Columns2, ExternalLink, Paperclip, Folder, X } from 'lucide-react'
+import { BookOpen, Ellipsis, EyeOff, Loader, Pen, ChevronDown, ChevronRight, Plug, ArrowDown, MessageSquare, Sparkles, VenetianMask, Clock, Undo2, Columns2, ExternalLink, Paperclip, Folder, X } from 'lucide-react'
 import { PanelLeftSolid, PanelLeftLight, PanelRightSolid } from '../components/icons/panels'
 
 import InfoTip from '../components/InfoTip'
@@ -1068,9 +1070,12 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
   }, [])
 
   // Project is part of the roster's identity: re-pointing this slot at another
-  // project changes which project-scoped agents exist. Derived here rather than
-  // from `currentSlot`, which is computed further down the render body.
-  const activeSlotProject = slots.find(s => s.key === activeSlot)?.project || undefined
+  // project changes which project-scoped agents exist.
+  const currentSlot = slots.find(s => s.key === activeSlot)
+  const [pairFor, setPairFor] = useState('')
+  const [pairRefusal, setPairRefusal] = useState('')
+  const [reviewFor, setReviewFor] = useState('')
+  const activeSlotProject = currentSlot?.project || undefined
   const { agents: installedAgents, defaultAgent } = useAgents(refreshTrigger, activeSlot ?? undefined, activeSlotProject)
   const [defaultAgentFailed, setDefaultAgentFailed] = useState(false)
   // Promotes an agent to the global default. Set-only: clearing the default lives on
@@ -1088,7 +1093,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
   }, [dispatch])
   const { open: agentDropdown, setOpen: setAgentDropdown, filter: agentFilter, setFilter: setAgentFilter, dropdownRef: agentDropdownRef, inputRef: agentInputRef, filtered: filteredAgentsByName } = useFilteredDropdown(installedAgents)
   const filteredAgents = filteredAgentsByName
-  const availableModels = useAvailableModels()
+  const { harness: modelHarness, models: availableModels, degraded, signIn: modelsSignIn } = useModelList(currentSlot?.harness?.id)
   const { open: modelDropdown, setOpen: setModelDropdown, filter: modelFilter, setFilter: setModelFilter, dropdownRef: modelDropdownRef, inputRef: modelInputRef, filtered: filteredModels } = useFilteredDropdown(availableModels)
   // Roving-focus keyboard nav for the agent + model dropdowns (shared with StyledSelect/AgentSelector).
   const { onListKeyDown: onAgentListKeyDown } = useListboxKeyboard({
@@ -3885,7 +3890,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
   const planActionMutationRef = useRef(planActionMutation)
   planActionMutationRef.current = planActionMutation
 
-  const send = useCallback(async (optionText?: string, targetSlot?: string, steerNow?: boolean) => {
+  const send = useCallback(async (optionText?: string, targetSlot?: string, steerNow?: boolean, pair?: { slot: string; project: string; author: string; mode?: 'auto' }) => {
     // Defense-in-depth: ChatInput already gates Send/Optimize buttons and
     // the keyboard Enter shortcut on `connected`, but a future caller (a
     // programmatic dispatch from a hotkey, a follow-up option click, an
@@ -3894,6 +3899,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     // message with no recovery path is the offline-UX regression we're
     // guarding against. Cheap belt-and-braces.
     if (!connected) return
+    setPairRefusal('')
     const raw = (optionText || inputRef.current).trim()
  // Capture + clear the widget-origin tag: attribute this
     // turn to a widget only if the composer still carries the exact text a
@@ -4241,7 +4247,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     // bubble is appended from the response instead (see below), because only
     // the server knows whether this particular send got queued after all.
     const _busy = selectComposerBusy(store.getState(), slot ?? null)
-    if (!_busy || forceNew) {
+    if (!pair && (!_busy || forceNew)) {
       dispatch(appendMessage({ role: 'user', content: displayTxt, cls: '', ts: new Date().toISOString(), meta: metaPayload }))
     }
     window.dispatchEvent(new Event('voice-stop'))
@@ -4250,7 +4256,8 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     setTimeout(() => scrollBottom(), SCROLL_AFTER_RENDER_MS)
     if (slot) dispatch(startLocalTurn(slot))
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 10_000)
+    // A pair can spend 8s checking accounts and 6s validating Git before its receipt.
+    const timeout = setTimeout(() => controller.abort(), pair ? 20_000 : 10_000)
     /**
      * Put the composer back the way it was before this send.
      *
@@ -4314,7 +4321,9 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
       }
     }
     try {
-      const r = await api.sendChat(llmTxt, slot ?? undefined, colorThemeRef.current, controller.signal, metaPayload, steerNow)
+      const r = pair && slot === pair.slot
+        ? await api.sendChat(llmTxt, slot, colorThemeRef.current, controller.signal, metaPayload, false, { author: pair.author, project: pair.project, ...(pair.mode ? { mode: pair.mode } : {}) })
+        : await api.sendChat(llmTxt, slot ?? undefined, colorThemeRef.current, controller.signal, metaPayload, steerNow)
       clearTimeout(timeout)
       const { body, outcome } = await readSendReceipt(r)
       // An UNKNOWN outcome — a 2xx whose body would not parse — reaches neither
@@ -4326,22 +4335,34 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
       // takes no action rather than asserting a refusal it cannot prove.
       if (outcome === 'refused') {
         dispatch(setSlotRunning(false))
+        if (pair && body.error === 'review_unavailable') {
+          if (activeSlotRef.current === pair.slot) {
+            const login = typeof body.login === 'string' ? body.login : ''
+            const timeoutMessage = body.reason === 'login_timeout' ? i18nT('studio.loginTimeout')
+              : body.reason === 'project_timeout' ? i18nT('studio.projectTimeout') : ''
+            if ((login || timeoutMessage) && !pair.mode) setPairFor(JSON.stringify([slot, pair.project, pair.author]))
+            setPairRefusal(timeoutMessage || (login
+              ? i18nT('studio.signInFirst', { login })
+              : body.reason === 'busy' ? i18nT('reviewDesk.busy') : i18nT('studio.clean')))
+          }
+          restoreComposerAfterFailedSend()
+          return
+        }
         const reason = typeof body.error === 'string' ? body.error : ''
         dispatch(appendMessage({ role: 'error', content: reason || i18nT('pages.chatPage.send_failed'), cls: '' }))
         // The server explicitly accepted neither (`ok` nor `queued`), so nothing
         // was sent — recovering the composer cannot duplicate a delivered turn.
         restoreComposerAfterFailedSend()
-      } else if (outcome === 'accepted' && steerNow && _busy && !body.queued && !body.steered) {
-        // A steer-flagged send the server neither queued nor injected: it
-        // started a turn, so no `queue_push` or `steer_push` echo is coming and
-        // the busy rule above left the text with nothing to represent it.
+      } else if (outcome === 'accepted' && (pair || (steerNow && _busy)) && !body.queued && !body.steered) {
+        // A paired turn waits for clean-repo validation; a steer waits
+        // until we know it started a new turn. Neither has a local bubble yet.
         // Append only once the answer rules out both echoes — a mid-plan send
         // is queued, and a child turn that started while this POST was in
         // flight is injected mid-turn, each of which brings its own bubble.
         // Addressed to the SENDING slot, not the active one: the user can
         // switch sessions while the POST is in flight, and this text belongs to
         // the transcript it was typed into (same reason `steer_push` uses this).
-        if (slot) {
+        if (slot && (!pair || !selectSlotMessages(store.getState(), slot).some(m => m.meta?.sendId === sendId))) {
           dispatch(appendSlotMessage({
             slot,
             message: { role: 'user', content: displayTxt, cls: '', ts: new Date().toISOString(), meta: metaPayload },
@@ -4559,7 +4580,6 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     // setPendingProject is a stable ref-backed setter.
   }, [activeSlot, dispatch, setPendingProject])
 
-  const currentSlot = slots.find(s => s.key === activeSlot)
   // One source for both same-meaning markers in the agent pop-up: the row's check and
   // the default-agent row's label. Reading the slot twice let them disagree.
   const activeAgentName = currentSlot?.agent || 'default'
@@ -5045,19 +5065,10 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
   // render pass every time the query settled, for a value that is a pure function
   // of the query result.
   const resolvedModel = _slotResolvedModel || ''
-  // The model to DISPLAY for this slot. A slot can stay pinned to a model the
-  // account can no longer run (a plan downgrade leaves the pin behind): the
-  // backend withholds it at spawn and runs the session on its own default, so
-  // showing the pin would name a model no turn will use. The degraded flag is
-  // the authority on whether the list can be trusted — a cached list served
-  // while /api/models fails is stale, not authoritative — and is subscribed to
-  // rather than read, because it can flip without the list changing.
-  const _modelsDegraded = useModelsDegraded(provider.id)
-  const modelsSignIn = useModelsAuthRequired(provider.id)
   const shownModel = displayModel(
     currentSlot?.model || resolvedModel || '',
     availableModels,
-    _modelsDegraded,
+    degraded,
   )
   // True when the pin row would be a no-op: the agent already stores exactly
   // the model the composer is showing. 'auto' is the inherit spelling, never a
@@ -5104,6 +5115,50 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
   const projectBranch = projectGitError
     ? ''
     : projectGit?.branch || (projectGit?.detached ? projectGit.head || '' : '')
+
+  const deskAuthor = currentSlot?.harness?.id || modelHarness
+  const pairAuthor = !projectGitError && projectGit?.repo && _slotProject && !embedMode &&
+    (!effectiveMode || effectiveMode === 'chat') &&
+    (deskAuthor === 'codex' || deskAuthor === 'claude') ? deskAuthor : null
+  const reviewAuthor = currentSlot?.harness?.id ? pairAuthor : null
+  // A speed pick is an explicit chat model switch, not a change to the agent default.
+  // Never synthesize an id: the running harness owns both model order and available efforts.
+  const writerModel = _modelPinActive === 'auto' ? resolvedModel : _modelPinActive
+  const writerBase = writerModel.replace(/\[[a-z0-9_-]+\]$/i, '')
+  const lowEffortModel = pairAuthor === 'codex' && modelHarness === pairAuthor && !degraded
+    ? availableModels.find(({ name }) => name.endsWith('[low]') && (
+        !writerBase || writerBase === 'auto' || name === writerBase + '[low]'
+      ))?.name
+    : undefined
+  const deskKey = JSON.stringify([activeSlot, _slotProject, pairAuthor])
+  const preference = 'warding:review:' + JSON.stringify([_slotProject, pairAuthor])
+  const [reviewChoice, setReviewChoice] = useState<{ key: string; auto: boolean } | null>(null)
+  const autoReview = reviewChoice?.key === preference ? reviewChoice.auto : safeGetItem(preference) === 'auto'
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === preference || event.key === null) {
+        setReviewChoice({ key: preference, auto: safeGetItem(preference) === 'auto' })
+      }
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [preference])
+  const reviewBusy = ['ready', 'running', 'writing'].includes(currentSlot?.review_status ?? '')
+  const pairing = pairFor === deskKey && !composerBusy && !reviewBusy
+  const chooseReview = (auto: boolean) => {
+    setPairRefusal('')
+    setPairFor('')
+    safeSetItem(preference, auto ? 'auto' : 'solo')
+    setReviewChoice({ key: preference, auto: auto && safeGetItem(preference) === 'auto' })
+  }
+  useEffect(() => {
+    setPairFor('')
+    setReviewFor('')
+    setPairRefusal('')
+  }, [deskKey])
+  useEffect(() => {
+    if (composerBusy || reviewBusy) setPairFor('')
+  }, [composerBusy, reviewBusy])
 
   // Auto-open the Git panel when the slot has a project dir that is a git repo.
   // OPT-IN (dashboard.auto_open_git_panel, default off) because the marker below
@@ -5175,6 +5230,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
   // ⌘D was originally pressed from). The anchor's natural view IS its split, so we
   // auto-open it (no badge, no extra click); non-anchor members stay single chat + badge.
   const activeIsSplitAnchor = splitAnchorForActive !== null && splitAnchorForActive === activeSlot
+  const returnToSplit = splitFeatureEnabled && !activeIsSplitAnchor ? splitAnchorForActive : null
   // Auto-enter split when you land on its anchor. Gated on splitMode being off (so we
   // don't fight an in-progress exit) and on a resolved activeSlot + real >=2-member live
   // layout (so a fresh refresh never seeds an orphan pane).
@@ -6870,6 +6926,9 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                   <Clickable className="flex min-w-0 items-center gap-1" onClick={() => { if (activeSlot && generatingTitleSlots.has(activeSlot)) return; setEditingTitleSlot(activeSlot); setTitleDraft(title) }}>
                     {currentSlot?.memory_mode === 'incognito' && <span title={i18nT('pages.chatPage.incognito_memory_writes_disabled')}><EyeOff size={13} className="shrink-0 text-warn" /></span>}
                     {currentSlot?.memory_mode === 'temporary' && <span title={i18nT('pages.chatPage.temporary_no_memory_reads_or_writes')}><VenetianMask size={13} className="shrink-0 text-activity" /></span>}
+                    {_slotProject && <span className="studio-context min-w-0" title={_slotProject}>
+                      {_slotProject.split(/[\\/]/).filter(Boolean).pop() || _slotProject}
+                    </span>}
                     <TypewriterText text={title} className="session-header-title text-sm font-semibold text-muted font-body truncate min-w-0 md:max-w-[50vw]" />
                     <Pen size={13} className="shrink-0 text-muted opacity-0 group-hover/header:opacity-60 transition-opacity" />
                   </Clickable>
@@ -6886,6 +6945,57 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                   right-aligned items don't each absorb free space (two ml-auto
                   siblings split the gap, parking the split icon mid-header). */}
               <div className="ml-auto flex shrink-0 items-center gap-1.5 pointer-events-none">
+              {activeSlot && currentSlot && reviewAuthor ? (
+                <>
+                  {!popout && !isMobile && <Btn className="pointer-events-auto inline-flex items-center gap-1 text-muted hover:text-accent px-2"
+                    aria-label={i18nT('delivery.start')} title={i18nT('delivery.start')}
+                    onClick={() => navigate('/projects', { state: { deliveryWorkspace: _slotProject } })}>
+                    <DeliveryIcon aria-hidden className="lucide-inline" />{i18nT('delivery.title')}
+                  </Btn>}
+                  <ReviewDesk key={deskKey} visible={reviewFor === deskKey}
+                    onVisible={(open) => setReviewFor(open ? deskKey : '')}
+                    slot={activeSlot} project={_slotProject} author={reviewAuthor}
+                    busy={currentSlot.running || !!currentSlot.stopping || !connected} compact={isMobile} />
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Btn className="pointer-events-auto p-1 text-muted" aria-label={i18nT('pages.chatSidebar.more_options')}>
+                        <Ellipsis size={16} aria-hidden />
+                      </Btn>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {isMobile && !popout && (
+                        <DropdownMenuItem onSelect={() => navigate('/projects', { state: { deliveryWorkspace: _slotProject } })}>
+                          <DeliveryIcon className="lucide-inline" />{i18nT('delivery.start')}
+                        </DropdownMenuItem>
+                      )}
+                      {!activityOpen && !popout && (
+                        <DropdownMenuItem onSelect={() => toggleAct()}>
+                          <PanelRightSolid size={15} />{i18nT('pages.chatPage.open_activity_panel')}
+                        </DropdownMenuItem>
+                      )}
+                      {popout ? (
+                        <DropdownMenuItem onSelect={() => returnSelfToMain()}>
+                          <Undo2 size={15} />{i18nT('pages.chatPage.return_to_main_window')}
+                        </DropdownMenuItem>
+                      ) : activePoppedOut ? (
+                        <DropdownMenuItem onSelect={() => focusActivePopout(activeSlot)}>
+                          <ExternalLink size={15} />{i18nT('pages.chatPage.focus_popped_out_window')}
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem onSelect={() => openActivePopout(activeSlot, currentSlot.title)}>
+                          <ExternalLink size={15} />{i18nT('pages.chatPage.pop_out_session_to_its_own_window')}
+                        </DropdownMenuItem>
+                      )}
+                      {splitFeatureEnabled && (
+                        <DropdownMenuItem onSelect={() => enterSplit(returnToSplit || activeSlot)}>
+                          <Columns2 size={15} />{returnToSplit ? i18nT('pages.chatPage.return_to_split_view') : i18nT('pages.chatPage.enter_split_view')}
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </>
+              ) : (
+              <>
               {/* Pop-out control, promoted to the title bar (menu items remain for
                   sidebar parity). Mirrors the split-view pattern to its left: a
                   dimmed icon to act, an accent chip when the state is active.
@@ -6929,6 +7039,8 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                 <Columns2 size={14} />
               </Clickable>
               ))}
+              </>
+              )}
               </div>
               {/* Header fade — softens content passing up into the opaque title
                   row, so it hangs off that row's bottom edge. Absolutely
@@ -6966,6 +7078,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
             {isWelcomeState ? (
               <motion.div
                 key="welcome-hero"
+                data-studio="opening"
                 layout
                 className="flex-1 flex flex-col items-center justify-center gap-6 px-8 min-h-0 overflow-y-auto"
                 initial={{ opacity: 0 }}
@@ -6974,6 +7087,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                 transition={{ duration: 0.18 }}
               >
                 <WelcomeView
+                  hasProject={Boolean(_slotProject)}
                   mode={currentSlot?.mode || mode}
                   setInput={setInput}
                   memoryMode={currentSlot?.memory_mode ?? 'persistent'}
@@ -7322,6 +7436,15 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                    tipSuppressed). ChatInput renders this slot LAST in the
                    above-composer stack, so the card stays flush against the
                    input box and an options row sits above it. */
+                <>
+                {pairRefusal && <div role="alert" className="mb-2 text-[13px] text-warn">{pairRefusal}</div>}
+                {activeSlot && currentSlot && pairAuthor && (
+                  <PairBar key={deskKey} timing={currentSlot.review_handoff} slot={activeSlot} author={pairAuthor} project={_slotProject}
+                    faster={lowEffortModel && lowEffortModel !== writerModel
+                      ? { model: lowEffortModel, pick: switchModel } : undefined}
+                    busy={composerBusy || !connected} enabled={pairing} auto={autoReview} choose={chooseReview} status={currentSlot.review_status}
+                    toggle={() => { setPairRefusal(''); setPairFor(pairing ? '' : deskKey) }} read={() => setReviewFor(deskKey)} />
+                )}
                 <AnimatePresence>
                   {folderSuggestion && activeSlot ? (
                     <div className="pt-1.5" key="folder-suggestion">
@@ -7338,10 +7461,17 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                     </div>
                   )}
                 </AnimatePresence>
+                </>
               }
               value={input}
               onChange={setInput}
-              onSend={() => send()}
+              onSend={() => {
+                const automatic = autoReview && safeGetItem(preference) === 'auto'
+                // A follow-up must not start a second review or replace a pending decision.
+                if (!pairAuthor || !activeSlot || composerBusy || reviewBusy || (!pairing && !automatic)) return send()
+                setPairFor('')
+                return send(undefined, undefined, false, { slot: activeSlot, project: _slotProject, author: pairAuthor, ...(!pairing ? { mode: 'auto' as const } : {}) })
+              }}
               canSteer={composerBusy}
               onSteer={steer}
               onFollowUpSend={(text?: string) => send(text)}
@@ -7441,7 +7571,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
               agentName={currentSlot?.agent || 'default'}
               agentSource={installedAgents.find(a => a.name === (currentSlot?.agent || 'default'))?.source}
               modelName={shownModel}
-              harnessLabel={currentSlot?.harness?.label}
+              harnessLabel={currentSlot?.harness?.label && harnessDisplayLabel(currentSlot.harness.label)}
               onAgentClick={provider.capabilities.agentTemplates ? (rect) => { setAgentBtnRect(rect); setAgentDropdown(!agentDropdown) } : undefined}
               onModelClick={(rect) => { setModelBtnRect(rect); setModelDropdown(!modelDropdown) }}
               onProjectClick={(rect) => {
@@ -7450,7 +7580,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
               }}
               contextPct={contextPct}
               contextUsedTokens={contextTokens?.used}
-              contextWindowTokens={contextTokens?.window || provider.getContextWindow(shownModel)}
+              contextWindowTokens={contextTokens?.window || provider.getContextWindow(shownModel, modelHarness)}
               showContextPct={chatConfig.showContextPct}
               showContextTokens={chatConfig.showContextTokens}
               isRunning={composerBusy}

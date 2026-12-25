@@ -24,7 +24,7 @@ vi.mock('../providers', () => ({
     id: 'acp',
     capabilities: { agentTemplates: true },
     labels: { sessionProcess: 'ACP subprocess', configFile: 'agent.json' },
-    fetchAvailableModels: () => Promise.resolve([{ name: 'claude-opus-4.8', description: '' }]),
+    fetchAvailableModels: () => Promise.resolve({ models: [{ name: 'claude-opus-4.8', description: '' }], degraded: false, signIn: null }),
   }),
 }))
 

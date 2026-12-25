@@ -4836,6 +4836,49 @@ def macos_vm_statistics() -> "tuple[_VMStatistics64, int] | None":
     return stats, int(count.value)
 
 
+def macos_cpu_ticks() -> tuple[int, ...] | None:
+    """Aggregate Darwin HOST_CPU_LOAD_INFO counters: user, system, idle, nice."""
+    try:
+        lib = ctypes.CDLL("/usr/lib/libSystem.dylib")
+        lib.mach_host_self.restype = lib.mach_task_self.restype = ctypes.c_uint
+        lib.mach_port_deallocate.argtypes = [ctypes.c_uint, ctypes.c_uint]
+        lib.host_statistics.argtypes = [
+            ctypes.c_uint,
+            ctypes.c_int,
+            ctypes.POINTER(ctypes.c_uint32),
+            ctypes.POINTER(ctypes.c_uint),
+        ]
+        counters = (ctypes.c_uint32 * 4)()
+        count = ctypes.c_uint(len(counters))
+        port = lib.mach_host_self()
+        try:
+            if lib.host_statistics(port, 3, counters, ctypes.byref(count)) or count.value != 4:
+                return None
+            return tuple(counters)
+        finally:
+            lib.mach_port_deallocate(lib.mach_task_self(), port)
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def macos_memory_usage() -> tuple[int, int] | None:
+    """Physical and occupied bytes, excluding file cache and purgeable pages."""
+    probe = macos_vm_statistics()
+    if probe is None or probe[1] <= _EXTERNAL_PAGE_COUNT_ELEMENTS:
+        return None
+    stats, _ = probe
+    try:
+        size = os.sysconf("SC_PAGE_SIZE")
+        pages = os.sysconf("SC_PHYS_PAGES")
+    except (AttributeError, OSError, ValueError):
+        return None
+    if min(size, pages) <= 0:
+        return None
+    app = max(0, stats.internal_page_count - stats.purgeable_count)
+    used = app + stats.wire_count + stats.compressor_page_count
+    return pages * size, min(pages, used) * size
+
+
 def _macos_available_mib() -> int:
     """RAM in MiB a new process can take on macOS without swapping, or 0.
 

@@ -27,6 +27,7 @@ import {
   installStaleOwnerHandler,
   noteStaleOwnerResponse,
 } from './staleOwnerSignal'
+import { showInRoster } from '../lib/agentRoster'
 import { beginArtifactWrite, endArtifactWrite } from '../lib/artifactWrites'
 import { installApiTransport } from './apiTransport'
 import type { SessionSummary } from '../types/sessionSummary'
@@ -1767,6 +1768,7 @@ export interface RoutingHarnessRow {
   cooldown_until: number
   cooldown_reason: string
   probe: RoutingProbe
+  model_refresh_at?: number | null
 }
 
 /** One entry of the chat-harness picker: `auto`, or a harness the backend advertises
@@ -1913,7 +1915,7 @@ export interface WebhookTestResult {
 export const api = {
   status: () => fetch('/api/status').then(j),
   tunnelStatus: () => fetch('/api/tunnel/status').then(j) as Promise<TunnelStatus>,
-  system: () => fetch('/api/system').then(j),
+  system: () => fetch('/api/system', { signal: AbortSignal.timeout(9000), cache: 'no-store' }).then(j),
   sessionStorage: () => get('/api/system/session-storage').then(j) as Promise<SessionStorageReport>,
   sessionStorageCleanup: (olderThanDays: number, dryRun = false) =>
     post('/api/system/session-storage/cleanup', { older_than_days: olderThanDays, dry_run: dryRun })
@@ -2066,7 +2068,7 @@ export const api = {
   // Read-only governance policy viewer (Settings → Security). No write path —
   // the enterprise ceiling is file-authored and un-editable via the UI.
   governancePolicy: () => get('/api/governance/policy').then(j) as Promise<GovernancePolicyData>,
-  suggestions: (force?: boolean) => fetch(`/api/suggestions${force ? '?force=1' : ''}`).then(j) as Promise<{ suggestions: string[]; generated_at: number; stale: boolean }>,
+  suggestions: (force?: boolean) => fetch(`/api/suggestions${force ? '?force=1' : ''}`).then(j) as Promise<{ suggestions: string[]; generated_at: number; stale: boolean; fallback?: boolean }>,
   branding: () => fetch('/api/dashboard/branding').then(j) as Promise<{ bot_name: string; avatar: string }>,
   // Instances (multi-instance management) — owner-only, gated by instances.enabled.
   // listInstances throws ApiError(403) when the feature is disabled; callers
@@ -2225,7 +2227,12 @@ export const api = {
   wardingAgents: (sessionKey?: string) =>
     fetch('/api/agents', {
       headers: sessionKey ? { 'X-Session-Key': sessionKey } : { ..._sk },
-    }).then(j),
+    }).then(j).then(data => {
+      if (!Array.isArray(data?.agents)) return data
+      const agents = data.agents.filter((agent: { name: string; source: string; kiro_agent: string }) =>
+        showInRoster(agent.name, agent, data.default_agent))
+      return { ...data, agents }
+    }),
   /** The model a new session on this Warding agent would run on. Empty
    *  `agent` resolves the configured default agent. */
   agentResolvedModel: (agent: string) =>
@@ -2236,7 +2243,8 @@ export const api = {
     put('/api/agents/' + encodeURIComponent(name), body).then(j),
   deleteWardingAgent: (name: string) =>
     del('/api/agents/' + encodeURIComponent(name)).then(j),
-  models: () => fetch('/api/models').then(j),
+  models: (harness?: string) =>
+    fetch(harness ? `/api/models?harness=${encodeURIComponent(harness)}` : '/api/models').then(j),
   effortLevels: (slot?: string) =>
     fetch('/api/effort-levels' + (slot ? '?slot=' + encodeURIComponent(slot) : '')).then(j) as Promise<string[]>,
   slashCommands: () => fetch('/api/slash-commands').then(j),
@@ -2537,8 +2545,8 @@ export const api = {
   // Harness router (Settings > Agents & plans). Setup commands and probe
   // statuses are machine data; every displayed word is a catalog key.
   routingHarnesses: () => fetch('/api/routing/harnesses').then(j) as Promise<RoutingHarnessesView>,
-  checkRoutingHarness: (harness: string) =>
-    post(`/api/routing/harnesses/${encodeURIComponent(harness)}/check`, {}).then(j) as Promise<{
+  checkRoutingHarness: (harness: string, refresh?: 'models') =>
+    post(`/api/routing/harnesses/${encodeURIComponent(harness)}/check${refresh ? '?refresh=models' : ''}`, {}).then(j) as Promise<{
       code: string
       harness: string
       probe: RoutingProbe
@@ -2636,6 +2644,10 @@ export const api = {
   // Issue sources. `refresh` bypasses the server's cached payload; the panel
   // never polls, so a refresh is always an explicit user action.
   fetchIssueSource: (url: string, refresh = false) => post('/api/source/issue', { url, refresh }).then(j) as Promise<IssueSource>,
+  chatReview: (slot: string, data: object) =>
+    post('/api/chat/slots/' + encodeURIComponent(slot) + '/review', data, 'dashboard:' + slot).then(j),
+  sendReviewFix: (slot: string, id: string, picks: number[]) =>
+    post('/api/chat?ws=1', { slot, review_fix: { id, picks } }, 'dashboard:' + slot).then(j),
   chatSlots: () => fetch('/api/chat/slots').then(j),
   /** All goal loops across sessions. Returns `{enabled:false, loops:[]}` when
    *  the auto-nudge feature flag is off, so callers need no flag check. */
@@ -2739,7 +2751,7 @@ export const api = {
   updateTagColumn: (id: string, body: { name?: string; tag_ids?: string[]; mode?: 'any' | 'all' | 'none'; order?: number; include_untagged?: boolean }) => patch('/api/chat/tag-columns/' + encodeURIComponent(id), body).then(j),
   deleteTagColumn: (id: string) => del('/api/chat/tag-columns/' + encodeURIComponent(id)).then(j),
   reorderTagColumns: (ids: string[]) => fetch('/api/chat/tag-columns/order', { method: 'PUT', headers: { 'Content-Type': 'application/json', ..._sk }, body: JSON.stringify({ ids }) }).then(j),
-  sendChat: (message: string, slot?: string, colorTheme?: string, signal?: AbortSignal, meta?: Record<string, unknown>, steer?: boolean) => {
+  sendChat: (message: string, slot?: string, colorTheme?: string, signal?: AbortSignal, meta?: Record<string, unknown>, steer?: boolean, pair?: { author: string; project: string; mode?: 'auto' }) => {
     // theme_consent_sha is the WIRE TOKEN (two-tier consent). The client just
     // TRANSMITS the raw stored grant (see themeConsentSha) — the server verifies
     // content-binding, injecting the persona only when this token equals sha256
@@ -2757,7 +2769,7 @@ export const api = {
     // parks a user message behind still-running sub-agents. Sent through this
     // endpoint rather than steerChat because a new turn needs `ws=1` to stream.
     const themeConsent = themeConsentSha(colorTheme)
-    return fetch('/api/chat?ws=1', { method: 'POST', headers: { 'Content-Type': 'application/json', ..._sk }, body: JSON.stringify({ message, slot, ...(colorTheme ? { color_theme: colorTheme } : {}), ...(themeConsent ? { theme_consent_sha: themeConsent } : {}), ...(meta ? { meta } : {}), ...(steer ? { steer: true } : {}) }), signal })
+    return fetch('/api/chat?ws=1', { method: 'POST', headers: { 'Content-Type': 'application/json', ..._sk }, body: JSON.stringify({ message, slot, ...(colorTheme ? { color_theme: colorTheme } : {}), ...(themeConsent ? { theme_consent_sha: themeConsent } : {}), ...(meta ? { meta } : {}), ...(steer ? { steer: true } : {}), ...(pair ? { pair } : {}) }), signal })
   },
   // Mid-turn steer: inject into the RUNNING turn instead of queueing. Fire-and-forget
   // JSON response ({ok, steered}); the backend falls back to queue if steer is
@@ -2826,6 +2838,11 @@ export const api = {
   logLevel: () => fetch('/api/logs/level').then(j),
   setLogLevel: (level: string) => post('/api/logs/level', { level }).then(j),
   // Task runner
+  deliveryChanges: (id: string, stage: string) =>
+    fetch('/api/taskrunner/' + encodeURIComponent(id) + '/changes?stage=' + encodeURIComponent(stage)).then(j) as Promise<{
+      base: string; head: string; dirty: boolean
+      files: { path: string; added: number | null; removed: number | null }[]
+    }>,
   taskRunnerStatus: () => fetch('/api/taskrunner').then(j),
   startTaskRunner: (spec: string, agent?: string, workspaceDir?: string) => post('/api/taskrunner', { spec, agent: agent || '', workspace_dir: workspaceDir || '' }).then(j),
   cancelTaskRunner: (taskId?: string) => post('/api/taskrunner/cancel', taskId ? { task_id: taskId } : undefined).then(j),

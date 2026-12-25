@@ -43,7 +43,7 @@ vi.mock('../providers', () => ({
     capabilities: { agentTemplates: true },
     labels: { sessionProcess: 'ACP subprocess', configFile: 'agent.json' },
     getContextWindow: () => 200_000,
-    fetchAvailableModels: () => Promise.resolve([]),
+    fetchAvailableModels: () => Promise.resolve({ models: [], degraded: false, signIn: null }),
   }),
 }))
 
@@ -97,6 +97,7 @@ describe('meter bar labels adapt to the fill underneath them', () => {
     renderPage()
 
     await waitFor(() => expect(screen.getAllByText('62.4%')).toHaveLength(2))
+    expect(screen.getAllByText('125K / 200K')).toHaveLength(2)
     const [track, fill] = layers('62.4%')
 
     expect(track.className).toContain('text-text-strong')
@@ -104,6 +105,13 @@ describe('meter bar labels adapt to the fill underneath them', () => {
     // Complementary clips meeting at 62.4%: no gap, no overlap.
     expect(track.style.clipPath).toBe('inset(0 0 0 62.4%)')
     expect(fill.style.clipPath).toBe('inset(0 37.6% 0 0)')
+  })
+
+  it('shows the reported percentage without inventing a missing token count', async () => {
+    mockApi.sessionsContext.mockResolvedValue({ sessions: [{ ...session(62.4), context_window_tokens: 0 }] })
+    renderPage()
+    await waitFor(() => expect(screen.getAllByText('62.4%')).toHaveLength(2))
+    expect(screen.queryAllByText(/125K \/ 200K/)).toHaveLength(0)
   })
 
   it('uses the warn foreground once the fill turns warn', async () => {

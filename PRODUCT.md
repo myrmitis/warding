@@ -1,45 +1,27 @@
 # Warding
 
-**The lamp stays on. The rules stay shut.**
+**Switch agents. Keep your place.**
 
-Warding runs the coding agent you already pay for, all night, on your own
-box, and can ask you in chat before it acts when you enable approvals — under
-a policy it cannot read or rewrite. Approvals are opt-in: `agent.approval_mode`
-defaults to `auto`; set it to `interactive` or choose Interactive in the dashboard.
+Warding brings your coding agents together in one Mac app.
 
 ## Positioning
 
-For developers who already pay for a coding agent, and for the platform or
-security lead who has to say yes to it running unattended, Warding is the
-self-hosted late desk that keeps that agent working on your own machine after
-you close the laptop, reports into the chat you already use, and can ask before
-it acts when you enable approvals — under a written policy the agent can neither
-read nor rewrite. Unlike vendor routines and cloud sessions, it runs on your hardware
-with no run cap added by us (your model plan's limits still apply) and no
-account with us in the door; unlike the personal-agent projects, it denies the
-agent the secret paths and policy files on its deny list, at its own gate; and
-unlike the at-the-keyboard GUIs, it is built for the hours when nobody is
-watching.
+For developers who want a second pair of eyes without reconstructing a task
+in another chat. One agent writes, the other reviews, and you decide what
+goes back. Second opinion works in either direction between Codex and Claude
+Code. Share the selected Git diff and goal, not the author’s transcript.
+Each finding links to a line in that revision. If the patch changes, review
+the new revision before requesting fixes.
 
-The category we claim is **the governed late desk for coding agents**. Our
-words: the late desk, the lamp stays on, ask first, the morning report
-(in development), the policy it can't open, refused, not asked. The phrases we
-never headline with are listed in [`WARDING.md`](WARDING.md#the-no-say-list).
-
-The one emotion we sell is composure at 07:00: the lid opens and the report is
-there — what ran, what asked, what was refused, nothing leaked.
+The original agent keeps its conversation, model menu and capacity meter.
+Changing the default for new chats still leaves existing conversations alone.
 
 ## Who it is for
 
-- **Free tier:** the developer with a Claude Code, Codex, Cursor, Goose, Kimi
-  or kiro-cli subscription, a Mac mini, home server or VPS, and a phone that is
-  always on Telegram, Slack or Discord. They install, screenshot, and some
-  become Founding Supporters.
-- **Revenue:** the platform, DevEx or security lead at a 20–500 engineer
-  company that already pays for agent seats, wants nightly triage, PR review
-  and dependency bumps unattended, and whose security team would ban an
-  ungoverned chat-reachable agent. They forward a packet and book a call. They
-  buy Setup and pilots now, Team later.
+Start with a Mac, an installed agent and its existing login. Try a small
+review while you watch. Warding is not a hosted workspace or a promise of
+safe unattended work. Approvals are opt-in: set `agent.approval_mode` to
+`interactive` for gated tool calls. Native operations can bypass the gate.
 
 ## What it is
 
@@ -48,8 +30,7 @@ there — what ran, what asked, what was refused, nothing leaked.
    project's `claude-agent-acp` adapter, fetched with `npx` on first run),
    Codex, Kimi, DeepSeek Harness, Goose, Grok, OpenCode, Pi, Droid, and
    kiro-cli last and optional. `agent.acp_backend` defaults to `auto`; pin an
-   id to choose. Your chat sessions run the one harness you choose in that
-   one setting; schedules, memory and channels stay when you switch. Spawned
+   id to choose. Each chat keeps its original harness; schedules, memory and channels stay when you switch. Spawned
    subagents can be routed to another installed harness by the harness router
    (flat-rate quota before metered, task kind, cooldown after a usage limit or
    failed login); it picks a harness and never forwards provider traffic.
@@ -74,18 +55,9 @@ there — what ran, what asked, what was refused, nothing leaked.
 
 ## Offers
 
-Nothing in the Apache tree is ever gated. Every paid item carries one of three
-labels: Available now, Pre-order, or Waitlist. The live list is the
-[pricing page](https://warding.dev/pricing/).
-
-| Offer | Label | What it is |
-|---|---|---|
-| Free | Available now | Everything in this repository, forever. |
-| Late Desk Setup | Available now | A paid session on your own machine: install as a service, dock your agent, connect one channel with approvals, write a first policy profile, run one scheduled job. Scope in writing; refund if the named outcome is not reached. |
-| Founding Supporter | Available now once its deliverables ship | A numbered seal badge, a Supporter-only Agent World scene and theme pack, a Discord role, a roadmap vote. Future paid features are added to the key as "in development", never sold. |
-| Design-partner pilot | Available now, by conversation | Co-building the fleet layer (central policy push, audit forwarding) with a written deliverable and date. |
-| Team | Waitlist | The fleet companion: signed policy distribution, plugin allowlist and kill switch, audit forwarding, dashboard SSO. Unbuilt. |
-| Hosted late desk | Waitlist | An always-on box we run, only if the waitlist proves it. |
+One [free Mac beta](https://warding.dev/quickstart/), by Myrmitis, with a
+[source path](https://warding.dev/source/) for the CLI and browser dashboard.
+No checkout, signup or paid setup. Provider fees and limits still apply.
 
 ## What it is not
 
@@ -132,8 +104,8 @@ export), `warding switch <runtime>` (change harness with a carried-over list).
 
 ## Identifiers
 
-Python package `warding`. Data-home env `WARDING_HOME`; a new install stores
-data in `~/.warding`. GitHub slug `myrmitis/warding`. Electron package name
+Python package `warding`. Data-home env `WARDING_HOME`; the CLI uses `~/.warding`
+and the packaged Mac app uses `~/.warding-desktop`. GitHub slug `myrmitis/warding`. Electron package name
 `warding-desktop`. Site: https://warding.dev.
 
 ## Authority

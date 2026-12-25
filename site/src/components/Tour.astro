@@ -1,0 +1,108 @@
+---
+import { Image } from "astro:assets";
+import ArrowRight from "@lucide/astro/icons/arrow-right";
+import ArrowUpRight from "@lucide/astro/icons/arrow-up-right";
+import reviewShot from "../assets/shots/second-opinion.png";
+import agentShot from "../assets/shots/agent-picker.png";
+import modelShot from "../assets/shots/chat-models.png";
+import pairShot from "../assets/shots/pair-turn.png";
+import queueShot from "../assets/shots/needs-you.png";
+
+const scenes = [
+  {
+    label: "Pair a task",
+    text: "Start in a clean Git project. Turn on Pair this turn and describe the change once. When the first agent finishes, the other reviews the tracked edits without reading your chat.",
+    src: pairShot, alt: "Pair this turn enabled for a Codex task, with Claude Code as the reviewer.",
+    caption: "Codex and Claude Code · 2026-12-17 · Example task, simulated agent responses",
+  },
+  {
+    label: "Find what needs you",
+    text: "Switch to a different project. The Needs you filter collects finished reviews, approval requests and chats waiting for your input.",
+    src: queueShot, alt: "The Needs you filter with a review ready and the first finding above the composer.",
+    caption: "Codex and Claude Code · 2026-12-17 · Example workspace, simulated agent responses",
+  },
+  {
+    label: "Send back a fix",
+    text: "Open a finding to see the exact line. Choose which fixes to send back to the original agent. Nothing is committed or merged by accepting a review.",
+    src: reviewShot, alt: "The review panel highlights the draft bug on line 3, with one fix selected to send back to Codex.",
+    caption: "Codex and Claude Code · 2026-12-17 · Example review, simulated agent responses",
+  },
+  {
+    label: "Choose the next agent",
+    text: "Pick Claude Code beside the message box. New chats will use Claude Code, but the open Codex conversation stays with Codex.",
+    src: agentShot, alt: "The chat harness menu with Claude Code selected for new chats and Codex retained for this chat.",
+    caption: "Codex dashboard · 2026-12-11 · Example chat and agent data",
+  },
+  {
+    label: "Return to a conversation",
+    text: "Open the model menu in that earlier chat. The models, shortcuts and capacity meter still belong to the agent you started it with.",
+    src: modelShot, alt: "The open Codex conversation displaying its own model menu after changing the default agent.",
+    caption: "Codex dashboard · 2026-12-11 · Test models, not a live provider",
+  },
+];
+---
+<section class="tour wrap" id="product" aria-labelledby="tour-heading">
+  <div class="copy" id="how-it-works">
+    <h2 id="tour-heading">Inside Warding</h2>
+    <div class="choices" role="group" aria-label="Dashboard tour">
+      {scenes.map((s, i) => (
+        <div class="choice">
+          <button type="button" aria-pressed={i === 0 ? "true" : "false"} aria-controls={`scene-${i}`}>
+            {s.label}<ArrowRight aria-hidden="true" size={19} />
+          </button>
+          <p>{s.text}</p>
+        </div>
+      ))}
+    </div>
+  </div>
+  <div class="plates" aria-live="polite">
+    {scenes.map((s, i) => (
+      <figure data-shot id={`scene-${i}`}>
+        <a href={s.src.src} aria-label={`Open full-size view: ${s.label}`}>
+          <Image src={s.src} alt={s.alt} format="webp" quality={93} widths={[720, 1280]} sizes="(max-width: 880px) 90vw, 64vw" loading="lazy" />
+          <span>Full size <ArrowUpRight size={15} aria-hidden="true" /></span>
+        </a>
+        <figcaption>{s.caption}</figcaption>
+      </figure>
+    ))}
+  </div>
+</section>
+<script>
+  const tour = document.querySelector<HTMLElement>(".tour")!;
+  const buttons = tour.querySelectorAll<HTMLButtonElement>(".choice button");
+  function choose(active: HTMLButtonElement) {
+    for (const button of buttons) {
+      button.setAttribute("aria-pressed", String(button === active));
+      document.getElementById(button.getAttribute("aria-controls")!)!.hidden = button !== active;
+    }
+  }
+  buttons.forEach(b => b.addEventListener("click", () => choose(b)));
+  choose(buttons[0]);
+  tour.classList.add("interactive");
+</script>
+<style>
+  .tour { display: grid; grid-template-columns: 33% minmax(0,1fr); align-items: center; gap: 6%; padding-block: clamp(66px, 7.6vw, 124px); position: relative; }
+  .tour::after { content: ""; position: absolute; bottom: 0; left: var(--gutter); right: var(--gutter); border-bottom: 1px solid var(--line); }
+  h2 { font-weight: 490; font-size: clamp(2.5rem, 3.7vw, 3.625rem); margin-bottom: 34px; letter-spacing: -.023em; word-spacing: .035em; }
+  .choice { border-top: 1px solid var(--line); }
+  .choice button { font-size: 1.12rem; text-align: left; font-weight: 540; min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; cursor: pointer; }
+  .choice button :global(svg) { flex: none; }
+  .choice button:hover, .choice button[aria-pressed="true"] { color: var(--seal); }
+  .interactive [aria-pressed="false"] + p { display: none; }
+  .choice p { font-size: 1rem; line-height: 1.55; color: var(--fg-2); padding: 0 4% 21px 0; }
+  figure a { display: block; position: relative; color: var(--fg-2); }
+  figure img { width: 100%; height: auto; border-radius: 12px; box-shadow: 0 14px 40px -16px #19213e55; }
+  figcaption, figure a span { margin-top: 16px; color: var(--fg-2); font-size: .82rem; }
+  figure a span { position: absolute; right: 0; top: 100%; display: flex; gap: 4px; align-items: center; }
+  figure a:hover span { text-decoration: underline; }
+  figcaption { padding-right: 82px; }
+  .tour:not(.interactive) figure { margin-bottom: 30px; }
+  @media (min-width: 881px) { .interactive { min-height: min(55vw, 740px); } }
+  @media (max-width: 880px) {
+    .tour { grid-template-columns: minmax(0, 1fr); gap: 25px; padding-block: 54px; }
+    h2 { margin-bottom: 24px; }
+    .choice button { min-height: 50px; font-size: 1.05rem; }
+    .choice p { padding-bottom: 14px; font-size: .97rem; }
+    .choice button[aria-pressed="true"] :global(svg) { transform: rotate(90deg); }
+  }
+</style>

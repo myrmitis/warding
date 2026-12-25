@@ -1,55 +1,68 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
+import { api, type RoutingHarnessesView } from '../api/client'
 import { useProvider } from '../providers'
-import { modelListRefetchInterval } from '../providers/modelListHealth'
 import { withAutoFirst } from '../providers/modelList'
-import type { ModelInfo } from '../providers/types'
+import type { ModelList } from '../providers/types'
+import { ROUTING_HARNESSES_QUERY_KEY, useRoutingHarnesses } from './useChatHarness'
 
-/** Auto-only list used before the first fetch resolves.
- *
- *  `description: ''` for the same reason as `withAutoFirst`: Auto's short label
- *  is a catalog key resolved where it renders, not an English literal living in
- *  a data module. */
-const PLACEHOLDER: ModelInfo[] = [{ name: 'auto', description: '' }]
+const pending: ModelList = { models: withAutoFirst([]), degraded: true, signIn: null }
 
-/**
- * THE model list. Every picker reads it through here.
- *
- * ## Why a hook and not six `useQuery` calls
- *
- * Six surfaces render a model picker (ChatPage, ChatPane, ChatSidebar's bulk
- * switcher, AgentsPage, Settings ▸ Chat, WardingAgentsPage) and all six used
- * the SAME query key — deliberately, so kiro-cli's `--list-models` is spawned
- * once — while each declared its own `queryFn`. React Query stores one cache
- * entry per key and the fetching observer's options win, so with divergent
- * fetchers the array every picker reads is decided by *which surface fetched
- * last*.
- *
- * That was not theoretical. Three shapes were live at once: four surfaces
- * returned `withAutoFirst(models)`, Settings ▸ Chat returned a hand-built
- * `[{name:'auto',description:'Default'}, ...rest]` that discarded everything
- * the live Auto row carried, and WardingAgentsPage returned the raw list with
- * no Auto-first ordering at all. Opening Settings ▸ Chat replaced the shared
- * cache with the stripped shape, so Auto's credit-multiplier badge vanished
- * from every other picker until one of them refetched — a flicker whose cause
- * is three files away from the symptom.
- *
- * One key with one fetcher makes that class of bug unrepresentable: a caller
- * cannot supply a shape, only read one.
- *
- * `enabled` is the one option callers still control, because it is per-observer
- * and cannot corrupt the cached value: ChatSidebar's bulk switcher passes
- * `false` until its panel opens so merely rendering the sidebar does not spawn
- * kiro-cli. Other mounted observers still fetch normally — `enabled` gates who
- * *triggers* a fetch, not what lands in the cache.
- */
-export function useAvailableModels({ enabled }: { enabled?: boolean } = {}): ModelInfo[] {
-  const provider = useProvider()
-  const { data } = useQuery({
-    queryKey: ['available-models', provider.id],
-    queryFn: async () => withAutoFirst(await provider.fetchAvailableModels()),
-    refetchInterval: modelListRefetchInterval,
-    ...(enabled === undefined ? {} : { enabled }),
+function modelKey(provider: string, running?: string, routing?: RoutingHarnessesView | null) {
+  return ['available-models', provider, running || routing?.chat?.selected || undefined] as const
+}
+
+/** Keyboard shortcuts must step through the same rows as the active picker. */
+export function cachedChatModels(client: QueryClient, provider: string, running?: string) {
+  const key = modelKey(provider, running, client.getQueryData(ROUTING_HARNESSES_QUERY_KEY))
+  return client.getQueryData<ModelList>(key)?.models
+}
+
+// Keep cached rows visible while the active agent checks for new models.
+// The gateway sets the due time and rechecks it under its per-agent lock.
+function useModelRefresh(key: ReturnType<typeof modelKey>, due: number | null | undefined) {
+  const harness = key[2]
+  const client = useQueryClient()
+  const hour = 60 * 60 * 1_000
+  useQuery({
+    queryKey: ['refresh-models', harness],
+    enabled: !!harness && !!due,
+    staleTime: hour,
+    gcTime: hour,
+    refetchInterval: hour,
+    refetchOnWindowFocus: true,
+    retry: false,
+    queryFn: async () => {
+      if (!harness || !due || Date.now() < due * 1_000) return null
+      const { probe } = await api.checkRoutingHarness(harness, 'models')
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ROUTING_HARNESSES_QUERY_KEY }),
+        client.invalidateQueries({ queryKey: key }),
+      ])
+      return probe.checked_at
+    },
   })
-  return data ?? PLACEHOLDER
+}
+
+/** A chat keeps its running agent. Only unbound pickers follow the new-chat default. */
+export function useModelList(running?: string, enabled = true) {
+  const provider = useProvider()
+  const routing = useRoutingHarnesses({ enabled })
+  const queryKey = modelKey(provider.id, running, routing.data)
+  const row = routing.data?.harnesses?.find(r => r.harness === queryKey[2])
+  useModelRefresh(queryKey, enabled ? row?.model_refresh_at : null)
+  const { data } = useQuery({
+    queryKey,
+    enabled: enabled && (!!running || !routing.isPending),
+    queryFn: async () => {
+      const list = await provider.fetchAvailableModels(queryKey[2])
+      return { ...list, models: withAutoFirst(list.models) }
+    },
+    refetchInterval: query => query.state.data?.degraded ? 8_000 : false,
+  })
+  return { ...(data ?? pending), harness: queryKey[2] }
+}
+
+export function useAvailableModels({ enabled }: { enabled?: boolean } = {}) {
+  return useModelList(undefined, enabled).models
 }

@@ -69,7 +69,6 @@ from warding.dashboard.handlers.source_providers import (
 from warding.dashboard.kiro_readiness import (
     active_backend,
     reject_if_kiro_unverified,
-    runs_on_kiro_readiness,
 )
 from warding.dashboard.state import DashboardState
 from warding.executors import discovery_executor, maintenance_executor, subprocess_executor
@@ -1040,18 +1039,25 @@ def _wrap_list_models_argv(argv: list[str]) -> tuple[list[str], str | None]:
 
 
 async def api_models(request: web.Request) -> web.Response:
-    """GET /api/models — the models the active harness can run.
+    """List models for an open chat's harness, or the default for new chats."""
+    from warding.harness_router.lanes import backend_for_harness, is_routable_harness
 
-    Kiro-prerequisite harnesses list ``kiro-cli --list-models``; any other agent
-    lists what it advertised itself, and kiro-cli is never spawned for it.
-    """
-    if runs_on_kiro_readiness(request):
+    if "harness" in request.query:
+        harness = request.query["harness"]
+        if not is_routable_harness(harness):
+            return web.json_response(
+                {"error": "Unknown harness", "code": "unknown_harness"}, status=400
+            )
+        backend = backend_for_harness(harness)
+    else:
+        backend = active_backend(request)
+    if backend in ACP_BACKENDS_KIRO_READINESS:
         return await _api_kiro_models(request)
-    return await _api_harness_models(request, active_backend(request))
+    return await _api_harness_models(request, backend)
 
 
-def _started_after(sessions: Any, provider: object, moment: float) -> bool:
-    """True when *provider*'s session finished a successful start after *moment*.
+def _provider_started_at(sessions: Any, provider: object) -> float | None:
+    """Return the registration time of a successfully started session.
 
     A session is registered only once its start succeeded, so its registration
     time is the latest instant it is known to have worked. An unreadable or
@@ -1060,16 +1066,16 @@ def _started_after(sessions: Any, provider: object, moment: float) -> bool:
     try:
         started = sessions.provider_started_at(provider)
     except (AttributeError, TypeError):
-        return False
-    return isinstance(started, (int, float)) and started > moment
+        return None
+    return started if isinstance(started, (int, float)) else None
 
 
 async def _api_harness_models(request: web.Request, backend: str) -> web.Response:
     """``/api/models`` for a harness outside the Kiro prerequisite.
 
     Rows are that agent's advertised ``availableModels``, in its own spelling
-    (H12): the newest live session on it first, since it holds the latest
-    entitlement snapshot, else its last connection probe. ``auto`` leads and
+    (H12). A fresh nonempty connection check supersedes older resident
+    sessions; a later session still takes precedence. ``auto`` leads and
     means "the agent's own default".
 
     When neither has a list yet, a probe that connected with nothing advertised
@@ -1091,7 +1097,7 @@ async def _api_harness_models(request: web.Request, backend: str) -> web.Respons
         sign_in_facts,
     )
     from warding.harness_router.lanes import harness_name
-    from warding.harness_router.service import get_router
+    from warding.harness_router.service import MODEL_REFRESH_HARNESSES, get_router
 
     advertised: tuple[AdvertisedModel, ...] = ()
     sessions: Any = None
@@ -1113,7 +1119,18 @@ async def _api_harness_models(request: web.Request, backend: str) -> web.Respons
     for provider in reversed(providers):
         if _provider_backend(provider) != backend:
             continue
-        if refused_at is not None and not _started_after(sessions, provider, refused_at):
+        started = _provider_started_at(sessions, provider)
+        if (
+            backend in MODEL_REFRESH_HARNESSES
+            and probe is not None
+            and probe.status == STATUS_CONNECTED
+            and probe.advertised
+            and probe.checked_at > 0
+            and started is not None
+            and started < probe.checked_at
+        ):
+            continue
+        if refused_at is not None and (started is None or not started > refused_at):
             # A session that was resident before the refused start holds the list
             # an earlier login produced. A later start proved that login is gone,
             # so the list cannot say the agent is usable now.
@@ -1156,7 +1173,9 @@ async def _api_harness_models(request: web.Request, backend: str) -> web.Respons
         row: dict = {
             "model_name": model.id,
             "display_name": model.name or model.id,
-            "description": "",
+            # Menus select the exact wire id. Show what short aliases such
+            # as 'sonnet' currently mean without changing the saved value.
+            "description": model.name if model.name.casefold() != model.id.casefold() else "",
         }
         # Only a window the registry actually knows: the picker learns whatever
         # this reports as fact, so a guessed reference window would stick.

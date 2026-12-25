@@ -3032,6 +3032,8 @@ async def _consume_pending_reset(state: DashboardState, slot: _ChatSlot) -> None
 # (slot create immediately followed by a project set, or a user re-picking
 # the project) so only the settled state spawns a session.
 _EAGER_SPAWN_DEBOUNCE_SECS = 1.5
+# A slow or stalled speculative start must not hold the first message indefinitely.
+_EAGER_JOIN_TIMEOUT_SECS = 30.0
 
 # Global cap on concurrent speculative spawns. Bounds the process/RSS burst
 # when many slots fire signals at once (bulk restore, slot surfing); a spawn
@@ -3185,10 +3187,9 @@ async def _eager_spawn(
        exists to prevent. When a turn is running, its own end-of-turn path
        consumes the reset instead.
     2. ``get_or_create`` acquires the per-session semaphore; it is released
-       immediately below because no turn follows. A first message arriving
-       mid-handshake blocks on that same semaphore and then reuses the
-       created session — the per-key serialization in ``get_or_create`` is
-       what makes the eager call and the real call converge on one session.
+       immediately below because no turn follows. The semaphore only
+       exists AFTER registration. During startup the first message joins
+       the handshake instead of racing a second provider into existence.
     """
     try:
         await asyncio.sleep(_EAGER_SPAWN_DEBOUNCE_SECS)
@@ -3301,6 +3302,7 @@ async def _eager_spawn(
                 # which case the speculative session/load runs here and the
                 # resumed=True observation is armed for the real turn. See
                 # get_or_create's docstring.
+                slot._eager_handshake = asyncio.current_task()
                 eager_provider, is_new, resumed = await sessions.get_or_create(
                     session_key,
                     agent=kiro_agent or slot.agent or None,
@@ -3325,6 +3327,9 @@ async def _eager_spawn(
                 # end the same way: the first real message handles it.
                 logger.info("Eager spawn: %s left to first turn (refused)", session_key)
                 return
+            finally:
+                if slot._eager_handshake is asyncio.current_task():
+                    slot._eager_handshake = None
             sessions.release(session_key)
             # The cleanup below may only tear down a session THIS task created.
             # is_new=False means another creator won the same-key race (or the
@@ -5202,6 +5207,17 @@ async def _run_chat(
             "activity_event", {"slot": slot.key, "kind": "status", "text": "Creating session…"}
         )
         slot.model = _normalize_model(slot.model or "") or ""
+        # Join only an actual handshake, never its debounce. wait() keeps cancellation
+        # independent in both directions. Normal acquisition still owns fallback, resets,
+        # identity checks and the one-shot first-turn flags.
+        handshake = getattr(slot, "_eager_handshake", None)
+        if isinstance(handshake, asyncio.Task) and handshake is slot._eager_spawn_task:
+            _, pending = await asyncio.wait((handshake,), timeout=_EAGER_JOIN_TIMEOUT_SECS)
+            if pending and slot._eager_handshake is handshake:
+                # Abandon a stalled startup before falling back. get_or_create owns
+                # cancellation cleanup up to registration; never cancel a live session.
+                if state.sessions.get_provider(session_key) is None:
+                    handshake.cancel()
         # Consume a deferred project-change reset queued while idle, before
         # get_or_create or we'd reuse the stale session for one turn. Safe here:
         # no session lock is held yet, so reset() can't self-kill.
@@ -5405,6 +5421,7 @@ async def _run_chat(
         # attributable_user_chars. Transform-side corrections (marker
         # neutralization, the multibyte fold, a rewriting hook) are NOT applied
         # here — build_message maps these bounds to their final position itself.
+        user_request = message
         user_typed_len = len(message)
         # A quick prompt is a REPLACING expansion, the same class as @prompt: the
         # instruction the model receives is injected content, not the user's typing,
@@ -5508,6 +5525,35 @@ async def _run_chat(
         _user_span: list[int] = []
         _span_probe = ""
         _span_base_len = -1
+        desk = getattr(slot, "_review_desk", None)
+        paired_context = None
+        if desk is not None and desk.pairing and not is_slash:
+            local_check = (
+                "Warding checks the final tracked patch with git diff --check; don't repeat "
+                "it, fetch stats or reread unchanged files to summarize unless asked. "
+                if desk.warm is not None
+                else ""
+            )
+            paired_context = (
+                "[System: Warding paired turn: You write; Warding handles independent review "
+                "when needed. Respect user and project instructions. For bounded edits, "
+                "batch one scoped read of small targets, adjacent helpers, type definitions, "
+                "aliases, fixtures and config, then use one native patch including tests. "
+                "Favor the smallest readable change: reuse existing paths and literals; "
+                "avoid extra layers, repeated setup or narration. Account for library costs. "
+                "Trace malformed inputs through helpers. Validate untrusted values once "
+                "before use, including null rows and nested items. Project only public fields "
+                "of valid runtime types. Check missing numbers and keep totals finite even "
+                "on overflow. Preserve valid data, precision and errors. Test each likely "
+                "regression with distinct values and precise assertions. Include empty "
+                "inputs, boundaries and required side effects or lack of mutation. "
+                "Never cut coverage. Self-check applied hunks; inspect or fix as needed. "
+                "No delegation, branch changes or commits unless requested or required. "
+                f"{local_check}"
+                "Run all relevant checks and tests unless instructed otherwise. Report "
+                "results and gaps briefly; never claim unrun tests.]"
+            )
+
         if is_slash:
             full_message = message
             sel().log_tool_invocation(
@@ -5722,6 +5768,7 @@ async def _run_chat(
                     quick_prompt=_is_quick_prompt,
                     prompt_expanded=prompt_expanded,
                 ),
+                action_context=paired_context,
                 user_span_out=_user_span,
                 needs_reinjection=_needs_reinjection,
             )
@@ -5739,7 +5786,7 @@ async def _run_chat(
                 _span_base_len = len(full_message)
             full_message = _apply_incognito_prefix(slot, full_message)
         else:
-            full_message = message
+            full_message = f"{paired_context}\n\n{message}" if paired_context else message
 
         # Re-inject history if session was reset but messages haven't been
         # saved to JSONL yet (e.g. stop button killed the process mid-chat).
@@ -5857,6 +5904,11 @@ async def _run_chat(
         ):
             await _probe_fallback_restore_for_slot(slot, client)
 
+        async def _approve_tool(request_id: str | int) -> None:
+            await client.approve_tool(request_id)
+            if desk is not None and desk.warm is not None:
+                desk.warm.approved()
+
         event_stream = client.stream_command(message) if is_slash else client.stream(full_message)
         state.broadcast_ws("chat_status", {"slot": slot.key, "status": "Thinking…"})
         state.broadcast_ws(
@@ -5962,6 +6014,21 @@ async def _run_chat(
             )
             return
         async for event in event_stream:
+            if (
+                desk is not None
+                and desk.pairing
+                and desk.clock
+                and desk.clock.phase == "startup"
+                and event.kind
+                in (
+                    EVENT_TEXT_CHUNK,
+                    EVENT_THINKING_CHUNK,
+                    EVENT_TOOL_CALL,
+                    EVENT_PERMISSION_REQUEST,
+                )
+            ):
+                desk.clock.switch("writing")
+                state.push_slots_update()
             # Heartbeat every 5s during long operations
             if time.time() - last_heartbeat > 5:
                 state.broadcast_ws("heartbeat", {"slot": slot.key, "ts": time.time()})
@@ -6065,6 +6132,13 @@ async def _run_chat(
                 _turn_thought = True
             elif event.kind == EVENT_TOOL_CALL:
                 _turn_tool_calls += 1
+                if (
+                    _turn_tool_calls == 1
+                    and not is_slash
+                    and desk is not None
+                    and desk.warm is not None
+                ):
+                    desk.warm.anticipate(user_request)
                 # Flush pre-tool text silently (no broadcast) so it persists,
                 # but keep the streaming message in place for correct tool ordering.
                 _flush_text_stream()
@@ -6738,7 +6812,7 @@ async def _run_chat(
                                     refusal_notices=_refusal_notices,
                                 )
                                 continue
-                            await client.approve_tool(event.request_id)
+                            await _approve_tool(event.request_id)
                             _tool_title = _broadcast_auto_tool(state, slot, event)
                             # Defense-in-depth: _broadcast_auto_tool already
                             # returns a redacted title, but re-redact before this
@@ -6829,7 +6903,7 @@ async def _run_chat(
                         _safe_native_subagent_debug_title(event.title),
                         event.request_id,
                     )
-                    await client.approve_tool(event.request_id)
+                    await _approve_tool(event.request_id)
                     _tool_title = _broadcast_auto_tool(state, slot, event)
                     # Defense-in-depth: re-redact before this second external
                     # surface (activity feed + sel log). event.title is
@@ -6901,7 +6975,7 @@ async def _run_chat(
                                 refusal_reasons=_refusal_reasons,
                             )
                             continue
-                        await client.approve_tool(event.request_id)
+                        await _approve_tool(event.request_id)
                         _tool_title = _broadcast_auto_tool(state, slot, event)
                         _tool_title, _ = redact_exfiltration_urls(_tool_title)
                         _tool_title, _ = redact_credentials(_tool_title)
@@ -6967,7 +7041,7 @@ async def _run_chat(
                                 state=state,
                             )
                             continue
-                        await client.approve_tool(event.request_id)
+                        await _approve_tool(event.request_id)
                         _tool_title = _broadcast_auto_tool(state, slot, event)
                         slot.append(
                             "tool",
@@ -7045,7 +7119,7 @@ async def _run_chat(
                             continue
                     # always=False — Warding owns trust scope; per-call request_permission
                     # is required for PreToolUse hooks to run on every tool invocation.
-                    await client.approve_tool(event.request_id)
+                    await _approve_tool(event.request_id)
                     _tool_title = _broadcast_auto_tool(state, slot, event)
                     # Defense-in-depth: re-redact before the sel log (idempotent).
                     _tool_title, _ = redact_exfiltration_urls(_tool_title)
@@ -7269,6 +7343,9 @@ async def _run_chat(
                 _approval_window = min(
                     state.approval_timeout_for(slot), tool_approval_timeout_secs()
                 )
+                if desk is not None and desk.pairing and desk.clock:
+                    desk.clock.switch("approval", timeout=_approval_window)
+                    state.push_slots_update()
                 _unattended_wait = slot.unattended
                 _approval_card: str | None = None
                 try:
@@ -7334,6 +7411,9 @@ async def _run_chat(
                         except Exception:
                             logger.debug("Failed to render approval card", exc_info=True)
                     slot._approval_futures.pop(str(event.request_id), None)
+                    if desk is not None and desk.pairing and desk.clock:
+                        desk.clock.switch("writing")
+                        state.push_slots_update()
                     # Backstop: the future is now gone, so the permission
                     # message MUST NOT be left reading pending — the UI would
                     # keep rendering an approval bar whose every button answers
@@ -7430,7 +7510,7 @@ async def _run_chat(
                             metadata={"reason": "interactive"},
                         )
                     else:
-                        await client.approve_tool(event.request_id)
+                        await _approve_tool(event.request_id)
                         _approved_title = _redact_display_text(event.title)
                         slot.append(
                             "tool", f"✅ {_approved_title}", "msg msg-tool", meta=_tool_meta(event)

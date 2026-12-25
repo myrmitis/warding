@@ -1,11 +1,8 @@
-# Warding — offers and pricing
+# Warding — historical offers and pricing
 
-The offers, their prices, the label each carries on the site today, the rail it
-sells on, what is delivered on day one, and the refund term. This file is the
-only source the site's `/pricing` page may disagree with by mistake, so the
-Revenue role checks the two against each other every week. The owner approves
-every price and every term in writing before it appears on the site; the prices
-below are the plan's, recorded here so the labels can be checked.
+> Superseded by the [free Mac beta](../../PRODUCT.md#offers). The following
+> is a historical proposal, not an active offer or authority to collect
+> payment. The public site offers the free download only.
 
 Labels: **Available now** (deliverable exists today), **Pre-order** (Stripe
 only, with a delivery date and a full-refund term), **Waitlist (free)** (nothing

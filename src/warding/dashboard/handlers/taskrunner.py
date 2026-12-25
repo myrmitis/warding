@@ -96,9 +96,13 @@ async def api_taskrunner_status(request: web.Request) -> web.Response:
     if not state.task_runner:
         return web.json_response({"running": False, "available": False})
     data = state.task_runner.status()
-    visible_sources = {"text", "spec", "file", "chat", "dashboard", "mcp", "yaml"}
+    visible_sources = {"text", "spec", "file", "chat", "dashboard", "mcp", "yaml", "delivery"}
     data["runs"] = [r for r in data["runs"] if r.get("source") in visible_sources]
     for run in data["runs"]:
+        if run.get("source") == "delivery":
+            for field in ("name", "original_input"):
+                if run.get(field):
+                    run[field] = redact_credentials(redact_exfiltration_urls(run[field])[0])[0]
         if run.get("error"):
             run["error"] = redact_exfiltration_urls(run["error"])[0]
             run["error"] = redact_credentials(run["error"])[0]
@@ -334,6 +338,103 @@ async def api_taskrunner_retry(request: web.Request) -> web.Response:
         return web.json_response({"ok": True, "task_id": task_id})
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
+
+
+def _delivery_delta(work_dir: str, branch: str, start: str, end: str, latest: str) -> dict:
+    """Compare recorded Git objects, never a caller-supplied repo, path or revision."""
+    from warding.dashboard import review
+
+    if not all(re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", rev) for rev in (start, end, latest)):
+        raise ValueError("Invalid checkpoint")
+    root, repo, git, env = review._repository(work_dir)
+    if repo != root or not (root / ".git").is_file():
+        raise ValueError("Not a linked worktree")
+
+    def read(*args: str) -> str:
+        code, data, truncated = review._run_git_bounded(
+            [*git, *args], str(root), env, 5, cap=64_000
+        )
+        if code or truncated or "\ufffd" in data:
+            raise ValueError("Comparison unavailable")
+        return data
+
+    if read("symbolic-ref", "--short", "HEAD").strip() != branch:
+        raise ValueError("Different worktree branch")
+    changes = read(
+        "diff",
+        "--numstat",
+        "-z",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        start,
+        end,
+        "--",
+    )
+    files = []
+    for row in changes.rstrip("\0").split("\0") if changes else ():
+        added, removed, path = row.split("\t", 2)
+        if (
+            review._PRIVATE.search(path)
+            or not path.isprintable()
+            or is_sensitive_path(str(root / path))
+        ):
+            path = "…"
+        path = redact_credentials(redact_exfiltration_urls(path)[0])[0]
+        files.append(
+            {
+                "path": path,
+                "added": None if added == "-" else int(added),
+                "removed": None if removed == "-" else int(removed),
+            }
+        )
+    head = read("rev-parse", "--verify", "HEAD").strip()
+    dirty = head != latest or bool(read("status", "--porcelain", "-z", "--untracked-files=normal"))
+    return {"base": start, "head": end, "files": files, "dirty": dirty}
+
+
+async def api_taskrunner_changes(request: web.Request) -> web.Response:
+    state: DashboardState = request.app["state"]
+    key = request.match_info["task_id"]
+    run = state.task_runner._runs.get(key) if state.task_runner else None
+    if not run or run.source != "delivery" or run.branch_name != f"warding/task/{key}":
+        return web.json_response(
+            {"error": "Delivery not found.", "code": "unknown_delivery"}, status=404
+        )
+    saved = [t for t in run.tasks if t.checkpoint_base and t.checkpoint_head]
+    if not saved:
+        return web.json_response(
+            {"error": "No saved checkpoints.", "code": "no_checkpoints"}, status=409
+        )
+    selector = request.query.get("stage", "all")
+    start = saved[0].review_base or saved[0].checkpoint_base
+    latest = saved[-1].checkpoint_head
+    end = latest
+    if selector == "since":
+        verified = next((t for t in saved if t.kind == "test" and t.status.value == "passed"), None)
+        if not verified:
+            return web.json_response(
+                {"error": "No verified checkpoint.", "code": "not_verified"}, status=409
+            )
+        start = verified.checkpoint_head
+    elif selector != "all":
+        step = next((t for t in saved if str(t.index) == selector), None)
+        if not step:
+            return web.json_response(
+                {"error": "Unknown delivery stage.", "code": "unknown_stage"}, status=400
+            )
+        start, end = step.checkpoint_base, step.checkpoint_head
+    from warding.dashboard.review import ReviewError
+
+    try:
+        result = await asyncio.to_thread(
+            _delivery_delta, run.work_dir, run.branch_name, start, end, latest
+        )
+    except (ValueError, OSError, ReviewError):
+        return web.json_response(
+            {"error": "Cannot compare these checkpoints.", "code": "comparison_unavailable"}, status=409
+        )
+    return web.json_response(result, headers={"Cache-Control": "no-store"})
 
 
 async def api_taskrunner_plan_context(request: web.Request) -> web.Response:

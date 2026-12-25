@@ -1,6 +1,5 @@
-// Warding has a single provider — kiro-cli over ACP. This is a
-// single-member union so the adapter interface below still type-checks for its
-// many consumers.
+import type { AuthRequiredInfo } from '../lib/authRequired'
+
 export type ProviderId = 'acp'
 
 export interface ProviderCapabilities {
@@ -125,6 +124,11 @@ export interface ModelInfo {
   rateMultiplier?: number
 }
 
+export type ModelList = { models: ModelInfo[] } & (
+  | { degraded: false; signIn: null }
+  | { degraded: true; signIn: AuthRequiredInfo | null }
+)
+
 export interface PermissionMode {
   id: string
   label: string
@@ -159,8 +163,8 @@ export interface ProviderAdapter {
   uninstallPlugin(pkg: string, type: 'agent' | 'skill' | 'mcp'): Promise<{ ok: boolean; error?: string }>
   updatePlugins(type: 'agent' | 'skill' | 'mcp'): Promise<{ ok: boolean; output?: string; error?: string }>
 
-  fetchAvailableModels(): Promise<ModelInfo[]>
-  getContextWindow(model: string): number
+  fetchAvailableModels(harness?: string): Promise<ModelList>
+  getContextWindow(model: string, harness?: string): number
   getDefaultModel(): string
   getPermissionModes(): PermissionMode[]
 }

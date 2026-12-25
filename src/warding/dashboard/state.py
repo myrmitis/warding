@@ -79,6 +79,7 @@ if TYPE_CHECKING:
         TaskRunner,
     )
     from warding.dashboard.loop_watchdog import LoopStallWatchdog  # noqa: F401
+    from warding.dashboard.review import Desk
     from warding.messaging.transport import MessagingTransport  # noqa: F401
     from warding.power import SleepInhibitor  # noqa: F401
     from warding.slack.outbound import PostedOptions  # noqa: F401
@@ -2689,6 +2690,7 @@ class _ChatSlot:
         "_stop_escalated_card_id",
         "_pending_reset_history_key",
         "_eager_spawn_task",
+        "_eager_handshake",
         "_prefetch_ttl_task",
         "_dirty_flag",
         "_dirty_gen",
@@ -2770,6 +2772,7 @@ class _ChatSlot:
         "_side",
         "_acp_client",
         "_harness_backend",
+        "_review_desk",
         "_last_turn_awaiting_permission",
         "_last_turn_children_announced",
         "_steer_segment_cut",
@@ -2961,6 +2964,8 @@ class _ChatSlot:
         # At most one per slot: scheduling a new one cancels the previous, so
         # rapid signals (create + project set) collapse into a single spawn.
         self._eager_spawn_task: asyncio.Task[None] | None = None
+        # Only populated after debounce, while the first turn can reuse an in-flight start.
+        self._eager_handshake: asyncio.Task[None] | None = None
         # Unclaimed-prefetch teardown timer (resume prefetch). At most one per
         # slot: a newer resumed prefetch cancels the previous timer.
         self._prefetch_ttl_task: asyncio.Task[None] | None = None
@@ -3271,6 +3276,7 @@ class _ChatSlot:
         # composer can name the harness actually answering, which is not the
         # configured one once ``agent.acp_backend`` changes under an open chat.
         self._harness_backend: str | None = None
+        self._review_desk: Desk | None = None
         # Hang-attribution snapshot stashed by _run_chat's finally just before
         # _acp_client is dropped; read by finish_turn_task when the dashboard
         # ceiling cut the turn (warding.turn.timeout.cause).
@@ -4646,6 +4652,16 @@ class _ChatSlot:
             "queue_depth": self.queue_depth,
             "stopping": self._stopping,
             "pending_approval": pending_approval,
+            "review_status": (
+                self._review_desk.status(self.project, self._harness_backend)
+                if self._review_desk is not None
+                else ""
+            ),
+            "review_handoff": (
+                self._review_desk.handoff(self.project, self._harness_backend)
+                if self._review_desk is not None
+                else None
+            ),
             "pending_approval_info": pending_approval_info,
             "last_activity_ts": last_activity_ts,
             "waiting_for_input": waiting_for_input,

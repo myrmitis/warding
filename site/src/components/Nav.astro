@@ -3,131 +3,80 @@ import WardSeal from "./WardSeal.astro";
 import GithubMark from "./GithubMark.astro";
 import Menu from "@lucide/astro/icons/menu";
 import X from "@lucide/astro/icons/x";
+import ArrowUpRight from "@lucide/astro/icons/arrow-up-right";
 import { primaryNav } from "../data/nav";
 import { site } from "../data/site";
-
-interface Props { installHref?: string; wide?: boolean }
-// The header shares the page's container so the seal lines up with the H1.
-const { installHref = "/#install", wide = false } = Astro.props;
 const path = Astro.url.pathname;
-// A section stays marked on its nested pages (/compare/openclaw/ under Compare).
-const current = (href: string) => (href.startsWith("/") && href !== "/" && path.startsWith(href) ? "page" : undefined);
 ---
 <header class="site-header">
-  <div class={`${wide ? "wrap-wide" : "wrap"} nav-row`}>
-    <div class="brand-group">
-      <a class="brand" href="/" aria-label={`${site.name} home`}>
-        <WardSeal size={24} />
-        <span class="wordmark">warding</span>
-      </a>
-      <a class="publisher" href={site.publisher.url} rel="noopener">by {site.publisher.name}</a>
-    </div>
-    <nav id="primary-nav" class="primary-nav" aria-label="Primary">
-      <ul>
-        {primaryNav.map((l) => (
-          <li>
-            <a href={l.href} aria-current={current(l.href)} rel={l.external ? "noopener" : undefined}>{l.label}</a>
-          </li>
-        ))}
-      </ul>
+  <div class="wrap nav-row">
+    <a class="brand" href="/" aria-label="Warding home">
+      <WardSeal size={39} />
+      <span class="wordmark">Warding</span>
+    </a>
+    <nav id="primary-nav" aria-label="Primary">
+      {primaryNav.map((l) => <a href={l.href} aria-current={path === l.href ? "page" : undefined}>{l.label}</a>)}
     </nav>
-    <div class="nav-right">
-      <a class="btn btn-quiet star" href={site.githubRepo} rel="noopener" data-track="github_click" aria-label="Star on GitHub"><GithubMark size={18} /><span class="star-text">Star on GitHub</span></a>
-      <a class="btn btn-primary install-link" href={installHref}>Install</a>
-      <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu">
-        <Menu class="lucide open" aria-hidden="true" />
-        <X class="lucide close" aria-hidden="true" />
-      </button>
-    </div>
+    <a class="repo" href={site.githubRepo} aria-label="Warding on GitHub">
+      <GithubMark size={18} /> GitHub <ArrowUpRight size={15} aria-hidden="true" />
+    </a>
+    <button id="menu-btn" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu">
+      <Menu class="open-menu" aria-hidden="true" /><X class="close-menu" aria-hidden="true" />
+    </button>
   </div>
 </header>
 <style>
   .site-header { position: relative; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); }
-  .nav-row { display: flex; align-items: center; gap: 20px; min-height: 76px; }
-  .brand-group { display: flex; flex-direction: column; align-items: flex-start; flex-shrink: 0; }
-  .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; }
-  .publisher { display: inline-flex; align-items: center; min-height: 24px; margin-left: 34px; color: var(--fg-2); font-size: 0.75rem; text-decoration: none; }
-  .publisher:hover { color: var(--fg); text-decoration: underline; }
-  .wordmark {
-    font-family: var(--font-display); font-weight: 600; font-size: 1.5rem; letter-spacing: -0.015em; line-height: 1;
-    font-variation-settings: "SOFT" 0, "WONK" 0, "opsz" 144;
-  }
-  .primary-nav { flex: 1; display: flex; justify-content: center; }
-  .primary-nav ul { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
-  .primary-nav a {
-    position: relative;
-    display: inline-block; padding: 8px 12px; border-radius: 4px; color: var(--fg-2); text-decoration: none;
-    font-size: 0.9375rem; font-weight: 500;
-  }
-  .primary-nav a::after {
-    content: ""; position: absolute; left: 12px; right: 12px; bottom: 4px; height: 2px;
-    background: var(--seal); transform: scaleX(0); transform-origin: left center; pointer-events: none;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .primary-nav a::after { transition: transform 320ms cubic-bezier(.22, 1, .36, 1); }
-    .site-header.open .primary-nav { animation: nav-drop 220ms cubic-bezier(.22, 1, .36, 1); }
-  }
-  @keyframes nav-drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-  .primary-nav a:hover,
-  .primary-nav a:focus-visible { color: var(--fg); }
-  .primary-nav a:hover::after,
-  .primary-nav a:focus-visible::after,
-  .primary-nav a[aria-current="page"]::after { transform: scaleX(1); }
-  .primary-nav a[aria-current="page"] { color: var(--fg); background: transparent; border-radius: 0; }
-  .nav-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-  .icon-btn {
-    display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 4px; border: 1px solid var(--line);
-    background: transparent; cursor: pointer; color: var(--fg);
-  }
-  .icon-btn :global(.lucide) { width: 20px; height: 20px; stroke-width: 1.75; }
-  .icon-btn :global(.close) { display: none; }
-  .menu-btn { display: none; }
-  .menu-btn[aria-expanded="true"] :global(.open) { display: none; }
-  .menu-btn[aria-expanded="true"] :global(.close) { display: block; }
-  @media (max-width: 960px) {
-    .primary-nav { display: none; }
-    .menu-btn { display: inline-grid; }
-    /* The star ask stays on phones as a 44 px icon button; its aria-label names it. */
-    .star { width: 44px; min-width: 44px; padding: 0; }
-    .star .star-text { display: none; }
-    .site-header.open .primary-nav {
-      display: block; position: absolute; left: 0; right: 0; top: 100%; background: var(--surface);
-      border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 16px 16px; box-shadow: var(--shadow);
+  :global(.home) .site-header { position: absolute; inset: 0 0 auto; background: transparent; border: none; }
+  .nav-row { display: flex; align-items: center; min-height: 88px; gap: clamp(24px, 4vw, 66px); }
+  a { color: var(--fg); text-decoration: none; }
+  .brand, .repo { display: inline-flex; align-items: center; gap: 9px; }
+  .brand { margin-left: -3px; margin-right: auto; }
+  .wordmark { font: 580 1.95rem/1 var(--font-display); letter-spacing: -.036em; }
+  nav { display: flex; gap: clamp(20px, 2.7vw, 44px); }
+  nav a, .repo { font-size: .98rem; font-weight: 500; padding-block: 11px; }
+  nav a:hover, nav a[aria-current] { text-decoration: underline; text-underline-offset: 6px; }
+  .repo { border: 1px solid color-mix(in srgb, var(--fg) 36%, transparent); border-radius: 8px; padding: 8px 15px; }
+  .repo:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); }
+  #menu-btn { display: none; }
+  @media (max-width: 800px) {
+    .nav-row { min-height: 70px; gap: 13px; }
+    .brand { gap: 6px; }
+    .wordmark { font-size: 1.62rem; }
+    .brand :global(svg) { width: 33px; }
+    .repo { padding: 7px 9px; font-size: .875rem; gap: 6px; }
+    #menu-btn { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -7px; cursor: pointer; }
+    #menu-btn[aria-expanded="false"] :global(.close-menu), #menu-btn[aria-expanded="true"] :global(.open-menu) { display: none; }
+    nav { display: none; }
+    .open nav, :global(html:not(.js-ready)) nav {
+      display: grid; position: absolute; top: 100%; left: 0; right: 0; padding: 10px 6vw 18px;
+      background: var(--bg); border-bottom: 1px solid var(--line); gap: 2px;
     }
-    .site-header.open .primary-nav ul { flex-direction: column; gap: 0; }
-    .site-header.open .primary-nav a { display: block; padding: 12px 8px; font-size: 1.0625rem; min-height: 44px; }
-    /* Without JS the links stay reachable: the menu is open by default. */
-    :global(html:not(.js-ready)) .primary-nav { display: block; }
-    :global(html:not(.js-ready)) .primary-nav ul { flex-wrap: wrap; }
-  }
-  @media (max-width: 480px) {
-    .install-link { padding-inline: 12px; }
+    :global(html:not(.js-ready)) .site-header { position: relative; }
+    :global(html:not(.js-ready)) .nav-row { flex-wrap: wrap; }
+    :global(html:not(.js-ready)) nav { position: static; order: 2; width: 100%; display: flex; gap: 12px; flex-wrap: wrap; padding: 0; }
+    :global(html:not(.js-ready)) #menu-btn { display: none; }
   }
 </style>
 <script>
-  import { track } from "../lib/analytics";
-  const header = document.querySelector<HTMLElement>(".site-header");
-  const menuBtn = document.getElementById("menu-btn");
-  const firstLink = () => header?.querySelector<HTMLAnchorElement>(".primary-nav a");
-  const setOpen = (open: boolean, returnFocus = false) => {
-    header?.classList.toggle("open", open);
-    menuBtn?.setAttribute("aria-expanded", String(open));
-    menuBtn?.setAttribute("aria-label", open ? "Close menu" : "Open menu");
-    // The panel sits above the page, so focus moves into it on open and back
-    // to the button when it closes from the keyboard.
-    if (open) firstLink()?.focus();
-    else if (returnFocus) menuBtn?.focus();
+  const header = document.querySelector<HTMLElement>(".site-header")!;
+  const menu = header.querySelector("button")!;
+  const links = header.querySelector("nav")!;
+  const setOpen = (open: boolean) => {
+    header.classList.toggle("open", open);
+    menu.setAttribute("aria-expanded", String(open));
+    menu.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    if (open) links.querySelector("a")?.focus();
   };
-  menuBtn?.addEventListener("click", () => setOpen(!header?.classList.contains("open")));
-  header?.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && header.classList.contains("open")) { e.preventDefault(); setOpen(false, true); }
+  menu.addEventListener("click", () => setOpen(!header.classList.contains("open")));
+  links.addEventListener("click", () => setOpen(false));
+  header.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && header.classList.contains("open")) { setOpen(false); menu.focus(); }
   });
-  // Tabbing out of the header closes the panel rather than leaving it over the page.
-  header?.addEventListener("focusout", (e) => {
-    const next = e.relatedTarget as Node | null;
-    if (header.classList.contains("open") && next && !header.contains(next)) setOpen(false);
+  header.addEventListener("focusout", (e) => {
+    if (e.relatedTarget instanceof Node && !header.contains(e.relatedTarget)) setOpen(false);
   });
-  document.querySelectorAll<HTMLElement>("[data-track='github_click']").forEach((el) => {
-    el.addEventListener("click", () => track("github_click"));
+  document.addEventListener("click", (e) => {
+    if (e.target instanceof Node && !header.contains(e.target)) setOpen(false);
   });
 </script>

@@ -345,7 +345,7 @@ describe('AgentsPanel', () => {
       fireEvent.click(cursor)
       expect(setChatHarness).not.toHaveBeenCalled()
       expect(within(screen.getByTestId('chat-harness-cursor')).getByText(/Not installed\. Install it below/)).toBeInTheDocument()
-      expect(screen.getByRole('radio', { name: /Kiro CLI/ })).toBeDisabled()
+      expect(screen.getByRole('radio', { name: /Legacy CLI/ })).toBeDisabled()
     })
 
     it('still lets a harness that needs sign-in be chosen, and shows its sign-in command', async () => {

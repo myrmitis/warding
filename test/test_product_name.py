@@ -11,7 +11,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 def test_product_name_is_warding() -> None:
     assert PRODUCT_NAME == "Warding"
-    assert TAGLINE == "The lamp stays on. The rules stay shut."
+    assert TAGLINE == "Switch agents. Keep your place."
 
 
 def test_pyproject_declares_the_warding_console_script() -> None:

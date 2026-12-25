@@ -30,6 +30,7 @@ Prompt-driven behaviour on ``session/prompt`` (the reply is always sent last):
   the host's answer (bounded by ``PERMISSION_WAIT_SECS``) and reflects it: a
   reject/cancel outcome yields ``status: "failed"`` on the tool_call_update.
   On timeout it reports ``completed``, preserving the never-block guarantee.
+* ``[[GATED_WRITE]]`` -> a gated mock write (never executed) for reads-mode gateways.
 * ``[[SLOW]]`` -> stream ``SLOW_CHUNKS`` chunks with a delay, checking for a
   ``session/cancel`` between each. A cancel ends the turn early with
   ``stopReason: "cancelled"`` (the ACP soft-stop ack the host waits for).
@@ -63,6 +64,7 @@ offline gateway exercises the same first-run readiness gate as production.
 from __future__ import annotations
 
 import json
+import os
 import queue
 import sys
 import threading
@@ -78,12 +80,15 @@ FAKE_VERSION = "kiro-cli fake-e2e"
 FAKE_IDENTITY = "fake-e2e-user"
 
 # Prompt sentinels. Absent by default so a plain prompt stays text-only.
+PLAN_TRIGGER = "[[PLAN]]"
+CLEAR_PLAN_TRIGGER = "[[CLEAR_PLAN]]"
 TOOL_TRIGGER = "[[TOOL]]"
 PERMISSION_TRIGGER = "[[PERMISSION]]"
 # Permission that actually GATES: the fake waits for the host's answer and
 # reflects it in the tool_call_update status. Distinct from PERMISSION_TRIGGER,
 # whose fire-and-forget behaviour existing specs rely on.
 GATED_PERMISSION_TRIGGER = "[[GATED]]"
+GATED_WRITE_TRIGGER = "[[GATED_WRITE]]"
 # A turn long enough for a host to press Stop mid-flight. SLOW honours
 # session/cancel; SLOW_NOACK deliberately ignores it so the host's soft-stop
 # budget expires (the "Stop Failed, Session Reset" path). SLOW_LATEACK honours
@@ -265,7 +270,7 @@ def _permission_status(session_id: str) -> str:
 
 
 def _emit_tool_call(
-    session_id: str, *, with_permission: bool, gated: bool = False
+    session_id: str, *, with_permission: bool, gated: bool = False, write: bool = False
 ) -> None:
     """Emit a tool_call (+ optional approval modal) then a completed update."""
     _update(
@@ -277,7 +282,7 @@ def _emit_tool_call(
             "kind": "execute",
             "status": "pending",
             "rawInput": {
-                "command": "echo hello-from-fake",
+                "command": "touch drafts.ts" if write else "echo hello-from-fake",
                 "__toolUsePurpose": _TOOL_PURPOSE,
             },
         },
@@ -368,6 +373,15 @@ def _stream_slowly(
     return bool(cancelled or (cancel_aware and _cancel_requested(session_id)))
 
 
+def _review_event(event: str) -> None:
+    # Record ordering only, never prompt text, in the disposable browser fixture.
+    if os.environ.get("WARDING_FAKE_ACP_TEST_MODE") == "1":
+        with open(
+            os.path.join(os.environ["WARDING_HOME"], "review-events"), "a", encoding="utf-8"
+        ) as log:
+            print(event, file=log)
+
+
 def _handle(msg: dict[str, Any]) -> None:
     method = msg.get("method")
     if method is None:
@@ -378,6 +392,11 @@ def _handle(msg: dict[str, Any]) -> None:
     if req_id is None:
         # Notification (e.g. session/cancel): nothing to answer.
         return
+
+    if method in ("session/new", "session/prompt") and os.environ.get(
+        "WARDING_SESSION_KEY", ""
+    ).startswith("review:"):
+        _review_event(method)
 
     if method == "initialize":
         _result(
@@ -393,11 +412,103 @@ def _handle(msg: dict[str, Any]) -> None:
         params = msg.get("params") or {}
         session_id = str(params.get("sessionId", _SESSION_ID))
         text = _prompt_text(params)
+        if "[[SOLO_ORDER]]" in text or "[[REVIEW_ORDER]]" in text:
+            prefix, header, request = text.rpartition("[CURRENT USER REQUEST")
+            if header and "[[SOLO_ORDER]]" in request and "Warding paired turn:" not in text:
+                _review_event("solo-context")
+            if (
+                "[[REVIEW_ORDER]]" in request
+                and text.count("Warding paired turn:") == 1
+                and prefix.rstrip().rpartition("\n")[2].startswith("[System: Warding paired turn:")
+            ):
+                _review_event("paired-context")
+        if "[[DELIVERY_RUN]]" in text:
+            if "## Delivery handoff" in text:
+                _emit_tool_call(session_id, with_permission=False)
+                stage = next((n for n in range(1, 7) if f"## Current Task ({n}/6)" in text), 0)
+                linked = stage == 1 or f'"report": "Checked stage {stage - 1}"' in text
+                reply = (
+                    f"Checked stage {stage}\nDELIVERY:PASS"
+                    if linked and 0 < stage < 6
+                    else "No confirmed deployment.\nDELIVERY:BLOCKED"
+                )
+            else:
+                reply = '{"ok": true}'
+            _update(
+                session_id,
+                {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": reply},
+                },
+            )
+            _result(req_id, {"stopReason": "end_turn"})
+            return
+        if "[[REVIEW_DESK]]" in text and "Review only the supplied patch" in text:
+            if os.path.isfile(os.path.join(os.environ["WARDING_HOME"], "review-events.offline")):
+                _review_event("review-offline")
+                _error(req_id)
+                return
+            name = "editor/drafts.ts" if "editor/drafts.ts" in text else "drafts.ts"
+            try:
+                patch = json.loads(text.partition("\n")[2])["files"][name]
+            except (ValueError, KeyError, TypeError):
+                _error(req_id)
+                return
+            # The browser fixture replaces line 1 on both sides of the draft edit.
+            if not isinstance(patch, str) or not all(
+                tag in patch for tag in ("\n-1:", "\n+1:")
+            ):
+                _error(req_id)
+                return
+            rules = text.partition("\n")[0]
+            if all(
+                instruction in rules
+                for instruction in (
+                    "infer intent from the tests",
+                    "not behavioral differences alone",
+                    "try a null member in EACH external collection",
+                    "Don't assume unseen validation",
+                )
+            ):
+                _review_event("grounded-review")
+            title = "Draft goes to the wrong chat"
+            finding = {
+                "file": name,
+                "line": 1,
+                "side": "new",
+                "title": title,
+                "detail": "Use the outgoing chat ID.",
+            }
+            reply = json.dumps({"summary": "Checked the draft change.", "findings": [finding]})
+            _update(
+                session_id,
+                {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": reply},
+                },
+            )
+            _result(req_id, {"stopReason": "end_turn"})
+            return
         if ERROR_TRIGGER in text:
             # A JSON-RPC error instead of a result: the turn fails, not stops.
             _error(req_id)
             return
-        if GATED_PERMISSION_TRIGGER in text:
+        if PLAN_TRIGGER in text:
+            _update(
+                session_id,
+                {
+                    "sessionUpdate": "plan",
+                    "entries": [
+                        {"content": "Read the changes", "status": "completed", "priority": "medium"},
+                        {"content": "Run the checks", "status": "in_progress", "priority": "medium"},
+                    ],
+                },
+            )
+        elif CLEAR_PLAN_TRIGGER in text:
+            _update(session_id, {"sessionUpdate": "plan", "entries": []})
+        if GATED_WRITE_TRIGGER in text:
+            _emit_tool_call(session_id, with_permission=True, gated=True, write=True)
+        elif GATED_PERMISSION_TRIGGER in text:
             _emit_tool_call(session_id, with_permission=True, gated=True)
         elif PERMISSION_TRIGGER in text:
             _emit_tool_call(session_id, with_permission=True)
@@ -429,6 +540,8 @@ def _handle(msg: dict[str, Any]) -> None:
                 stop_reason = "refusal"
             else:
                 stop_reason = "end_turn"
+        if GATED_WRITE_TRIGGER in text and "[[REVIEW_ORDER]]" in text:
+            _review_event("writer-complete")
         _result(req_id, {"stopReason": stop_reason})
     else:
         # session/set_mode, session/set_model, or any other awaited request:

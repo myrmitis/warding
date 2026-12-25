@@ -1,7 +1,7 @@
 ---
 import PageLayout from "../layouts/PageLayout.astro";
 import WardBars from "../components/WardBars.astro";
-import { site } from "../data/site";
+import { beta } from "../data/site";
 import { loadChangelog } from "../data/rev-changelog";
 
 /**
@@ -9,21 +9,20 @@ import { loadChangelog } from "../data/rev-changelog";
  * `## [X.Y.Z] — date` sections, newest first, never an Unreleased section.
  */
 const title = "Warding changelog";
-const description = "Every shipped release, parsed from the repository's CHANGELOG.md at build. Only shipped sections; nothing unreleased.";
+const description = "Mac beta release notes and changes to Warding.";
 const sections = loadChangelog();
 const dateFmt = new Intl.DateTimeFormat("en-GB", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 const pretty = (iso: string) => (iso ? dateFmt.format(new Date(`${iso}T00:00:00Z`)) : "undated");
 ---
-<PageLayout title={title} description={description} h1="Changelog" lead="Shipped releases, in the words written when they shipped. Nothing unreleased appears here." breadcrumbs={[{ label: "Changelog", href: "/changelog/" }]}>
+<PageLayout title={title} description={description} h1="Changelog" lead="Mac beta builds and releases." breadcrumbs={[{ label: "Changelog", href: "/changelog/" }]}>
   <div class="log">
-    {sections.length === 0 ? (
-      <section class="empty tile" aria-labelledby="empty-h">
-        <p class="eyebrow">Releases</p>
-        <h2 id="empty-h">No tagged release yet.</h2>
-        <p class="measure">The first release writes its section to <code>CHANGELOG.md</code> under its final version number and appears here at the next build. Until then, the commit log is the record: <a href={`${site.githubRepo}/commits/main`} rel="noopener">commits on GitHub</a>.</p>
-        <p class="caption">Subscribe to <a href="/rss.xml">the RSS feed</a> for releases and guides.</p>
-      </section>
-    ) : (
+    <article class="release">
+      <h2>macOS {beta.version} · supervised beta</h2>
+      <time datetime={beta.released}>{pretty(beta.released)}</time>
+      <p>{beta.summary} The app starts its own local service and keeps its workspace separate from the CLI.</p>
+      <p><a href="/quickstart/">Get started</a> · <a href={beta.release}>Release on GitHub</a> · <a href="/rss.xml">RSS</a></p>
+    </article>
+    {
       sections.map((s) => (
         <article class="release" id={`v${s.version.replace(/\./g, "-")}`} aria-labelledby={`rel-${s.version.replace(/\./g, "-")}`}>
           <header class="release-head">
@@ -34,7 +33,7 @@ const pretty = (iso: string) => (iso ? dateFmt.format(new Date(`${iso}T00:00:00Z
           <div class="release-body" set:html={s.html} />
         </article>
       ))
-    )}
+    }
   </div>
 </PageLayout>
 

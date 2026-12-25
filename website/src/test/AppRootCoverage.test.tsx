@@ -291,6 +291,17 @@ describe('App — system metrics segment', () => {
     expect(screen.queryByText('metrics unavailable')).toBeNull()
   })
 
+  it('shows load as a number, not a percentage, and refuses invalid volume readings', async () => {
+    vi.mocked(api.system).mockResolvedValue({
+      cpu_pct: 45, load_1m: 13.24, mem_used_gb: 27, mem_total_gb: 24, disk_total_gb: 100, disk_free_gb: -2,
+    } as never)
+    renderWithProviders(<App />, { route: '/chat' })
+    expect(await screen.findByText('Load 13.24')).toBeInTheDocument()
+    expect(screen.getByText('CPU 45%')).toBeInTheDocument()
+    expect(screen.getByText('MEM —')).toBeInTheDocument()
+    expect(screen.getByText('DSK —')).toBeInTheDocument()
+  })
+
   it('renders placeholders for readouts the host cannot report', async () => {
     vi.mocked(api.system).mockResolvedValue({
       mem_used_gb: 0, mem_total_gb: 0, cpu_pct: null, disk_total_gb: 0, disk_free_gb: 0,
@@ -320,10 +331,10 @@ describe('App — Kiro credits modal', () => {
     vi.mocked(api.sessionsUsage).mockResolvedValue(usageWithBonus('https://example.awsapps.com/start') as never)
     renderWithProviders(<App />, { route: '/chat' })
 
-    fireEvent.click(await screen.findByTitle(/Kiro credit usage/))
+    fireEvent.click(await screen.findByTitle(/Credit usage/))
     const dialog = await screen.findByRole('dialog')
     // Plan pool: the progressbar tracks the plan only, not bonus grants.
-    expect(within(dialog).getByText('KIRO POWER')).toBeInTheDocument()
+    expect(within(dialog).getByText('POWER')).toBeInTheDocument()
     expect(within(dialog).getByText('8,000')).toBeInTheDocument()
     expect(within(dialog).getByText(/\/\s*10,000\s*credits/)).toBeInTheDocument()
     expect(within(dialog).getByText(/Resets\s*Sep 1/)).toBeInTheDocument()
@@ -340,7 +351,7 @@ describe('App — Kiro credits modal', () => {
     vi.mocked(api.sessionsUsage).mockResolvedValue(usageWithBonus('not-a-url', 'IamIdentityCenter') as never)
     renderWithProviders(<App />, { route: '/chat' })
 
-    fireEvent.click(await screen.findByTitle(/Kiro credit usage/))
+    fireEvent.click(await screen.findByTitle(/Credit usage/))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Signed in with IAM Identity Center')).toBeInTheDocument()
   })

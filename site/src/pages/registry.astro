@@ -11,35 +11,39 @@ import planesText from "../assets/cli-warding-planes.txt?raw";
  * /registry/: the harness compatibility matrix from src/data/harnesses.ts.
  * A check appears only where a dated row exists on /verified/; every cell
  * links to its row there, verified or not. The order is the one
- * `warding planes` uses (kiro-cli optional and last).
+ * `warding planes` uses.
  */
-const title = "Which coding agents Warding runs, and how verified";
-const description = `The harness compatibility matrix: ${harnesses.length} runtimes, one chosen for chat, subagents routable to another, dated rows and honest unverified cells.`;
+const title = "Coding agent compatibility — Warding";
+const description = `Check how Warding launches ${harnesses.length} coding agents, which features have been verified, and what the automatic setting picks first.`;
 const planesLines = planesText.trim().split("\n").filter((l) => !l.trim().startsWith("roles:")).map((l, i) => (i === 0 ? `${site.name} planes` : l));
 const notDockedLine = `No ${notDocked.join(", no ")} yet`;
 const verifiedCells = harnesses.reduce((n, h) => n + Object.keys(h.verified).length, 0);
 ---
-<PageLayout title={title} description={description} h1="The dock registry" lead={`${harnesses.length} runtimes. Chat runs the one you choose in one setting; the harness router can send a spawned subagent to another installed one. A check appears only where a dated row exists on the verification log; today that is ${verifiedCells} cell.`} breadcrumbs={[{ label: "Registry", href: "/registry/" }]}>
+<PageLayout title={title} description={description} h1="Coding agent compatibility" lead={`${harnesses.length} runtimes. Pick a default for new chats. Each existing chat keeps its agent. Registration means an adapter is available, not that every feature has been tested. Verified combinations: ${verifiedCells}.`} breadcrumbs={[{ label: "Registry", href: "/registry/" }]}>
   <div class="reg">
     <section class="block" aria-labelledby="matrix-h">
       <WardBars align="left" />
-      <h2 id="matrix-h">Compatibility, as verified</h2>
+      <h2 id="matrix-h">What’s been tested?</h2>
+      <p class="measure">The <a href="/acp/">Agent Client Protocol (ACP)</a> describes how Warding connects to an agent. Select a date or status to read the <a href="/verified/">verification log</a> for that feature.</p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Harness registry">
         <table class="matrix">
-          <caption class="caption">Every cell links to its row on <a href="/verified/">/verified/</a>. "Registered" means the runtime has a spawn spec in the registry; it does not mean the feature has been run on it.</caption>
+          <caption class="sr-only">Verification status by agent and feature</caption>
           <thead>
-            <tr><th scope="col">Harness</th>{CAPABILITIES.map((c) => <th scope="col">{c.label}</th>)}</tr>
+            <tr><th scope="col">Agent</th>{CAPABILITIES.map((c) => <th scope="col">{c.label}</th>)}</tr>
           </thead>
           <tbody>
             {harnesses.map((h) => (
-              <tr>
-                <th scope="row"><span class="mono">{h.command}</span> <span class="caption">{h.name.toLowerCase() !== h.command ? h.name : ""}{h.optional ? " · optional" : ""}</span></th>
+              <tr id={h.id}>
+                <th scope="row">
+                  {h.name}
+                  <span class="caption">{h.via}</span>
+                </th>
                 {CAPABILITIES.map((c) => {
                   const date = h.verified[c.key];
                   return date ? (
-                    <td><a href={`/verified/#${h.id}-${c.key}`} class="status status-approved"><Check class="lucide" aria-hidden="true" /> {date}</a></td>
+                    <td data-label={c.label}><a href={`/verified/#${h.id}-${c.key}`} class="status status-approved"><Check class="lucide" aria-hidden="true" /> {date}</a></td>
                   ) : (
-                    <td class="unv"><a href={`/verified/#${h.id}-${c.key}`}>registered · unverified{h.firstClass ? " · first-class harness" : ""}</a></td>
+                    <td class="unv" data-label={c.label}><a href={`/verified/#${h.id}-${c.key}`}>Unverified</a></td>
                   );
                 })}
               </tr>
@@ -55,7 +59,7 @@ const verifiedCells = harnesses.reduce((n, h) => n + Object.keys(h.verified).len
       <div>
         <WardBars align="left" />
         <h2 id="order-h">The order <code>{site.cli} planes</code> uses</h2>
-        <p class="measure">With the harness set to <code>auto</code>, the first installed runtime in this order is docked. kiro-cli is optional and last: it is used only when nothing else is installed. Set <code>agent.acp_backend</code> to pick one explicitly.</p>
+        <p class="measure">With the harness set to <code>auto</code>, the first installed runtime in this order is docked. Set <code>agent.acp_backend</code> to pick one explicitly.</p>
         <ol class="order">
           {harnesses.map((h) => (
             <li>
@@ -75,7 +79,7 @@ const verifiedCells = harnesses.reduce((n, h) => n + Object.keys(h.verified).len
       <WardBars align="left" />
       <h2 id="add-h">How a harness gets added</h2>
       <div class="prose measure">
-        <p>One adapter in the runtime registry: the command line that starts the agent over stdio, which protocol family it speaks, a one-line login hint, and the binaries it needs on the path. That is the whole entry. The gateway, the channels and the schedules are shared code. What differs per harness is a short list of capability flags: whether it can share or steer a session, and whether it brings its own sandbox (kiro-cli does, so Warding's own is not layered on top of it).</p>
+        <p>One adapter in the runtime registry: the command line that starts the agent over stdio, which protocol family it speaks, a one-line login hint, and the binaries it needs on the path. That is the whole entry. The gateway, the channels and the schedules are shared code. What differs per harness is a short list of capability flags: whether it can share or steer a session, and whether it brings its own sandbox.</p>
         <p>A harness adapts to the seams the first-class path already runs through. It cannot add a step, a flag or a failure mode to that path, and a harness that cannot fit does not land. What each one can do is then a matter of record, not of the registry: a cell above turns into a check only when a dated row exists on <a href="/verified/">the verification log</a>.</p>
         <p>{notDockedLine}. If you run one of those, <a href={site.githubRepo} rel="noopener">say so in an issue</a>; the list of runtimes people ask for sets the order. <StatusChip kind="coming" label="Adding one is a small change, not a promise" /></p>
       </div>
@@ -87,15 +91,27 @@ const verifiedCells = harnesses.reduce((n, h) => n + Object.keys(h.verified).len
   .reg { display: grid; gap: 56px; }
   .block { display: grid; gap: 16px; }
   .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .matrix caption { text-align: left; padding-bottom: 12px; caption-side: top; }
+  .matrix tbody th { white-space: normal; max-width: 24ch; }
+  .matrix tbody th .caption { display: block; font-weight: 400; margin-top: 4px; }
+  .matrix tr { scroll-margin-top: 24px; }
+  .matrix tr:target { background: var(--lamp-glow); }
   .matrix a.status { text-decoration: none; }
   .matrix td.unv a { color: inherit; text-decoration-color: var(--line); }
   .matrix td.unv a:hover { color: var(--fg); }
-  .two { grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+  .two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; align-items: start; }
   .two > div { display: grid; gap: 16px; }
   .order { margin: 0; padding-left: 1.5em; display: grid; gap: 8px; }
   .order li { display: grid; gap: 2px; }
   .order li::marker { font-family: var(--font-clock); color: var(--lamp); }
   .prose { display: grid; gap: 12px; color: var(--fg-2); }
-  @media (max-width: 880px) { .two { grid-template-columns: 1fr; } }
+  @media (max-width: 880px) {
+    .two { grid-template-columns: minmax(0, 1fr); }
+    .matrix, .matrix tbody, .matrix tr, .matrix tbody th { display: block; }
+    .matrix thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .matrix tr { padding: 20px 10px; border-top: 1px solid var(--line); }
+    .matrix tbody th { max-width: none; padding: 0 0 16px; border: none; font-size: 1.2rem; }
+    .matrix td { display: flex; justify-content: space-between; gap: 8px; align-items: center; border: none; padding: 0; }
+    .matrix td::before { content: attr(data-label); color: var(--fg-2); }
+    .matrix td a { padding-block: 10px; }
+  }
 </style>

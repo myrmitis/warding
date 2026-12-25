@@ -37,7 +37,7 @@ vi.mock('../providers', () => ({
     displayName: 'Kiro',
     capabilities: { agentTemplates: true },
     labels: { sessionProcess: 'ACP subprocess', configFile: 'agent.json' },
-    fetchAvailableModels: () => Promise.resolve([{ name: 'claude-opus-4.8', description: '' }]),
+    fetchAvailableModels: () => Promise.resolve({ models: [{ name: 'claude-opus-4.8', description: '' }], degraded: false, signIn: null }),
     getContextWindow: () => 200_000,
   }),
 }))

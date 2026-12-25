@@ -57,16 +57,16 @@ describe('ComputerUsePanel', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('explains the session restart when the server reports one', async () => {
-    // The server restarts sessions on an enable flip because kiro-cli caches its
+    // The server restarts sessions on an enable flip because the agent caches its
     // tool list per session. An unexplained reset reads as a crash, so the panel
     // has to say why — and must NOT claim one when the server did not do one.
     await renderPanel()
     ;(api.saveComputerUseConfig as ReturnType<typeof vi.fn>).mockResolvedValue(
       snapshot({ enabled: true, sessions_reset: 2 }),
     )
-    expect(screen.queryByText(/chat sessions were restarted/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/your chats restarted to load the updated tools/i)).not.toBeInTheDocument()
     fireEvent.click(await screen.findByRole('switch', { name: ENABLE_LABEL }))
-    expect(await screen.findByText(/chat sessions were restarted/i)).toBeInTheDocument()
+    expect(await screen.findByText(/your chats restarted to load the updated tools/i)).toBeInTheDocument()
   })
 
   it('stays silent when the save restarted nothing', async () => {
@@ -76,7 +76,7 @@ describe('ComputerUsePanel', () => {
     )
     fireEvent.click(await screen.findByRole('switch', { name: ENABLE_LABEL }))
     await waitFor(() => expect(api.saveComputerUseConfig).toHaveBeenCalled())
-    expect(screen.queryByText(/chat sessions were restarted/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/your chats restarted to load the updated tools/i)).not.toBeInTheDocument()
   })
 
   it('renders the primary toggle off by default', async () => {

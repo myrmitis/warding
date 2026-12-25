@@ -697,7 +697,7 @@ describe('App routing', () => {
     // scroll-clip can't chop it). Hover -> the label text appears.
     const { fireEvent } = await import('@testing-library/react')
     localStorage.setItem('mc-nav', '1') // start sidebar collapsed
-    const { container } = renderWithProviders(<App />, { route: '/chat' })
+    const { container } = renderWithProviders(<App />, { route: '/logs' })
     // Collapsed nav items have no visible text; find a row by its class.
     const rows = await waitFor(() => {
       const found = container.querySelectorAll('nav [class*="group/nav"]')
@@ -719,7 +719,7 @@ describe('App routing', () => {
     const store = createTestStore()
     store.dispatch(sseSubagentQueued({ slot: 'background', queued: 2 }))
 
-    renderWithProviders(<App />, { route: '/chat', store })
+    renderWithProviders(<App />, { route: '/logs', store })
 
     expect(await screen.findByLabelText('Sessions')).toBeInTheDocument()
     expect(screen.queryByLabelText('2 subagents in flight')).not.toBeInTheDocument()
@@ -747,7 +747,7 @@ describe('App routing', () => {
     // real control (role=button + tabIndex) operable with Enter.
     const { fireEvent } = await import('@testing-library/react')
     localStorage.setItem('mc-nav', '1') // start sidebar collapsed
-    const { container } = renderWithProviders(<App />, { route: '/chat' })
+    const { container } = renderWithProviders(<App />, { route: '/logs' })
     const rows = await waitFor(() => {
       const found = container.querySelectorAll('nav [role="button"][class*="group/nav"]')
       if (found.length === 0) throw new Error('no focusable nav rows yet')
@@ -779,10 +779,11 @@ describe('App routing', () => {
       origin: 'installed',
       manifest: { ui: { pages: [{ route: `/apps/tipapp${i}`, icon: 'Package', label: `Tip App ${i}` }] } },
     }))
-    ;(api.listApps as ReturnType<typeof vi.fn>).mockResolvedValueOnce(manyApps)
+    const listApps = api.listApps as ReturnType<typeof vi.fn>
+    listApps.mockResolvedValue(manyApps)
     localStorage.setItem('mc-nav', '1')          // collapsed (icon-only) rail
     localStorage.setItem('mc-apps-expanded', '0')
-    renderWithProviders(<App />, { route: '/chat' })
+    renderWithProviders(<App />, { route: '/logs' })
     const toggle = await screen.findByTitle(/more app/i)
     // Hover -> the portaled label mounts (collapsed rows carry no inline text).
     fireEvent.mouseEnter(toggle)
@@ -802,6 +803,7 @@ describe('App routing', () => {
     expect(screen.getByTitle(/show fewer apps/i)).toBeInTheDocument()
     localStorage.removeItem('mc-nav')
     localStorage.removeItem('mc-apps-expanded')
+    listApps.mockResolvedValue([])
   })
 
   it('renders Warding branding', () => {
@@ -948,7 +950,7 @@ describe('App routing', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
     expect(shell).toHaveStyle({
-      gridTemplateColumns: '74px minmax(0,1fr) auto',
+      gridTemplateColumns: '0px minmax(0,1fr) auto',
       transition: 'grid-template-columns 150ms cubic-bezier(0.2, 0, 0, 1)',
     })
     localStorage.removeItem('mc-nav')
@@ -1021,19 +1023,19 @@ describe('App routing', () => {
     localStorage.removeItem('mc-nav')
     renderWithProviders(<App />, { route: '/chat' })
 
-    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    const nav = () => screen.getByRole('navigation', { name: 'Main navigation' })
     // Brand (logo + name) now lives in the rail's menu row, replacing the old
     // hamburger; the collapse control is an arrow-left-to-line button.
-    expect(within(nav).getByText('Warding')).toBeInTheDocument()
-    const collapse = within(nav).getByRole('button', { name: 'Collapse sidebar' })
-    expect(within(nav).queryByRole('button', { name: 'Toggle sidebar' })).not.toBeInTheDocument()
-    expect(within(nav).queryByText('Main')).not.toBeInTheDocument()
+    expect(within(nav()).getByText('Warding')).toBeInTheDocument()
+    const collapse = within(nav()).getByRole('button', { name: 'Collapse sidebar' })
+    expect(within(nav()).queryByRole('button', { name: 'Toggle sidebar' })).not.toBeInTheDocument()
+    expect(within(nav()).queryByText('Main')).not.toBeInTheDocument()
 
     fireEvent.click(collapse)
     // Collapsed: the brand shrinks to a clickable logo that expands the rail;
     // the collapse control unmounts.
-    expect(within(nav).getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
-    expect(within(nav).queryByRole('button', { name: 'Collapse sidebar' })).not.toBeInTheDocument()
+    expect(within(nav()).getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+    expect(within(nav()).queryByRole('button', { name: 'Collapse sidebar' })).not.toBeInTheDocument()
     expect(localStorage.getItem('mc-nav')).toBe('1')
     localStorage.removeItem('mc-nav')
   })
@@ -1041,48 +1043,48 @@ describe('App routing', () => {
   it('lets the brand toggle expand the rail while preview expand mode is active', () => {
     localStorage.removeItem('mc-nav')
     renderWithProviders(<App />, { route: '/chat' })
-    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    const nav = () => screen.getByRole('navigation', { name: 'Main navigation' })
 
     // Entering the Web Preview's expand mode collapses the rail.
     act(() => {
       window.dispatchEvent(new CustomEvent('warding-preview-expand', { detail: { expanded: true } }))
     })
-    expect(within(nav).getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+    expect(within(nav()).getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
 
     // The logo keeps its standard behavior inside expand mode: it expands.
-    fireEvent.click(within(nav).getByRole('button', { name: 'Expand sidebar' }))
-    expect(within(nav).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Expand sidebar' }))
+    expect(within(nav()).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
 
     // Leaving expand mode must not undo that explicit choice.
     act(() => {
       window.dispatchEvent(new CustomEvent('warding-preview-expand', { detail: { expanded: false } }))
     })
-    expect(within(nav).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
+    expect(within(nav()).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
     localStorage.removeItem('mc-nav')
   })
 
   it('restores the pre-expand rail state when preview expand mode ends untouched', () => {
     localStorage.removeItem('mc-nav') // start expanded
     renderWithProviders(<App />, { route: '/chat' })
-    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
-    expect(within(nav).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
+    const nav = () => screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(within(nav()).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
 
     act(() => {
       window.dispatchEvent(new CustomEvent('warding-preview-expand', { detail: { expanded: true } }))
     })
-    expect(within(nav).getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+    expect(within(nav()).getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
 
     act(() => {
       window.dispatchEvent(new CustomEvent('warding-preview-expand', { detail: { expanded: false } }))
     })
-    expect(within(nav).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
+    expect(within(nav()).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
     // The auto-collapse is transient: it never writes the persisted preference.
     expect(localStorage.getItem('mc-nav')).toBeNull()
   })
 
   it('hides the community row when the sidebar is collapsed', () => {
     localStorage.removeItem('mc-nav')
-    renderWithProviders(<App />, { route: '/chat' })
+    renderWithProviders(<App />, { route: '/logs' })
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
     const contact = within(nav).getByText('Star us')
     expect(contact).toBeVisible()
@@ -1103,9 +1105,9 @@ describe('App routing', () => {
     // sidebar's collapsed/expanded state.
     expect(screen.getByRole('button', { name: 'Request a Feature' })).toBeInTheDocument()
 
-    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
-    fireEvent.click(within(nav).getByRole('button', { name: 'Expand sidebar' }))
-    expect(within(nav).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
+    const nav = () => screen.getByRole('navigation', { name: 'Main navigation' })
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Expand sidebar' }))
+    expect(within(nav()).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Request a Feature' })).toBeInTheDocument()
     expect(localStorage.getItem('mc-nav')).toBe('0')
     localStorage.removeItem('mc-nav')
@@ -1228,6 +1230,7 @@ describe('TopbarMetrics widget', () => {
     expect(await screen.findByText(/CPU 25%/)).toBeInTheDocument()
     expect(screen.getByText(/MEM 25%/)).toBeInTheDocument()
     expect(screen.getByText(/DSK 40%/)).toBeInTheDocument()
+    expect(screen.getByText(/GiB free/)).toBeInTheDocument()
     localStorage.removeItem('mc-topbar-metrics')
   })
 
@@ -1665,10 +1668,12 @@ describe('Alt+Shift+S/X model cycling via React Query cache', () => {
     const { api } = await import('../api/client')
     const { store } = await import('../store')
     ;(api.chatSlotModel as ReturnType<typeof vi.fn>).mockClear()
-    store.dispatch({ type: 'dashboard/sseSlots', payload: [{ key: 'slot-1', messages: 0, running: false, model: 'auto' }] })
+    store.dispatch({ type: 'dashboard/sseSlots', payload: [{ key: 'slot-1', harness: { id: 'claude', label: 'Claude Code' }, messages: 0, running: false, model: 'auto' }] })
     store.dispatch({ type: 'chat/setActiveSlot', payload: 'slot-1' })
     const { queryClient } = renderWithProviders(<App />, { route: '/chat' })
-    queryClient.setQueryData(['available-models', 'acp'], [{ name: 'auto' }, { name: 'opus' }, { name: 'sonnet' }])
+    queryClient.setQueryData(['available-models', 'acp', 'claude'], {
+      models: [{ name: 'auto' }, { name: 'opus' }, { name: 'sonnet' }], degraded: false, signIn: null,
+    })
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'S', code: 'KeyS', altKey: true, shiftKey: true, bubbles: true }))
     })
@@ -1679,10 +1684,12 @@ describe('Alt+Shift+S/X model cycling via React Query cache', () => {
     const { api } = await import('../api/client')
     const { store } = await import('../store')
     ;(api.chatSlotModel as ReturnType<typeof vi.fn>).mockClear()
-    store.dispatch({ type: 'dashboard/sseSlots', payload: [{ key: 'slot-1', messages: 0, running: false, model: 'opus' }] })
+    store.dispatch({ type: 'dashboard/sseSlots', payload: [{ key: 'slot-1', harness: { id: 'claude', label: 'Claude Code' }, messages: 0, running: false, model: 'opus' }] })
     store.dispatch({ type: 'chat/setActiveSlot', payload: 'slot-1' })
     const { queryClient } = renderWithProviders(<App />, { route: '/chat' })
-    queryClient.setQueryData(['available-models', 'acp'], [{ name: 'auto' }, { name: 'opus' }, { name: 'sonnet' }])
+    queryClient.setQueryData(['available-models', 'acp', 'claude'], {
+      models: [{ name: 'auto' }, { name: 'opus' }, { name: 'sonnet' }], degraded: false, signIn: null,
+    })
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'X', code: 'KeyX', altKey: true, shiftKey: true, bubbles: true }))
     })
@@ -1695,13 +1702,13 @@ describe('Kiro credits pill', () => {
     const { api } = await import('../api/client')
     vi.mocked(api.sessionsUsage).mockResolvedValueOnce({ usage: {} } as never)
     renderWithProviders(<App />, { route: '/chat' })
-    expect(await screen.findByTitle(/Kiro credit usage/)).toBeInTheDocument()
+    expect(await screen.findByTitle(/Credit usage/)).toBeInTheDocument()
   })
 
   it('renders used/limit and percentage once loaded', async () => {
     renderWithProviders(<App />, { route: '/chat' })
     // default mock: 3044 total used of 10000 = 30%
-    const pill = await screen.findByTitle('Kiro credit usage')
+    const pill = await screen.findByTitle('Credit usage')
     expect(pill).toBeInTheDocument()
   })
 
@@ -1712,17 +1719,17 @@ describe('Kiro credits pill', () => {
     } as never)
     renderWithProviders(<App />, { route: '/chat' })
     // credits_used=10500 total / 10000 plan = 105% (500 over plan)
-    expect(await screen.findByTitle('Kiro credit usage')).toBeInTheDocument()
+    expect(await screen.findByTitle('Credit usage')).toBeInTheDocument()
   })
 
   it('opens a details modal with breakdown rows when clicked', async () => {
     renderWithProviders(<App />, { route: '/chat' })
-    const pill = await screen.findByTitle('Kiro credit usage')
+    const pill = await screen.findByTitle('Credit usage')
     fireEvent.click(pill)
-    expect(await screen.findByRole('dialog', { name: 'Kiro Account' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Agent account' })).toBeInTheDocument()
     expect(await screen.findByText('owner@example.com')).toBeInTheDocument()
     expect(screen.getByText(/Signed in with Social login/)).toBeInTheDocument()
-    expect(await screen.findByText('KIRO POWER')).toBeInTheDocument()
+    expect(await screen.findByText('POWER')).toBeInTheDocument()
     expect(screen.getByText(/Resets/)).toBeInTheDocument()
     expect(screen.getByText(/Remaining credit balance: 6,956/)).toBeInTheDocument()
     expect(screen.getByText('Launch bonus')).toBeInTheDocument()
@@ -1738,14 +1745,14 @@ describe('Kiro credits pill — edge cases', () => {
     vi.mocked(api.sessionsUsage).mockRejectedValueOnce(new Error('boom'))
     renderWithProviders(<App />, { route: '/chat' })
     // useQuery (retry:false) surfaces the error and leaves data undefined; pill stays in the checking/loading state
-    expect(await screen.findByTitle(/Kiro credit usage/)).toBeInTheDocument()
+    expect(await screen.findByTitle(/Credit usage/)).toBeInTheDocument()
   })
 
   it('opens the modal in a loading state when clicked before data resolves', async () => {
     const { api } = await import('../api/client')
     vi.mocked(api.sessionsUsage).mockResolvedValueOnce({ usage: {} } as never)
     renderWithProviders(<App />, { route: '/chat' })
-    const loadingPill = await screen.findByTitle(/Kiro credit usage/)
+    const loadingPill = await screen.findByTitle(/Credit usage/)
     fireEvent.click(loadingPill)
     expect(await screen.findByLabelText('Checking credit usage')).toBeInTheDocument()
   })
@@ -1755,7 +1762,7 @@ describe('Kiro credits pill — edge cases', () => {
     // only credits_plan present -> credits_used falls back to 0
     vi.mocked(api.sessionsUsage).mockResolvedValueOnce({ usage: { credits_plan: 500 } } as never)
     renderWithProviders(<App />, { route: '/chat' })
-    const pill = await screen.findByTitle('Kiro credit usage')
+    const pill = await screen.findByTitle('Credit usage')
     expect(pill).toHaveTextContent('0/500') // sub-1000 -> no "K" formatting
     fireEvent.click(pill)
     expect(await screen.findByText('0 credits')).toBeInTheDocument() // Overage used row
@@ -1765,7 +1772,7 @@ describe('Kiro credits pill — edge cases', () => {
     const { api } = await import('../api/client')
     vi.mocked(api.sessionsUsage).mockResolvedValueOnce({ usage: { credits_plan: 0, credits_covered: 0 } } as never)
     renderWithProviders(<App />, { route: '/chat' })
-    expect(await screen.findByTitle('Kiro credit usage')).toBeInTheDocument()
+    expect(await screen.findByTitle('Credit usage')).toBeInTheDocument()
   })
 
   it('falls back to an empty object when the response has no usage key', async () => {
@@ -1773,12 +1780,12 @@ describe('Kiro credits pill — edge cases', () => {
     vi.mocked(api.sessionsUsage).mockResolvedValueOnce({} as never)
     renderWithProviders(<App />, { route: '/chat' })
     // d?.usage is undefined -> `|| {}` -> credits_plan absent -> stays loading
-    expect(await screen.findByTitle(/Kiro credit usage/)).toBeInTheDocument()
+    expect(await screen.findByTitle(/Credit usage/)).toBeInTheDocument()
   })
 
   it('closes the modal on Escape', async () => {
     renderWithProviders(<App />, { route: '/chat' })
-    const pill = await screen.findByTitle('Kiro credit usage')
+    const pill = await screen.findByTitle('Credit usage')
     // Focus the pill first, as a real click does: focus restore is `Modal`'s
     // generic behaviour (it returns focus to whatever was focused when the
     // dialog opened), not a per-call-site `ref.focus()` in App.
@@ -1795,8 +1802,8 @@ describe('Kiro credits pill — edge cases', () => {
     // Backend reports available:false when kiro-cli is absent (e.g. a Claude-only provider).
     vi.mocked(api.sessionsUsage).mockResolvedValue({ usage: { available: false } } as never)
     renderWithProviders(<App />, { route: '/chat' })
-    await waitFor(() => expect(screen.queryByTitle(/Kiro credit usage/)).not.toBeInTheDocument())
-    expect(screen.queryByTitle('Kiro credit usage')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByTitle(/Credit usage/)).not.toBeInTheDocument())
+    expect(screen.queryByTitle('Credit usage')).not.toBeInTheDocument()
   })
 
   it('auto-closes the modal if usage resolves to unavailable while it is open', async () => {
@@ -1804,7 +1811,7 @@ describe('Kiro credits pill — edge cases', () => {
     let resolveUsage: (v: unknown) => void = () => {}
     vi.mocked(api.sessionsUsage).mockReturnValue(new Promise(r => { resolveUsage = r }) as never)
     renderWithProviders(<App />, { route: '/chat' })
-    const pill = await screen.findByTitle(/Kiro credit usage/)
+    const pill = await screen.findByTitle(/Credit usage/)
     fireEvent.click(pill)
     expect(await screen.findByLabelText('Checking credit usage')).toBeInTheDocument()
     await act(async () => { resolveUsage({ usage: { available: false } }); await Promise.resolve() })
@@ -1817,7 +1824,7 @@ describe('Kiro credits pill — edge cases', () => {
     renderWithProviders(<App />, { route: '/chat' })
     // Non-finite plan is rejected by the Number.isFinite guard, so the loaded
     // pill (which would otherwise show "NaN / NaN") never appears.
-    await waitFor(() => expect(screen.queryByTitle('Kiro credit usage')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByTitle('Credit usage')).not.toBeInTheDocument())
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument()
   })
 })

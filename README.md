@@ -1,18 +1,19 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Warding. The lamp stays on. The rules stay shut." width="100%">
+  <img src="assets/banner.svg" alt="Warding. Switch agents. Keep your place." width="100%">
 </p>
 
-**Product goal (in development):**
+**Warding brings your coding agents together in one Mac app.** Ask Claude Code
+to review a Codex change, or swap roles. Send the fixes you select back to
+the original chat without copying prompts.
 
-> Warding runs the coding agent you already pay for, all night, on your own
-> box, and can ask you in chat before it acts when you enable approvals —
-> under a policy it cannot read or rewrite.
+**[Download for Mac](https://github.com/myrmitis/warding/releases/download/macos-0.5.1-beta.2/Warding-0.5.1-universal.dmg)** ·
+[First chat](https://warding.dev/quickstart/) ·
+[Release notes and checksum](https://github.com/myrmitis/warding/releases/tag/macos-0.5.1-beta.2)
 
-Today the local beta runs installed agents under their own CLI logins, with a
-dashboard, task delegation and opt-in tool approvals. Overnight work is
-unverified. The policy ceiling uses Warding's permission gate and OS sandbox,
-unaudited by a third party; native Claude/Codex operations still have a
-[policy-protection gap](https://github.com/myrmitis/warding/issues/18).
+Free 0.5.1 beta for Apple silicon and Intel, by Myrmitis. Bring an installed,
+signed-in coding agent. Stay with your tasks: approvals are opt-in, native
+operations have a [policy-protection gap](https://github.com/myrmitis/warding/issues/18),
+and overnight runs are unverified.
 
 <p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-656d76?style=flat-square" alt="Apache 2.0 license"></a>
@@ -31,14 +32,17 @@ unaudited by a third party; native Claude/Codex operations still have a
 
 ## Quickstart
 
-This walkthrough sets up **Codex with your ChatGPT subscription and Claude Code
+**Mac app:** [install the signed beta](https://warding.dev/quickstart/).
+It has its own local service and data directory (`~/.warding-desktop`).
+You can start with one agent.
+
+**From source:** This walkthrough sets up **Codex with your ChatGPT subscription and Claude Code
 with your Claude subscription on macOS**. Warding runs on your computer; GitHub
 hosts its source and these instructions. Chat uses one chosen harness; delegated
 workers can use the other, each under its own login.
 
-Warding 0.5.0 is a **source-only local beta**. The browser dashboard is the
-supported local surface; no tagged release, published wheel, Docker image or
-signed installer is available yet. Clean-machine installation and live
+The source build uses the local browser dashboard and `~/.warding` by
+default. Clean-machine installation and live
 cross-harness delegation have not been qualified on this tree. Start with a
 supervised task in a disposable repository. See
 [what still needs qualification](#before-relying-on-unattended-work).
@@ -194,7 +198,28 @@ requested tool approvals can be answered.
 
 ### 5. Let Codex implement and Claude review
 
-First try a small shared-file workflow in a **new disposable repository** under
+**In Warding:** sign in to both agents. Start in a regular chat with a clean
+Git project. Turn on [Pair this turn](https://warding.dev/quickstart/#review)
+above the message box and ask either agent for an uncommitted edit. Warding
+asks the other agent to review all tracked edits in that folder after this
+turn. The reviewer gets the diff, not the chat. Use a project you can share
+and avoid parallel edits to the same folder: they could be included too.
+
+Choose **Auto** for a second opinion on larger or sensitive changes.
+Start from a clean project. The other agent may open in an empty folder
+while you work, but only receives a patch if the finished edit needs review.
+
+**To choose files yourself**, leave pairing off and open **Second opinion**
+in the chat header after the edit. Check the diff for secrets, select files
+and add an optional goal. Both modes compare staged and unstaged edits with
+HEAD, up to 12 tracked text files and 64 KB. Provider limits and fees apply.
+
+**Find the result** under **Needs you**. Open **See review**, click a finding
+to inspect its line and send selected fixes back to the original agent. You
+can accept the revision locally without committing anything. Refresh if the
+patch changes. Each chat keeps its last four reviews in memory.
+
+**From the CLI:** try a small shared-file workflow in a **new disposable repository** under
 `~/workspace`, one of the default allowed roots for delegated work:
 
 ```bash
@@ -288,14 +313,14 @@ service installation and scheduling are later steps in the
 ### The harness you choose, and where subagents go
 
 Warding launches the official CLI you already use, under your own login, and
-speaks the Agent Client Protocol to it. Your chat sessions run the one harness
-you choose in one setting; your schedules, memory and channels stay when you
-switch. Spawned subagents can be routed to another installed harness by the
+speaks the Agent Client Protocol to it. Each chat keeps its original agent.
+Changing the default affects new chats; schedules, memory and channels stay
+in place. Spawned subagents can be routed to another installed harness by the
 harness router: flat-rate plan quota before metered spend, the kind of task,
 and a cooldown after a usage limit or a failed login. It picks a harness and
 never forwards provider traffic; each harness runs under its own login.
 `warding route` shows the lanes and what each kind of work would get. Warding
-Labs never sees your tokens or keys: there is no server of ours in the loop.
+does not proxy provider requests through a hosted service.
 
 "Verified" below means someone ran that cell on this tree and recorded the
 result. Nothing else is implied.
@@ -377,8 +402,7 @@ bypass is in [SECURITY.md](SECURITY.md).
   on Windows, in containers without user namespaces, and on Ubuntu ≥ 23.10
   until `sudo warding sandbox install`; you can opt in to unsandboxed execution
   with a loud warning.
-- Unaudited by a third party. Single owner. No hosted service. No signed
-  installers yet.
+- Unaudited by a third party. Single owner. No hosted service.
 - Your vendor's terms and any future metering of unattended use apply and may
   change.
 - The default build contacts no server of ours; the embedding model is
@@ -396,11 +420,9 @@ development.
 
 ## Pricing
 
-Everything in this repository is free, Apache-2.0, and nothing in the tree is
-gated. The paid items, each labelled as available, pre-order or waitlist, are
-on the [pricing page](https://warding.dev/pricing/): a Founding Supporter
-tier with real digital goods, a paid setup session on your own machine, and
-free waitlists for a Team companion and a hosted late desk.
+The [Mac beta](https://warding.dev/) and Apache-2.0 source are free.
+No Warding account or credit card is required. Your coding agent provider’s
+terms, fees and usage limits still apply.
 
 ## Contributing
 

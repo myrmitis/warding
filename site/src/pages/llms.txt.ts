@@ -1,6 +1,6 @@
 import type { APIContext } from "astro";
 import { getCollection } from "astro:content";
-import { site } from "../data/site";
+import { beta, site } from "../data/site";
 import { channelCounts } from "../data/channels";
 import { harnesses } from "../data/harnesses";
 
@@ -19,20 +19,24 @@ export async function GET(context: APIContext) {
   const lines = [
     `# ${site.name}`,
     "",
-    `> ${site.name} runs the coding agent you already pay for on your own machine, on a schedule, reports into chat, and can ask you in chat before it acts (approvals are opt-in) — under a policy the agent cannot read or rewrite. Apache-2.0, self-hosted.`,
+    `> ${site.claim} Free, Apache-2.0. Supervised use only; overnight runs are unverified. Provider terms and limits apply.`,
+    `- [Mac beta ${beta.version}](${beta.release}): Apple silicon and Intel. Approvals are opt-in.`,
     "",
     "## What is true",
     "",
-    "- Chat sessions run the one harness you choose in one setting. The harness router can send a spawned subagent to another installed harness (flat-rate quota before metered, task kind, a cooldown after a usage limit or failed login); it picks a harness and never forwards provider traffic. Registered, not verified at runtime.",
+    "- Second opinion sends a selected uncommitted Git diff and optional goal from a Codex or Claude Code chat to a fresh session of the other agent. Selected findings can go back to the original chat. Both directions tested with controlled responses, not two live accounts.",
+    "- Chat sessions run the one harness you choose for that chat. Changing the default affects new chats. The harness router can send a spawned subagent to another installed harness (flat-rate quota before metered, task kind, a cooldown after a usage limit or failed login); it picks a harness and never forwards provider traffic. Registered, not verified at runtime.",
     "- No model routing: the model catalog lists names only; nothing is forwarded and no keys are held.",
-    "- No hosted service, no account with Warding Labs, no multi-user mode. It runs on your hardware.",
+    "- No hosted service, no Warding account, no multi-user mode. It runs on your hardware.",
     `- ${channelCounts.total} chat channels: ${channelCounts.buttons} with in-chat approve buttons, ${channelCounts.typed} with typed approvals (WhatsApp), ${channelCounts.chatOnly} chat-only.`,
     `- Registry of ${harnesses.length} runtimes (${harnesses.map((h) => h.command).join(", ")}); a capability counts as verified only with a dated row on /verified/.`,
     `- Source: ${site.githubRepo}`,
     "",
     "## Pages",
     "",
-    `- [Home](${url("/")}): the night, the charter, the registry, pricing.`,
+    `- [Home](${url("/")}): free Mac beta and product tour.`,
+    `- [Quickstart](${url("/quickstart/")}): installation and first supervised chat.`,
+    `- [Source](${url("/source/")}): command-line installation and licensing.`,
     ...compare.map((c) => `- [${c.data.title}](${url(`/compare/${c.id}/`)}): ${c.data.description}`),
     ...guides.map((g) => `- [${g.data.title}](${url(`/guides/${g.id}/`)}): ${g.data.description}`),
     ...channels.map((c) => `- [${c.data.title}](${url(`/channels/${c.id}/`)}): ${c.data.description}`),

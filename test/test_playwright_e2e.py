@@ -52,7 +52,7 @@ _WEBSITE = "website"
 #
 # RAISE this when you add specs. Only LOWER it with a written reason in the
 # commit body: a drop means specs stopped running.
-MIN_EXECUTED_SPECS = 220
+MIN_EXECUTED_SPECS = 223
 
 # Skips are silent passes. A spec should seed its preconditions rather than skip
 # when they are absent, so the intended steady state is zero. Specs excluded by
@@ -184,7 +184,9 @@ def test_dashboard_playwright_suite() -> None:
     try:
         with tempfile.TemporaryDirectory() as tmp:
             report = Path(tmp) / "playwright-results.json"
-            with spawn_feature_gateway(fixture="minimal", approval="reads") as gw:
+            with spawn_feature_gateway(
+                fixture="minimal", approval="reads", stub_spec_agents=True
+            ) as gw:
                 env = dict(os.environ)
                 env.update(
                     {
@@ -200,6 +202,8 @@ def test_dashboard_playwright_suite() -> None:
                         # isolated tmp WARDING_HOME (spawn_feature_gateway --test-mode),
                         # so its slots are disposable.
                         "WARDING_E2E_EPHEMERAL": "1",
+                        "WARDING_E2E_STUB_SPEC": "1",
+                        "WARDING_E2E_REVIEW_EVENTS": str(gw.home / "review-events"),
                         # CI mode: serial workers + retries:2 (absorbs gateway-load
                         # timeout flakes) + html reporter, per playwright.config.ts.
                         "CI": "1",

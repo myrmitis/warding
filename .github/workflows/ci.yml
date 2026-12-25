@@ -1707,10 +1707,10 @@ jobs:
 
   e2e:
     name: E2E (stub ACP backend, offline)
-    # The Playwright version in package-lock.json ships Chromium builds for a
-    # fixed list of Ubuntu releases. Raise the image pin together with the
-    # Playwright version.
-    runs-on: ubuntu-24.04
+    # The real Git preview needs an unprivileged user and mount namespace.
+    # Use Playwright's supported 22.04 runner rather than relaxing 24.04's
+    # host-wide AppArmor restriction or disabling Warding's strict sandbox.
+    runs-on: ubuntu-22.04
     # The frontend build, the render gate (head and base) and the smoke and
     # Playwright suites run back to back: about 16 minutes on a 4-vCPU runner,
     # and longer on 2-vCPU private-repository runners.

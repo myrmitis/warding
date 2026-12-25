@@ -1,0 +1,27 @@
+product: warding
+claim: "Warding brings your coding agents together in one Mac app."
+surfaces:
+  - path: README.md
+    requires_claim: true
+  - path: PRODUCT.md
+    requires_claim: true
+  - path: site/dist/index.html
+    requires_claim: true
+  - path: site/dist/**/*.html
+    requires_claim: false
+forbidden:
+  - "The lamp stays on. The rules stay shut."
+  - "One coding agent, all night, on your own box."
+  - "source-only local beta"
+sources:
+  "10 apps": site/src/data/channels.ts
+  "20 seconds": src/warding/dashboard/handlers/whatsapp_setup.py
+  "120 seconds": src/warding/slack/handler.py
+  "60 seconds": src/warding/cron.py
+  "30 minutes": src/warding/cron.py
+  "24 hours": src/warding/cron.py
+  "365 days": src/warding/sel.py
+  # Inline CSS dimensions and colour mixes, not performance claims.
+  "100%": site/src/components/Nav.astro
+  "30%": site/src/components/ChTable.astro
+  "6%": site/src/pages/verified.astro

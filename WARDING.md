@@ -1,10 +1,8 @@
 # Warding — product overlay
 
 Read this **before** any product, brand, CLI, or model-catalog change. This
-checkout is Warding: it runs the coding agents the operator already uses on
-their own machine, on a schedule, reachable from chat, under a policy the agent
-cannot read or rewrite. Chat sessions run the one harness chosen in one
-setting; spawned subagents can be routed to another installed harness.
+checkout is Warding: each chat keeps its original agent. The default
+applies to new chats. Spawned subagents can use another installed harness.
 
 Identity, authority, and the historical execution record:
 [`WORKING_BRIEF.md`](WORKING_BRIEF.md). Name decision:
@@ -17,13 +15,12 @@ Lane map: [`docs/TASK_MAP.md`](docs/TASK_MAP.md).
 ## Product (do not un-freeze)
 
 - **Name:** Warding. One word, capital W, pronounced WAR-ding. Never
-  "Warden", never "Ward". Company: Warding Labs.
+  "Warden", never "Ward". Credit: by Myrmitis.
 - **CLI:** `warding`, the one console script.
-- **Tagline:** The lamp stays on. The rules stay shut. Short form: The lamp
-  stays on.
-- **One sentence:** Warding runs the coding agent you already pay for, all
-  night, on your own box, and can ask you in chat before it acts when you
-  enable approvals — under a policy it cannot read or rewrite.
+- **Tagline:** Switch agents. Keep your place.
+- **One sentence:** Warding brings your coding agents together in one Mac app.
+- **Launch:** [free supervised Mac beta](https://warding.dev/quickstart/).
+  See [the site guide](site/README.md) for release links and scope.
 - **Approvals are opt-in:** `agent.approval_mode` defaults to `auto`.
   Set it to `interactive` or choose Interactive in the dashboard to request
   approval for gated calls. Never describe asking as the default.
@@ -43,8 +40,7 @@ Lane map: [`docs/TASK_MAP.md`](docs/TASK_MAP.md).
 
 1. **The docked harness** — the ACP runtime registry
    (`src/warding/acp/runtimes.py`). Default `agent.acp_backend` is `auto`.
-   kiro-cli is optional and last. Chat sessions run the one harness chosen in
-   one setting. Spawned subagents can be routed to another installed harness
+   kiro-cli is optional and last. Each chat keeps its original harness. Spawned subagents can be routed to another installed harness
    by the harness router (`src/warding/harness_router/`: flat-rate quota
    before metered, task kind, cooldown after a usage limit or failed login);
    it picks a harness and never forwards provider traffic. OpenCode and the
@@ -81,7 +77,7 @@ Untrue until the linked fix ships, never: side by side or parallel harnesses
 spawned subagent to another installed one);
 routes your models; works out of the box with Claude Code (say: via the ACP
 project's `claude-agent-acp` adapter, fetched with `npx` on first run);
-`pip install`; a published Docker image, desktop app or signed installer; a
+`pip install`; a published Docker image or stable desktop release; a
 hosted service, sign-up, teams or multi-user; overnight verified on any
 harness; any star, user, customer, logo or testimonial; "nothing leaves your
 machine"; audited, certified, unbreakable, sealed, physically, route around;
@@ -110,7 +106,9 @@ identity, except the exact original-work attribution in root `NOTICE`.
   by three ward bars (the wards in a lock, which stop every wrong key from
   turning) and one drop of wax at two o'clock. Ink on paper, bars in seal
   vermillion; the nightly build lights the drop in lamp amber.
-- **Palette:** paper (`#F3EEE3` ground, `#FBF8F1` sheet, `#1A1814` ink,
+- **Site:** dusk lookout and warm paper. Use `site/src/styles/global.css`
+  for site colours. Keep the Ward Seal and bundled type.
+- **Dashboard palette:** paper (`#F3EEE3` ground, `#FBF8F1` sheet, `#1A1814` ink,
   `#B3301A` seal, `#B86A00` lamp) and night (`#0B0E14` ground, `#141A26`
   surface, `#ECE8E1` foreground, `#FF7A5C` seal, `#FFB547` lamp). The
   dashboard's factory theme slug is `warding`.

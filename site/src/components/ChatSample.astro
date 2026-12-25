@@ -1,0 +1,127 @@
+---
+import Conversation from "@lucide/astro/icons/message-square";
+import Pencil from "@lucide/astro/icons/pencil-line";
+
+const chats = [
+  {
+    id: "codex", agent: "Codex", topic: "Fix the cart total",
+    question: "Why does an empty cart crash?",
+    answer: "The list is empty, so reduce needs a starting value. Use zero.",
+    before: "prices.reduce(add)", after: "prices.reduce(add, 0)",
+    draft: "Add a test for an empty cart.",
+  },
+  {
+    id: "claude", agent: "Claude Code", topic: "Review the API",
+    question: "Why are free items missing?",
+    answer: "The filter drops zero along with missing prices. Check for null instead.",
+    before: "items.filter(i => i.price)", after: "items.filter(i => i.price != null)",
+    draft: "Check the discount filter too.",
+  },
+];
+---
+<fieldset class="sample" aria-describedby="sample-help">
+  <legend class="sr-only">Switch between two example chats</legend>
+  <div class="bar" id="sample-help">
+    <span class="lights" aria-hidden="true"></span>
+    <span>Try it: edit a draft, then switch chats.</span>
+  </div>
+  <div class="sessions">
+    <p>Example chats</p>
+    {chats.map((chat, i) => (
+      <label>
+        <input class="sr-only" type="radio" name="example-chat" value={chat.id} checked={i === 0}
+          aria-controls={`chat-${chat.id}`} />
+        <Conversation size={17} aria-hidden="true" />
+        <span>{chat.agent}<small>{chat.topic}</small></span>
+      </label>
+    ))}
+  </div>
+  <div class="conversations">
+    {chats.map(chat => (
+      <section id={`chat-${chat.id}`} aria-label={`${chat.agent} example conversation`}>
+        <p class="question">{chat.question}</p>
+        <p>{chat.answer}</p>
+        <div class="diff">
+          <code>− {chat.before}</code>
+          <code>+ {chat.after}</code>
+        </div>
+        <label class="draft">
+          <Pencil size={16} aria-hidden="true" />
+          <input aria-label={`${chat.agent} example draft`} value={chat.draft} type="text" maxlength="200"
+            autocomplete="off" spellcheck="false" autocorrect="off" aria-describedby="sample-help" />
+          <span>Nothing is sent</span>
+        </label>
+      </section>
+    ))}
+  </div>
+</fieldset>
+<style>
+  .sample {
+    min-width: 0; display: grid; grid-template-columns: 24% minmax(0, 1fr);
+    font-size: 1rem; line-height: 1.45; color: #e8ebf3;
+    border: 1px solid #ffffff47; border-radius: 16px; overflow: hidden;
+    background: #101623; box-shadow: 0 20px 46px -18px #03091699;
+  }
+  .bar {
+    grid-column: 1 / -1; position: relative; background: #222a39; text-align: center;
+    padding: 10px 12px; font-size: .925rem; font-weight: 500; color: #e1e6ef;
+  }
+  .lights {
+    position: absolute; left: 17px; top: calc(50% - 5px); width: 10px; height: 10px;
+    border-radius: 50%; background: #f77e70; box-shadow: 17px 0 #f2c164, 34px 0 #76c99a;
+  }
+  .sessions { background: #192130; padding: 18px; }
+  .sessions p { font-size: .875rem; color: #b5bfd1; margin: 0 12px 12px; }
+  .sessions label {
+    display: flex; align-items: center; gap: 12px; padding: 13px 12px;
+    font-weight: 550; cursor: pointer; color: #d8e0ed; border-radius: 9px;
+  }
+  .sessions label + label { margin-top: 5px; }
+  .sessions small { display: block; font-weight: 400; font-size: .84rem; color: #b7c4d8; margin-top: 1px; }
+  .sessions label:hover { background: #242e40; }
+  .sessions label:has(:checked) { color: #ffcf9d; background: #30394b; box-shadow: inset 3px 0 #ffc38b; }
+  .sessions label:has(:focus-visible) { outline: 2px solid #ffcf9d; outline-offset: 2px; }
+  .conversations { display: grid; }
+  section { min-width: 0; display: flex; flex-direction: column; padding: 18px 24px; gap: 13px; }
+  /* Keep both draft fields mounted and the window the same height when switching. */
+  @supports selector(:has(input:checked)) {
+    section { grid-area: 1 / 1; }
+    .sample:has([value="codex"]:checked) #chat-claude,
+    .sample:has([value="claude"]:checked) #chat-codex { visibility: hidden; }
+  }
+  .question { align-self: end; background: #27334a; color: #fff; border-radius: 13px 13px 3px 13px; padding: 7px 15px; }
+  .diff { display: grid; background: #0b101a; padding: 8px 14px; border-radius: 8px; }
+  .diff code { font-size: .875rem; background: none; padding: 0; line-height: 1.7; color: #ffaca3; }
+  .diff code + code { color: #91ddb6; }
+  .draft {
+    display: flex; align-items: center; gap: 10px; padding: 0 14px; margin-top: auto;
+    border: 1px solid #43516b; border-radius: 9px; background: #192130; color: #b1bfd8;
+  }
+  .draft input { flex: 1; min-width: 0; font-size: 1rem; color: #f1f4fb; padding-block: 11px; outline: none; }
+  .draft:focus-within { border-color: #ffd19e; box-shadow: 0 0 0 1px #ffd19e; }
+  .draft span { font-size: .82rem; }
+  @media (max-width: 1100px) {
+    .sample { font-size: .95rem; }
+    section { padding: 16px; gap: 12px; }
+    .sessions { padding: 14px 10px; }
+    .sessions label { gap: 8px; }
+    .diff code { font-size: .82rem; }
+  }
+  @media (max-width: 820px) {
+    .sample { grid-template-columns: minmax(0, 1fr); }
+    .sessions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px; }
+    .sessions p { grid-column: 1 / -1; margin: 0; text-align: center; font-size: .8rem; }
+    .sessions label { justify-content: center; padding: 9px 5px; }
+    .sessions label + label { margin: 0; }
+    .sessions label:has(:checked) { box-shadow: inset 0 -2px #ffc38b; }
+  }
+  @media (max-width: 525px) {
+    .bar { font-size: .85rem; }
+    .lights, .sessions label :global(svg) { display: none; }
+    .diff { padding-inline: 9px; }
+    .diff code { font-size: clamp(.67rem, 3.05vw, .825rem); }
+    section { padding: 14px; }
+    .draft { padding-inline: 9px; gap: 7px; position: relative; margin-bottom: 22px; }
+    .draft span { position: absolute; top: calc(100% + 6px); right: 0; font-size: .77rem; }
+  }
+</style>

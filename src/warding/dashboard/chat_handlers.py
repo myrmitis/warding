@@ -181,6 +181,25 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
     message = body.get("message", "").strip()
     agent = body.get("agent", "")
     slot_name = body.get("slot")
+    if "pair" in body and (
+        not isinstance(slot_name, str)
+        or slot_name not in state._slots
+        or "review_fix" in body
+        or body.get("steer")
+        or not message
+        or request.query.get("ws") != "1"
+    ):
+        from warding.dashboard.review import failure
+
+        return failure("unavailable")
+    if "review_fix" in body and (
+        not isinstance(slot_name, str)
+        or slot_name not in state._slots
+        or set(body) != {"slot", "review_fix"}
+    ):
+        from warding.dashboard.review import failure
+
+        return failure("changed")
     color_theme = body.get("color_theme", "")
     user_meta = body.get("meta")  # knowledge/files/pastes metadata from frontend
     if not isinstance(user_meta, dict):
@@ -315,6 +334,29 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
         slot.color_theme = color_theme
         slot.theme_consent = theme_consent
         slot.theme_consent_sha = theme_consent_sha
+
+    paired = None
+    if "pair" in body:
+        from warding.dashboard.review import ReviewError, failure, prepare_pair, require_pair_login
+
+        if user_meta and user_meta.get("origin") == "widget":
+            return failure("unavailable")
+        if not request_is_dashboard_person(request):
+            return failure("unavailable")
+        try:
+            await require_pair_login(body["pair"])
+            paired = await prepare_pair(request, slot, body["pair"])
+        except ReviewError as exc:
+            return failure(str(exc))
+    pending_fix = None
+    if "review_fix" in body:
+        from warding.dashboard.review import ReviewError, failure, fix_message
+
+        try:
+            pending_fix = await fix_message(request, slot, body["review_fix"])
+            message = pending_fix.message
+        except ReviewError as exc:
+            return failure(str(exc))
 
     if not message:
         # One guard, above every dispatch branch. An empty wire text reaches
@@ -456,6 +498,8 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
     # (the system prompt and the warding-commands / web-browse skills tell it
     # how), so the backend injects nothing here.
     slot.append("user", message, "msg msg-u", meta=_redact_meta(user_meta) if user_meta else None)
+    if paired is not None:
+        pair_marker = slot.messages[-1]
 
     # Note: untitled slots display as "New Session…" via _ChatSlot.display_title
     # (serialization layer), so there's no bare chat-N flash to patch here. The
@@ -601,7 +645,9 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
     # finish (chat_done). Runs on an isolated background kiro-cli session
     # concurrent with the turn. No-ops once titled / in-flight; the instant
     # 60-char provisional stays as the fallback if the LLM SKIPs or errors.
-    if not slot._titled and not slot._title_in_flight:
+    # For a pair, keep the instant title and let the normal turn-end hook refine it.
+    # A second cold harness for the title competes with the writer at startup.
+    if paired is None and not slot._titled and not slot._title_in_flight:
         _tt = asyncio.create_task(_maybe_auto_title(state, slot))
         state._background_tasks.add(_tt)
         _tt.add_done_callback(state._background_tasks.discard)
@@ -646,6 +692,10 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
         ),
     )
     slot.task = task
+    if paired is not None:
+        paired.follow(state, slot, task, pair_marker)
+    if pending_fix is not None:
+        pending_fix.dispatched()
     slot._recovery_retrigger_count = 0
     state.push_slots_update()
 
@@ -4197,6 +4247,10 @@ async def api_chat_slot_model(request: web.Request) -> web.Response:
             )
             await _reset_slot_session(state, slot, session_key)
             _broadcast_context_reset(state, slot.key, None)
+            # A model pick can invalidate a project warmup before it registers.
+            # Only re-arm a fresh idle chat, never a resume or a turn in flight.
+            if not slot.running and not slot.messages:
+                schedule_eager_spawn(state, slot)
         state.push_slots_update()
         return web.json_response({"ok": True, "model": model_name})
 

@@ -5693,7 +5693,7 @@ class TestBannerBranding:
         assert PRODUCT_NAME == "Warding"
         assert PRODUCT_NAME in BANNER
         assert TAGLINE in BANNER
-        assert "The lamp stays on. The rules stay shut." in BANNER
+        assert "Switch agents. Keep your place." in BANNER
         assert "models you want" not in BANNER
         assert "control plane" not in BANNER
         assert "Kiro" not in BANNER

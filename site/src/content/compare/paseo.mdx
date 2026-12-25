@@ -1,7 +1,7 @@
 ---
-title: "Paseo vs Warding: at the keyboard vs on the box"
-description: "Paseo runs several agents at once while you watch. Warding runs the agent you choose unattended, under a policy it can't edit. Use both."
-h1: "If you are at the keyboard, use Paseo."
+title: "Paseo vs Warding: how coding sessions work"
+description: "Paseo lets you watch several agents at once. Warding keeps each conversation with its own agent and lets you change the default for new chats."
+h1: "Two ways to work with coding agents"
 competitor: "Paseo"
 ogRegister: paper
 ogQualifier: "Paseo's strengths first · use both"
@@ -20,9 +20,9 @@ Paseo calls itself <q>The control plane for coding agents</q>, and at the keyboa
 
 ## Where Paseo is ahead
 
-- **Breadth of providers.** More than thirty, against our eleven registered and mostly unverified.
+- **Breadth of providers.** More than thirty, against the ten in our compatibility table, most still unverified.
 - **Several agents at once.** In parallel, while you watch. {site.name} runs the one harness you choose for chat; its router can send a spawned subagent to another installed harness in the background, unwatched and not yet verified.
-- **Clients.** A mobile app, a desktop client, the web and a CLI, and voice input. We have a web dashboard, a CLI and chat apps.
+- **Clients.** A mobile app, a desktop client, the web and a CLI, and voice input. Warding has a Mac beta, browser dashboard, CLI and chat apps.
 - **Triggers.** Scheduling, and GitHub, Slack and Discord events.
 
 ## The comparison
@@ -30,10 +30,10 @@ Paseo calls itself <q>The control plane for coding agents</q>, and at the keyboa
 <ChTable
   head={["", "Paseo", site.name]}
   rows={[
-    ["Built for", "working alongside several agents at the keyboard", "the agent you choose, working unattended, on a box that stays on"],
+    ["Built for", "working alongside several agents at the keyboard", "supervised coding sessions on your own machine"],
     ["Agents at once", "several, in parallel", "one harness for chat, chosen in one setting; a spawned subagent can be routed to another (registered, unverified)"],
-    ["Providers", "more than thirty", "eleven registered, mostly unverified"],
-    ["Clients", "mobile, desktop, web, CLI, voice", "web dashboard, CLI, ten chat apps"],
+    ["Providers", "more than thirty", "ten listed, mostly unverified"],
+    ["Clients", "mobile, desktop, web, CLI, voice", "Mac beta, web dashboard, CLI, ten chat apps"],
     ["Scheduling", "yes", "yes: cron and a template gallery"],
     ["A policy the agent cannot read or edit", "not something we found documented", "keystone paths, refused at our own gate"],
     ["Audit log", "not something we found documented", "hash-chained, of what was allowed and refused"],
@@ -43,8 +43,6 @@ Paseo calls itself <q>The control plane for coding agents</q>, and at the keyboa
 
 If Paseo documents any of the rows we could not find, tell us and we will correct the table.
 
-## Use both
+## Which fits your work?
 
-Paseo when you are there to watch. {site.name} when you are not: the nightly build, the dependency bump, the triage that should be waiting for you at 07:00, each behind a policy the agent cannot open.
-
-Paseo for the day; {site.name} for the night.
+Choose Paseo for simultaneous views. Choose {site.name} if you want new chats to use a different agent without changing earlier conversations. The [Mac beta](/quickstart/) is for supervised work. Overnight runs are [unverified](/verified/).

@@ -33,6 +33,7 @@ from warding.acp.types import (
     ACP_BACKEND_GROK,
     ACP_BACKEND_OPENCODE,
 )
+from warding.harness_router import cli_auth
 from warding.harness_router.lanes import backend_for_harness
 from warding.harness_router.limits import (
     FAILURE_AUTH,
@@ -256,7 +257,7 @@ class ProbeStore:
             return {}
         return {str(k): ProbeResult.from_dict(str(k), v) for k, v in raw.items()}
 
-    def save(self, result: ProbeResult) -> None:
+    def save(self, result: ProbeResult, *, expected: ProbeResult | None = None) -> None:
         from warding.atomic_write import atomic_write
         from warding.platform_compat import file_lock
 
@@ -267,6 +268,10 @@ class ProbeStore:
         try:
             with file_lock(fd, exclusive=True):
                 current = self.load()
+                # A background refresh must not undo a sign-in refusal or
+                # a manual check recorded while the adapter was starting.
+                if expected is not None and current.get(result.harness) != expected:
+                    return
                 current[result.harness] = result
                 payload = {k: v.to_dict() for k, v in sorted(current.items())}
                 atomic_write(self._path, json.dumps(payload, separators=(",", ":")), mode=0o600)
@@ -301,6 +306,16 @@ def default_provider_maker(harness: str, model: str) -> Any:
     )
 
 
+async def login_blocker(harness: str) -> str | None:
+    """A model catalog or an ACP handshake alone cannot confirm sign-in."""
+    try:
+        if await cli_auth.login_status(harness) is False:
+            return STATUS_NEEDS_LOGIN
+    except cli_auth.LoginCheckTimeout:
+        return STATUS_TIMEOUT
+    return None
+
+
 async def probe_harness(
     harness: str,
     *,
@@ -313,6 +328,8 @@ async def probe_harness(
     """Start *harness* once (initialize + session/new) and report the outcome."""
     if not installed:
         return ProbeResult(harness=harness, status=STATUS_NOT_INSTALLED, checked_at=now())
+    if make_provider is None and (blocker := await login_blocker(harness)):
+        return ProbeResult(harness=harness, status=blocker, checked_at=now())
     maker = make_provider or default_provider_maker
     provider = None
     try:
