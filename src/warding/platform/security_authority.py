@@ -29,7 +29,7 @@ still lives in ``security.py`` and is reused verbatim — the overlay patterns
 flow through the existing ``extra_patterns`` parameter (never filtered by user
 opt-out), and the disableable regex tier flows through ``denied_regexes``.
 
-See ``docs/system-specs/modules/platform-context.md`` (Security floor section).
+See ``src/warding/platform/context.py`` for the composed platform context.
 """
 
 from __future__ import annotations

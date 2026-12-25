@@ -7,7 +7,7 @@ module sits at the BOTTOM of the layering (``dsl`` → ``context`` → ``runner`
 GATE F1) and imports nothing heavy. The runner injects the concurrency ``limit``
 (from ``resolve_max_subagents()``); tests pass a small limit or ``None``.
 
-Semantics (frozen — see ``docs/system-specs/modules/workflows.md``):
+Semantics (frozen — see ``src/warding/workflows``):
 
 * ``parallel(tasks)`` — BARRIER. Run every task concurrently, await them all,
   return results in input order. Each task may be a zero-arg thunk

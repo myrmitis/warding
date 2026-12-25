@@ -42,7 +42,6 @@ Schedule format (``rotation.yaml`` at the repo root)::
         to: 2026-08-15T09:00
         who: [octocat, hubot]         # co-primary is allowed
 
-See ``docs/system-specs/modules/ops-mission-control.md`` § Rotation.
 """
 
 from __future__ import annotations

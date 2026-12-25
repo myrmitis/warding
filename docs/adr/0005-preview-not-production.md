@@ -8,7 +8,7 @@
 The bootstrap cut needs a public-looking surface (docs, `site/`, a PR)
 without taking production authority. Merge, Pages-on-main, DNS, spend,
 and PyPI are irreversible or billable. The envelope in
-[`../../WORKING_BRIEF.md`](../../WORKING_BRIEF.md) already splits allowed
+[`../../WORKING_BRIEF.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/WORKING_BRIEF.md) already splits allowed
 from blocked; this record is that split as an ADR.
 
 ## Decision
@@ -35,5 +35,5 @@ This execution may not:
 
 - M1 ends at an unmerged PR plus preview. Promotion is a later human
   action.
-- Roadmap: [`../../ROADMAP.md`](../../ROADMAP.md).
-- Lane map: [`../TASK_MAP.md`](../TASK_MAP.md).
+- Roadmap: [`../../ROADMAP.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/ROADMAP.md).
+- Lane map: [`../TASK_MAP.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/docs/TASK_MAP.md).

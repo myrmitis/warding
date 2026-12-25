@@ -61,7 +61,7 @@ describe('formatMultiplier — matches how kiro spells its own rates', () => {
 
   // The digits land inside translated sentences, so they must come from the
   // locale seam (src/i18n/format.ts), not toFixed. `website/AGENTS.md` makes this
-  // mandatory and docs/i18n-catalog.md names toFixed as the case no source scan
+  // mandatory and website/src/i18n/index.ts names toFixed as the case no source scan
   // can detect: "Latin digits are wrong for bn".
   describe('locale-aware digits', () => {
     afterEach(async () => { await i18next.changeLanguage('en') })

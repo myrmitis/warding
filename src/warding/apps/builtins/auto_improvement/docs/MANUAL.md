@@ -221,7 +221,7 @@ Stated plainly, because these are guarantees:
 
 ## See also
 
-* [`../../../../../../docs/system-specs/modules/auto-improvement.md`](../../../../../../docs/system-specs/modules/auto-improvement.md)
+* [`../../../../../../src/warding/apps/builtins/auto_improvement/spine/agent_runner.py`](../../../../../../src/warding/apps/builtins/auto_improvement/spine/agent_runner.py)
   — how it works internally (routes, storage, safety controls).
-* [`../../../../../../docs/system-specs/modules/auto-improvement-test-plan.md`](../../../../../../docs/system-specs/modules/auto-improvement-test-plan.md)
+* [`../../../../../../src/warding/apps/builtins/auto_improvement/tests`](../../../../../../src/warding/apps/builtins/auto_improvement/tests)
   — how it is verified.

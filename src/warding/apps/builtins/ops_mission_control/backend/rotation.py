@@ -21,7 +21,6 @@ run. Note the fail-open: an unreachable rotation API arms the on-shift tier rath
 than disarming it. Wrongly arming costs a few API polls; wrongly disarming means
 nobody notices an outage.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` (autonomy gate, tier arming).
 """
 
 from __future__ import annotations

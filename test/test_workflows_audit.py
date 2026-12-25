@@ -5,7 +5,7 @@ agent call, and a result hash. The audit sink is injectable so tests capture
 records without touching the real SEL log; the default sink writes to
 ``warding.sel``. Audit failures must never break a run.
 
-See ``docs/system-specs/modules/workflows.md`` and GATES.md (B10).
+See ``src/warding/workflows`` and GATES.md (B10).
 """
 
 from __future__ import annotations

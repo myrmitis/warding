@@ -179,7 +179,7 @@ def _governance_denial(
 
     Returns a denial reason string, or ``None`` when permitted. Mirrors Plane
     A's ``mcp``-scope semantics for the canonical ``@server/tool`` reference
-    (see ``docs/system-specs/modules/governance.md``) so the platform keeps a
+    (see ``src/warding/platform/governance.py``) so the platform keeps a
     single un-disableable ceiling across BOTH tool-invocation authorities —
     an enterprise deny that binds the model now binds an embedded app too.
 

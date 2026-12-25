@@ -2,7 +2,7 @@
 
 **These docs ship inside the Python package.** They are the end-user documentation:
 in-app reading, dashboard Settings links, and the feature-tips catalog all resolve
-here. Contributor and architecture docs live in [`../../../docs/`](../../../docs/README.md).
+here. Additional installation and operations guides live in [`../../../docs/guides/`](../../../docs/guides/README.md).
 
 [index.md](index.md) is the in-app entry point. This README is the same set,
 organized for someone browsing the repository.
@@ -74,6 +74,5 @@ Two constraints make this tree different from `docs/`:
   but be missing from the wheel.
 
 Because every doc here reaches every user, keep the content task-oriented and free
-of internal design narration. An engineering note belongs in
-[`../../../docs/`](../../../docs/README.md) instead. Each doc's first paragraph is
+of internal design narration. Keep implementation rationale beside its owning code. Each doc's first paragraph is
 read verbatim as a feature description, so write it to stand alone.

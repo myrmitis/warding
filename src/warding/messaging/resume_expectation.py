@@ -8,7 +8,7 @@ the version CAS and the retire/adopt semantics are identical, and they are the p
 that must not be reimplemented per channel.
 
 All public methods offload filesystem work and serialize mutation with one async lock.
-The state and durability contract lives in ``docs/system-specs/modules/messaging.md``.
+The state and durability contract lives in ``src/warding/messaging``.
 """
 
 from __future__ import annotations

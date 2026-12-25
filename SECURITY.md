@@ -6,8 +6,8 @@ This file says how to report a problem, what is in scope, and where each
 control holds and where it does not. The architecture is in the
 [security deep dive](docs/architecture/security-deep-dive.md); the mechanism
 specs are [security](docs/system-specs/modules/security.md),
-[governance](docs/system-specs/modules/governance.md) and
-[sel](docs/system-specs/modules/sel.md). Warding is unaudited by a third
+[governance](src/warding/platform/governance.py) and
+[sel](src/warding/sel.py). Warding is unaudited by a third
 party.
 
 ## Reporting a vulnerability

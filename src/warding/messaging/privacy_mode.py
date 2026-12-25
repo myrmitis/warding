@@ -21,7 +21,7 @@ What a second channel must supply
 ---------------------------------
 Everything platform-shaped is a parameter, because this module may not import
 ``warding.slack`` or ``warding.dashboard`` — not even function-locally (the
-one-way dependency invariant in ``docs/system-specs/modules/messaging.md``):
+one-way dependency invariant in ``src/warding/messaging``):
 
 * ``source`` — the channel name, e.g. ``"slack"``. It is the audit label and
   nothing else: the SEL operation is ``f"{source}.{mode}_mode"`` and the event's

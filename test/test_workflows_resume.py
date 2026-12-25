@@ -10,7 +10,7 @@ and re-executes from a chosen call_index. Asserts:
   * from_index=0 re-runs everything fresh
 
 All against stub agent_fns — no real model.
-See GATES (M6.6) and docs/system-specs/modules/workflows.md.
+See GATES (M6.6) and src/warding/workflows.
 """
 
 from __future__ import annotations

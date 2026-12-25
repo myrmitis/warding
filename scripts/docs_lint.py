@@ -35,10 +35,13 @@ updating its consumers breaks a shipped feature rather than a link.
 from __future__ import annotations
 
 import argparse
+import ast
+import io
 import os
 import re
 import sys
 import tempfile
+import tokenize
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -169,8 +172,42 @@ CODE_COUPLED_DOCS: dict[str, tuple[str, ...]] = {
     "src/warding/docs/webex-integration.md": ("website/src/pages/settings/WebexPanel.tsx",),
     "src/warding/docs/wecom-integration.md": ("website/src/pages/settings/WeComPanel.tsx",),
     "src/warding/docs/weixin-integration.md": ("website/src/pages/settings/WeixinPanel.tsx",),
+    "src/warding/docs/imessage-integration.md": ("website/src/pages/settings/IMessagePanel.tsx",),
+    "src/warding/docs/whatsapp-integration.md": ("website/src/pages/settings/WhatsAppPanel.tsx",),
     "docs/architecture/security-deep-dive.md": ("website/src/pages/settings/SecurityPanel.tsx",),
-    "website/docs/theming-contract.md": ("website/scripts/check-theme-colors.mjs",),
+    "docs/system-specs/modules/security.md": ("website/src/pages/settings/SecurityPanel.tsx",),
+    "website/docs/theming-contract.md": (
+        "website/src/pages/settings/ThemeDroppedRulesNotice.tsx",
+        "src/warding/builtin_skills/theme-pack-authoring/SKILL.md",
+    ),
+    "docs/architecture/resource-protection.md": ("src/warding/sandbox.py",),
+    "docs/architecture/design-notes/mcp-stub-decoupling.md": (
+        "src/warding/config/loader.py",
+        "website/src/pages/settings/McpManagement.tsx",
+    ),
+    "docs/architecture/design-notes/connections-l1-smoke.md": (
+        "src/warding/connections/l1_smoke.py",
+    ),
+    "docs/guides/install.md": ("website/src/components/KiroPrerequisiteGate.tsx",),
+    "docs/guides/docker.md": ("src/warding/sandbox.py",),
+    "docs/guides/slack-setup.md": (
+        "src/warding/cli_setup.py",
+        "src/warding/dashboard/handlers/messaging.py",
+    ),
+    "docs/guides/remote-and-mobile.md": ("src/warding/dashboard/urls.py",),
+    "docs/app-kit/publishing-guide.md": ("src/warding/apps/registry.py",),
+    "docs/system-specs/common/testing-conventions.md": (
+        "src/warding/builtin_skills/warding-dev/writing-tests/SKILL.md",
+        "src/warding/builtin_skills/warding-dev/warding-worktree-dev/SKILL.md",
+    ),
+    "docs/ci/prepare-pr-portability.md": (
+        "src/warding/builtin_skills/warding-dev/prepare-pr/SKILL.md",
+    ),
+    "temp-screenshots/README.md": (
+        "src/warding/builtin_skills/warding-dev/prepare-pr/SKILL.md",
+        "src/warding/apps/builtins/dev_fleet/skills/pod-e2e/SKILL.md",
+    ),
+    "docs/architecture/design-notes/profiling.md": ("skills/warding-commands/SKILL.md",),
 }
 
 # The tips catalog scans ``src/warding/docs/*.md`` but only surfaces docs named
@@ -204,6 +241,9 @@ _CODE_REF_IGNORE_SUBSTRINGS: tuple[str, ...] = (
 _CODE_REF_IGNORE_PATH_PARTS: tuple[str, ...] = (
     # Review-bot fixtures embed arbitrary diff paths as test DATA.
     "code_review_sage/tests/",
+    # This screenshot fixture builds a simulated chat transcript, including an
+    # example architecture URL. It is not the app's help navigation.
+    "website/scripts/capture-pierre-misc-surfaces.mjs",
     # This linter documents the paths it couples to and plants deliberately
     # missing ones in its self-test; scanning itself would report both as real.
     "scripts/docs_lint.py",
@@ -382,6 +422,22 @@ def check_links(root: Path, docs: list[Path], findings: Findings) -> None:
             findings.broken_links.append(f"{rel_doc}:{lineno} -> {target}")
 
 
+def _live_product_doc_consumers(root: Path, doc: str) -> list[str]:
+    return [
+        consumer
+        for consumer in CODE_COUPLED_DOCS[doc]
+        if (root / consumer).is_file() and doc in _read(root / consumer)
+    ]
+
+
+def _live_product_doc_targets(root: Path) -> set[Path]:
+    return {
+        (root / doc).resolve()
+        for doc in CODE_COUPLED_DOCS
+        if (root / doc).is_file() and _live_product_doc_consumers(root, doc)
+    }
+
+
 def check_reachability(root: Path, docs: list[Path], findings: Findings) -> None:
     """Every curated doc must be linked from an index in its own directory tree.
 
@@ -425,6 +481,7 @@ def check_reachability(root: Path, docs: list[Path], findings: Findings) -> None
     linked: set[Path] = set()
     for targets in index_targets.values():
         linked |= targets
+    linked |= _live_product_doc_targets(root)
 
     for doc in docs:
         rel_doc = _rel(doc, root)
@@ -438,6 +495,7 @@ def check_reachability(root: Path, docs: list[Path], findings: Findings) -> None
 def check_directory_indexes(root: Path, docs: list[Path], findings: Findings) -> None:
     """Every directory holding curated docs must carry a human-readable index."""
     dirs_with_docs: set[Path] = set()
+    product_targets = _live_product_doc_targets(root)
     for doc in docs:
         rel_doc = _rel(doc, root)
         if _is_uncurated(rel_doc):
@@ -449,6 +507,12 @@ def check_directory_indexes(root: Path, docs: list[Path], findings: Findings) ->
             continue
         # A directory whose only markdown IS its index needs nothing more.
         if _index_for_dir(directory) is None:
+            members = {doc.resolve() for doc in docs if doc.parent == directory}
+            # A shipped Settings link is already navigation. This applies only
+            # when every document in the directory has a live product consumer;
+            # adding an unrelated document restores the index requirement.
+            if members and members <= product_targets:
+                continue
             findings.missing_index.append(
                 f"{_rel(directory, root)}/ has no {' or '.join(INDEX_NAMES)}"
             )
@@ -505,6 +569,31 @@ def check_conflict_markers(root: Path, docs: list[Path], findings: Findings) -> 
                 findings.conflict_markers.append(f"{rel_doc}:{lineno}  {line.strip()[:40]}")
 
 
+def _python_citation_lines(source: str) -> list[tuple[int, str]]:
+    """Read Python comments and docstrings, excluding string-valued test data."""
+    tree = ast.parse(source)
+    lines = source.splitlines()
+    prose: dict[int, str] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if not node.body:
+            continue
+        first = node.body[0]
+        if not (
+            isinstance(first, ast.Expr)
+            and isinstance(first.value, ast.Constant)
+            and isinstance(first.value.value, str)
+        ):
+            continue
+        for line_number in range(first.lineno, (first.end_lineno or first.lineno) + 1):
+            prose[line_number] = lines[line_number - 1]
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type == tokenize.COMMENT:
+            prose.setdefault(token.start[0], token.string)
+    return sorted(prose.items())
+
+
 def check_code_citations(root: Path, findings: Findings) -> None:
     """A documentation path cited from source code must exist ("phantom spec").
 
@@ -529,11 +618,22 @@ def check_code_citations(root: Path, findings: Findings) -> None:
                     text = _read(path)
                 except OSError:
                     continue
-                if path.suffix == ".md":
+                if path.suffix == ".py":
+                    if not _CODE_DOC_REF_RE.search(text):
+                        continue
+                    try:
+                        line_items = _python_citation_lines(text)
+                    except (SyntaxError, tokenize.TokenError) as exc:
+                        findings.phantom_refs.append(f"{rel_path}: cannot parse citations: {exc}")
+                        continue
+                elif path.suffix == ".md":
                     # In a markdown file a fenced block is sample output, not a
                     # citation (e.g. a doc showing what a source listing looks like).
                     text = _strip_fences(text)
-                for lineno, line in enumerate(text.splitlines(), start=1):
+                    line_items = list(enumerate(text.splitlines(), start=1))
+                else:
+                    line_items = list(enumerate(text.splitlines(), start=1))
+                for lineno, line in line_items:
                     # A line naming another repository is citing that repo's layout.
                     if any(m in line for m in _EXTERNAL_REPO_MARKERS):
                         continue
@@ -568,7 +668,7 @@ def check_code_coupled_docs(root: Path, findings: Findings) -> None:
         # The coupling only binds while a consumer is still there to cite the
         # doc. If the consumer itself was removed, the pair retired together and
         # the absent doc is not a finding.
-        live = [c for c in consumers if (root / c).is_file()]
+        live = _live_product_doc_consumers(root, doc)
         if not live:
             continue
         findings.coupling.append(f"{doc} is missing but hardcoded in: {', '.join(live)}")
@@ -583,6 +683,79 @@ def check_code_coupled_docs(root: Path, findings: Findings) -> None:
                     f"src/warding/docs/{name} is missing but listed in "
                     f"{TIPS_ALLOWLIST_MODULE} (TIP_DOC_ALLOWLIST)"
                 )
+
+
+def check_packaged_skill_destinations(root: Path, findings: Findings) -> None:
+    """The skill relocation map may only name destinations the installer ships."""
+    source = root / "src/warding/skills.py"
+    if not source.is_file():
+        findings.coupling.append("src/warding/skills.py is missing; cannot validate skill assets")
+        return
+    try:
+        tree = ast.parse(_read(source), filename=str(source))
+        relocation = next(
+            node.value
+            for node in tree.body
+            if isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "_RELOCATED_SKILLS"
+        )
+        mapping = ast.literal_eval(relocation)
+        if not isinstance(mapping, dict) or not all(
+            isinstance(name, str) and isinstance(dest, str) for name, dest in mapping.items()
+        ):
+            raise ValueError("expected a string-to-string relocation map")
+    except (SyntaxError, ValueError, TypeError, StopIteration) as exc:
+        findings.coupling.append(f"cannot validate skill relocation destinations: {exc}")
+        return
+    for dest in sorted(set(mapping.values())):
+        path = root / "src/warding/builtin_skills" / dest / "SKILL.md"
+        if not path.is_file() or not path.read_text(encoding="utf-8").strip():
+            findings.coupling.append(f"packaged skill relocation destination is missing: {dest}")
+
+
+def check_tip_allowlist(root: Path, findings: Findings) -> None:
+    """Validate the runtime allowlist declaration before trusting its references."""
+    source = root / TIPS_ALLOWLIST_MODULE
+    try:
+        tree = ast.parse(_read(source), filename=str(source))
+        declaration = next(
+            node.value
+            for node in tree.body
+            if isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "TIP_DOC_ALLOWLIST"
+            or isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "TIP_DOC_ALLOWLIST" for t in node.targets)
+        )
+        if (
+            not isinstance(declaration, ast.Call)
+            or not isinstance(declaration.func, ast.Name)
+            or declaration.func.id != "frozenset"
+            or len(declaration.args) != 1
+            or declaration.keywords
+        ):
+            raise ValueError("expected a literal frozenset allowlist")
+        names = ast.literal_eval(declaration.args[0])
+        if not isinstance(names, (set, list, tuple)) or not all(isinstance(n, str) for n in names):
+            raise ValueError("expected literal document names")
+    except (OSError, SyntaxError, ValueError, TypeError, StopIteration) as exc:
+        findings.coupling.append(f"cannot validate tip document allowlist: {exc}")
+        return
+    for name in sorted(names):
+        if not (root / "src/warding/docs" / name).is_file():
+            message = f"src/warding/docs/{name} is missing from the runtime tip allowlist"
+            if not any(f"src/warding/docs/{name} is missing" in item for item in findings.coupling):
+                findings.coupling.append(message)
+
+
+def run_product_assets(root: Path) -> Findings:
+    """Check shipped help and skill installation without requiring optional prose."""
+    findings = Findings()
+    check_code_coupled_docs(root, findings)
+    check_tip_allowlist(root, findings)
+    check_packaged_skill_destinations(root, findings)
+    return findings
 
 
 # ── Reporting ──────────────────────────────────────────────────────────────────
@@ -840,12 +1013,22 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="repo root to lint (default: the parent of this script's directory)",
     )
+    parser.add_argument(
+        "--product-assets",
+        action="store_true",
+        help="check product help and installed skill assets; optional contributor prose is not required",
+    )
     args = parser.parse_args(argv)
 
     if args.test:
         return _self_test()
 
     root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parent.parent
+    if args.product_assets:
+        findings = run_product_assets(root)
+        _emit("missing product text assets", findings.coupling, "restore the asset or its consumer")
+        print(f"product text assets: {findings.total()} violation(s)")
+        return 1 if findings.total() else 0
     if not (root / "docs").is_dir():
         print(f"docs-lint: no docs/ directory under {root}", file=sys.stderr)
         return 2

@@ -45,4 +45,4 @@ Every surface carries the product name chosen in ADR 0008.
 
 Two-plane composition, sidecar vs vendor, security invariants, and preview vs
 production are ADRs 0002–0005. Until those files exist, follow
-[`../../WORKING_BRIEF.md`](../../WORKING_BRIEF.md).
+[`../../WORKING_BRIEF.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/WORKING_BRIEF.md).

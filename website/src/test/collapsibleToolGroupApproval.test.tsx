@@ -7,7 +7,7 @@
  * messages render null inside the children, so an expanded pending group whose
  * approval row is gated on !expanded is a dead end: the agent is parked waiting
  * on a decision the user has no buttons to give. This file is the pinning test
- * named by docs/system-specs/modules/ops-mission-control.md.
+ * named by src/warding/apps/builtins/ops_mission_control/backend.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { screen, fireEvent, waitFor } from '@testing-library/react'

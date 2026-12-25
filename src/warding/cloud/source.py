@@ -485,7 +485,7 @@ def ensure_instance_boundary(profile: str = "", region: str = "") -> str:
     ``EntityAlreadyExists`` race is re-verified the same way. All calls go through
     the :func:`aws.run_aws` chokepoint.
 
-    Residual (see security model in ``docs/system-specs/modules/cloud.md``):
+    Residual (see security model in ``src/warding/cloud``):
     the first ``create-policy``
     is still a first-write race for *availability* — an attacker could seed a
     boundary that then fails our content check, blocking launches (a DoS, not an

@@ -4206,7 +4206,7 @@ class TestApply:
         # needs a vector, so a near-duplicate is now ACCEPTED rather than skipped.
         # That is the documented tradeoff: a near-identical extra row is strictly
         # better than a false "already have it" silently dropping user knowledge
-        # (docs/system-specs/modules/onboarding-import.md, dedupe limitation).
+        # (src/warding/onboarding_import.py, dedupe limitation).
         # Exact-text dedupe and the fingerprint ledger still make re-import a
         # no-op — only the fuzzy layer is gone.
         assert (
@@ -4440,7 +4440,7 @@ class TestConservativeParsingRegressions:
 class TestSessionImportRemoved:
     """Conversation transcripts are deliberately out of scope.
 
-    See docs/system-specs/modules/onboarding-import.md → "Not migrated". These
+    See src/warding/onboarding_import.py → "Not migrated". These
     tests are the regression floor for that decision: a merge that
     re-adds a session scanner or writer must fail here.
     """
@@ -4608,7 +4608,7 @@ class TestSessionImportRemoved:
 class TestInstructionImport:
     """Instructions land in the durable memory tiers, never in prefs/projects.
 
-    See docs/system-specs/modules/onboarding-import.md → "Destination mapping".
+    See src/warding/onboarding_import.py → "Destination mapping".
     """
 
     def test_soul_directives_import_but_persona_role_does_not(self, tmp_path: Path) -> None:
@@ -4765,7 +4765,7 @@ def _skill_source(home: Path, source_dir: str, name: str, body: str) -> None:
 class TestConflictStrategies:
     """A destination collision is a user decision, not a terminal failure.
 
-    See docs/system-specs/modules/onboarding-import.md -> "Conflict strategy".
+    See src/warding/onboarding_import.py -> "Conflict strategy".
     ``skip`` is the default; ``rename`` and ``overwrite`` require an explicit
     choice, and ``overwrite`` always writes a restore copy first.
     """

@@ -91,7 +91,6 @@ describe('the axe meta-viewport rule', () => {
     expect(s, 'the meta-viewport waiver is back -- see the note in main.tsx').not.toMatch(/'meta-viewport'/)
     // axe must still be installed, and with no rule-spec argument suppressing anything.
     expect(s).toMatch(/axe\.default\(React, ReactDOM, 1000\)/)
-    expect(s).toMatch(/website\/docs\/page-layout\.md/)
     expect(s).not.toMatch(/axe\.configure\(\s*\{\s*rules:\s*\[\]/)
   })
 })

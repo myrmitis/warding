@@ -1469,7 +1469,7 @@ def _frozen_prefix_and_foreign_appends(
     is preserved as a foreign append. A plain ``(role, content)`` set collapsed
     those two real events into one; the bounded, timestamp-first identity
     fixes it for id-less lines, and the ``meta.mid`` tier resolves it exactly
-    for stamped lines (see also ``docs/system-specs/modules/history.md``).
+    for stamped lines (see also ``src/warding/history.py``).
     ``dedup_dropped`` returns any fresh-``ts`` content-tiebreak drops so the
     caller can route them through the archive — even the residual ambiguous
     case (an id-less distinct message indistinguishable from an

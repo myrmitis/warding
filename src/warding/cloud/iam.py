@@ -487,7 +487,7 @@ def policy_document() -> dict[str, Any]:
             # is immutable against a leaked launcher credential, not just against
             # the on-box agent.
             #
-            # Residual (see security model in docs/system-specs/modules/cloud.md):
+            # Residual (see security model in src/warding/cloud):
             # the first CreatePolicy
             # is a first-write race, but now for AVAILABILITY only — the launcher
             # verifies the existing boundary's content and FAILS CLOSED on a

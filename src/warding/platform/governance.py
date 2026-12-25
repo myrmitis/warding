@@ -1,7 +1,7 @@
 """The Warding Governance Model — archetypes, ceiling, evaluator, loader.
 
 This module is the **decoupled, extensible core** of the two-level governance
-model (see ``docs/system-specs/modules/governance.md`` and the design doc).
+model.
 Governance is defined at two levels resolved by a single rule — *the tightest
 boundary wins*:
 
@@ -195,7 +195,6 @@ def _match_path(item: str, pattern: str) -> bool:
     keystone (which DOES ``resolve()``) is the authoritative guard for the
     trust-root / credential dirs, and an operator must not rely on an allow-mode
     prefix to confine writes in a directory that contains untrusted symlinks.
-    See ``docs/system-specs/modules/governance.md`` → "Path matcher".
     """
     return fnmatch.fnmatchcase(lexical_path(item), expand_path(pattern))
 
@@ -2103,8 +2102,7 @@ def _policy_signature_required() -> bool:
 
     A trust root that is absent, unreadable, or not a JSON object reads as **no
     opt-in**, and that is deliberate rather than a gap.  An attacker who can write
-    ``admission_policy.json`` is explicitly out of this feature's threat model (see
-    the threat-model note in ``docs/system-specs/modules/governance.md``) — such a
+    ``admission_policy.json`` is explicitly out of this feature's threat model — such a
     process would simply set the flag to ``false``, which is well-formed JSON, so
     fail-closing on a *malformed* file only catches a clumsy version of an attack
     the design already concedes.  What a corrupt trust root actually indicates in

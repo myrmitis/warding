@@ -1,7 +1,6 @@
 """Warding cloud launcher — provision + run Warding on the user's own EC2.
 
-The design is documented in ``docs/system-specs/modules/cloud.md``. The short
-version:
+Behavior:
 
 - **Bring-your-own-AWS, store nothing.** Every AWS call shells to the ``aws``
   CLI with ``--profile`` (never boto3) through the single :func:`cloud.aws.run_aws`

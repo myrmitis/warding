@@ -30,7 +30,6 @@ sweep runs, so this module always runs it.
 Deferral also skips the store's similarity dedup (it needs a vector), which is exactly
 why the two guards above are this module's job rather than the store's.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` § Ledger sync.
 """
 
 from __future__ import annotations

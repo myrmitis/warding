@@ -13,7 +13,7 @@
  * wraps standalone/installed apps via AppHost).
  *
  * Backend contract: see warding/apps/builtins/workflows/server.py and the run
- * event schema in docs/system-specs/modules/workflows.md.
+ * event schema in src/warding/workflows.
  */
 import { useCallback, useMemo, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
