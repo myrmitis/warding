@@ -169,8 +169,8 @@ export function PairBar({ slot, project, author, status, timing, busy, enabled, 
     : timing?.phase === 'approval' ? t('studio.approvalTime')
     : timing?.phase === 'checking' ? t('studio.checkingTime')
     : status === 'writing' ? t('studio.writing') : t('studio.reviewing')
-  const login = status === 'auth_claude' ? 'claude auth login' : status === 'auth_codex' ? 'codex login' : ''
-  const notice = Boolean(login) || status === 'small' || status === 'failed' || status === 'unchanged' || status === 'check'
+  const login = status === 'auth_claude' || status === 'auth_codex' ? timing?.login : ''
+  const notice = Boolean(login) || status === 'stopped' || status === 'small' || status === 'failed' || status === 'unchanged' || status === 'check'
   const key = ['review-desk', slot, project, author]
   const review = useQuery<Desk>({
     queryKey: key,
@@ -194,6 +194,7 @@ export function PairBar({ slot, project, author, status, timing, busy, enabled, 
     : result?.reason === 'breadth' ? t('studio.breadth')
     : result?.reason === 'size' ? t('studio.size') : null
   const blocked = login ? t('studio.reviewSignIn', { login })
+    : status === 'stopped' ? t('reviewDesk.stopped')
     : timing?.writer_failed ? t('studio.writerFailed')
     : status === 'small' ? t('studio.small')
     : status === 'failed' ? t('studio.reviewFailed')

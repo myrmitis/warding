@@ -281,6 +281,8 @@ async def test_pair_one_turn(paired, author, other):
     desk.task.cancel()
     await asyncio.gather(desk.task, return_exceptions=True)
     assert not turn.cancelled() and not desk.history
+    assert desk.status(f.slot.project, author) == "stopped"
+    assert desk.handoff(f.slot.project, author)["retry_revision"]
     f.reviewer.block = False
     pair.follow(f.state, f.slot, turn, f.marker)
     await desk.task
@@ -354,11 +356,23 @@ async def test_pair_no_unsafe_fallback(paired, case, monkeypatch):
             assert (await client.post(URL, json=retry)).status == 409
             assert desk.notice == "failed"
             f.reviewer.start.side_effect = None
+            f.reviewer.block = True
+            cancelled = asyncio.create_task(
+                review._retry(f.request, f.slot, desk, retry["revision"])
+            )
+            await asyncio.wait_for(f.reviewer.started.wait(), 4)
+            job = desk.task
+            cancelled.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await cancelled
+            assert job.cancelled() and not desk.task and desk.notice == "stopped"
+            assert not desk.history and desk.checkpoint
+            f.reviewer.block = False
             f.git_check = (2, f"{NAME}:12: trailing whitespace.\n+private", False)
             assert (await client.post(URL, json=retry)).status == 200
             assert desk.history[0]["summary"].startswith(f"git diff --check HEAD: {NAME}:12\n")
             assert desk.history[0]["revision"] == retry["revision"]
-            assert not desk.checkpoint and len(f.reviewer.prompts) == 1
+            assert not desk.checkpoint and len(f.reviewer.prompts) == 2
             assert (await client.post(URL, json=retry)).status == 409
         else:
             assert timing["retry_revision"] is None
@@ -577,7 +591,7 @@ async def test_superseded_turn_never_reports_unchanged(paired, monkeypatch, auto
 
 
 @pytest.mark.asyncio
-async def test_pair_refusals_never_dispatch_or_queue(paired, monkeypatch):
+async def test_pair_refusals_never_dispatch_or_queue(paired, monkeypatch, tmp_path):
     f = paired
     url = "/api/chat?ws=1"
     body = {"slot": "alpha", "message": "Task", "pair": f.data}
@@ -589,9 +603,20 @@ async def test_pair_refusals_never_dispatch_or_queue(paired, monkeypatch):
 
     def status(argv, **options):
         assert options["timeout"] > 0 and options["capture_output"]
-        return result if argv[0] == "/test/codex" else signed_out
+        assert argv[0] == "sandbox" and options["env"] == {"LANG": "C"}
+        return result if argv[1] == "/test/codex" else signed_out
 
-    monkeypatch.setattr(auth.subprocess, "run", status)
+    for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("SECRET_TEST_KEY", "should not be forwarded")
+
+    def wrap(argv, *, mode, strip_python_env, env):
+        assert mode == "strict" and strip_python_env
+        assert "SECRET_TEST_KEY" not in env
+        return ["sandbox", *argv], {"LANG": "C"}, str(tmp_path / argv[0].split("/")[-1])
+
+    monkeypatch.setattr(auth, "sandboxed_spawn_argv", wrap)
+    monkeypatch.setattr(auth, "run_limited", status)
     async with TestClient(TestServer(f.app)) as client:
         assert (await (await client.post(url, json=body)).json())["reason"] == "auth_claude"
         signed_out.stdout, signed_out.returncode = '{"loggedIn":true}', 0

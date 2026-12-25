@@ -208,7 +208,7 @@ describe('Pair this turn', () => {
     expect(screen.getByText(/Your changes are still in the project/)).toBeInTheDocument()
     expect(screen.queryByText(/auth login/)).toBeNull()
     expect(screen.queryByText(/Approve within/)).toBeNull()
-    rerender(view('auth_claude', false, false, stopped))
+    rerender(view('auth_claude', false, false, { ...stopped, login: 'claude auth login' }))
     expect(screen.getByText(/claude auth login/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Retry review only' }))
     await waitFor(() => expect(api.chatReview).toHaveBeenCalledWith('alpha', { action: 'retry', revision: patch.revision }))

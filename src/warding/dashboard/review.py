@@ -38,6 +38,7 @@ from warding.dashboard.handlers.files import (
 from warding.dashboard.handoff import HandoffClock, ReviewCheckpoint
 from warding.dashboard.origin import request_is_dashboard_person
 from warding.harness_router import cli_auth
+from warding.harness_router.connect import sign_in_facts
 from warding.platform import redact_via_context as redact
 from warding.providers.acp import provider_backend
 from warding.security import (
@@ -135,6 +136,7 @@ class Desk:
         return {
             **self.clock.read(),
             "writer_failed": self.writer_failed,
+            "login": _login_command(self.notice),
             "retry_revision": (
                 self.checkpoint.revision if self.checkpoint and not self.task else None
             ),
@@ -917,6 +919,8 @@ class Pair:
             else:
                 desk.record(self.project, scope, opinion, reason=reason)
         except asyncio.CancelledError:
+            if desk.checkpoint:
+                desk.notice = "stopped"
             raise
         except ReviewError as exc:
             desk.notice = "check" if str(exc) in ("scope", "changed") else "failed"
@@ -1047,10 +1051,15 @@ async def _retry(request: web.Request, slot: Any, desk: Desk, revision: Any) -> 
     desk.task = task
     try:
         request.app["state"].push_slots_update()
-        await task
+        await asyncio.shield(task)
     except asyncio.CancelledError:
-        desk.notice = "failed"
+        if desk.checkpoint is checkpoint:
+            desk.notice = "stopped"
         if not task.cancelled():
+            # Cancellation of this HTTP request must join its reviewer before
+            # another turn can reuse this desk and its timing state.
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
             raise
         return failure("stopped")
     except ReviewError as exc:
@@ -1075,11 +1084,17 @@ async def _retry(request: web.Request, slot: Any, desk: Desk, revision: Any) -> 
     return web.json_response(desk.read())
 
 
+def _login_command(reason: str) -> str:
+    if reason in ("auth_claude", "auth_codex"):
+        return sign_in_facts(reason.removeprefix("auth_"))["login"]
+    return ""
+
+
 def failure(reason: str) -> web.Response:
-    return web.json_response(
-        {"error": "review_unavailable", "code": "review_unavailable", "reason": reason},
-        status=409,
-    )
+    payload = {"error": "review_unavailable", "code": "review_unavailable", "reason": reason}
+    if login := _login_command(reason):
+        payload["login"] = login
+    return web.json_response(payload, status=409)
 
 
 async def api_review(request: web.Request) -> web.Response:

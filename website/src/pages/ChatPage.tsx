@@ -4336,7 +4336,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
         dispatch(setSlotRunning(false))
         if (pair && body.error === 'review_unavailable') {
           if (activeSlotRef.current === pair.slot) {
-            const login = body.reason === 'auth_claude' ? 'claude auth login' : body.reason === 'auth_codex' ? 'codex login' : ''
+            const login = typeof body.login === 'string' ? body.login : ''
             if (login && !pair.mode) setPairFor(JSON.stringify([slot, pair.project, pair.author]))
             setPairRefusal(login
               ? i18nT('studio.signInFirst', { login })

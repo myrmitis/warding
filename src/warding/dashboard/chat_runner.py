@@ -6014,8 +6014,19 @@ async def _run_chat(
             )
             return
         async for event in event_stream:
-            if (desk is not None and desk.pairing and desk.clock and desk.clock.phase == "startup"
-                    and event.kind in (EVENT_TEXT_CHUNK, EVENT_THINKING_CHUNK, EVENT_TOOL_CALL, EVENT_PERMISSION_REQUEST)):
+            if (
+                desk is not None
+                and desk.pairing
+                and desk.clock
+                and desk.clock.phase == "startup"
+                and event.kind
+                in (
+                    EVENT_TEXT_CHUNK,
+                    EVENT_THINKING_CHUNK,
+                    EVENT_TOOL_CALL,
+                    EVENT_PERMISSION_REQUEST,
+                )
+            ):
                 desk.clock.switch("writing")
                 state.push_slots_update()
             # Heartbeat every 5s during long operations

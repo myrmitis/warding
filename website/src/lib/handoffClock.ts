@@ -1,3 +1,5 @@
+import { fmtNumber } from '../i18n/format'
+
 export type HandoffPhase = 'startup' | 'writing' | 'approval' | 'checking' | 'review'
 
 export type HandoffClock = {
@@ -10,6 +12,7 @@ export type HandoffReading = HandoffClock & {
   approval_ms?: number | null
   retry_revision?: string | null
   writer_failed?: boolean
+  login?: string
 }
 
 export function readHandoffClock(clock: HandoffClock, receivedAt: number, now: number): HandoffClock {
@@ -25,13 +28,14 @@ export function readHandoffClock(clock: HandoffClock, receivedAt: number, now: n
   return { phase, elapsed_ms: advance(elapsed_ms), durations_ms }
 }
 
-const clockNumber = new Intl.NumberFormat('en-US', { useGrouping: false })
+const clockNumber = (value: number, minimumIntegerDigits = 1) =>
+  fmtNumber(value, { useGrouping: false, minimumIntegerDigits })
 
 export function formatHandoffTime(ms: number): string {
   const seconds = Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : 0
   const minutes = Math.floor(seconds / 60)
   const hours = Math.floor(minutes / 60)
-  const mm = clockNumber.format(minutes % 60)
-  const ss = clockNumber.format(seconds % 60).padStart(2, '0')
-  return hours > 0 ? `${clockNumber.format(hours)}:${mm.padStart(2, '0')}:${ss}` : `${mm}:${ss}`
+  const mm = clockNumber(minutes % 60, hours > 0 ? 2 : 1)
+  const ss = clockNumber(seconds % 60, 2)
+  return [hours > 0 ? clockNumber(hours) : null, mm, ss].filter(Boolean).join(':')
 }
