@@ -12909,6 +12909,7 @@
     "needsPreview": "版本或范围已变。请在“第二意见”中手动选择文件。",
     "open": "查看审查",
     "pair": "本轮协作",
+    "projectTimeout": "项目检查超时，未发送任何内容。请重试。",
     "projects": "项目",
     "ready": "审查已完成",
     "retryReview": "仅重试审查",

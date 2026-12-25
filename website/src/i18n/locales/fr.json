@@ -13246,6 +13246,7 @@
     "needsPreview": "La révision ou le périmètre a changé. Sélectionnez les fichiers dans Second avis.",
     "open": "Voir la revue",
     "pair": "Travailler en duo",
+    "projectTimeout": "La vérification du projet a expiré. Rien n’a été envoyé. Réessaie.",
     "projects": "Projets",
     "ready": "Revue prête",
     "retryReview": "Relancer uniquement la relecture",

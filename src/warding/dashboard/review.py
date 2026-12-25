@@ -55,6 +55,9 @@ _MAX_FILES = 12
 _MAX_REPLY = 24_000
 _MAX_HISTORY = 4
 _TIMEOUT = 180
+# Bound both pre-dispatch waits below the paired composer's 20-second deadline.
+_PAIR_LOGIN_SECONDS = 8
+_PAIR_GIT_SECONDS = 6
 _HUNK = re.compile(r"^@@ -(\d{1,10})(?:,(\d{1,10}))? \+(\d{1,10})(?:,(\d{1,10}))? @@")
 _PRIVATE = re.compile(
     r"(^|/)(?:\.env(?:\..*)?|\.npmrc|\.netrc|\.git|id_rsa|id_ed25519|[^/]+\.(?:pem|p12|p8|key))($|/)",
@@ -947,8 +950,11 @@ async def require_pair_login(data: Any) -> None:
     author = data["author"]
     agents = (author, _OTHER[author])
     try:
-        results = await asyncio.gather(*(cli_auth.login_status(agent) for agent in agents))
-    except cli_auth.LoginCheckTimeout as exc:
+        results = await asyncio.wait_for(
+            asyncio.gather(*(cli_auth.login_status(agent) for agent in agents)),
+            timeout=_PAIR_LOGIN_SECONDS,
+        )
+    except (cli_auth.LoginCheckTimeout, asyncio.TimeoutError) as exc:
         raise ReviewError("login_timeout") from exc
     for agent, logged_in in zip(agents, results, strict=True):
         if logged_in is False:
@@ -982,7 +988,11 @@ async def prepare_pair(request: web.Request, slot: Any, data: Any) -> Pair:
     if not ready():
         raise ReviewError("busy")
     try:
-        head, paths = await asyncio.to_thread(_tracked, project)
+        head, paths = await asyncio.wait_for(
+            asyncio.to_thread(_tracked, project), timeout=_PAIR_GIT_SECONDS
+        )
+    except asyncio.TimeoutError as exc:
+        raise ReviewError("project_timeout") from exc
     except OSError as exc:
         raise ReviewError("scope") from exc
     auto = data.get("mode") == _AUTO
@@ -1150,6 +1160,8 @@ async def api_review(request: web.Request) -> web.Response:
         scope = await _check(request, slot, data)
         if desk.task or slot.running:
             raise ReviewError("busy")
+        desk.notice = ""
+        desk.writer_failed = False
         desk.clock = None
         desk.binding = None
         desk.checkpoint = None

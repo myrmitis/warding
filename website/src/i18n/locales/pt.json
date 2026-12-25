@@ -13245,6 +13245,7 @@
     "needsPreview": "A revisão ou o escopo mudou. Selecione os arquivos em Segunda opinião.",
     "open": "Ver revisão",
     "pair": "Trabalhar em dupla",
+    "projectTimeout": "A verificação do projeto demorou demais. Nada foi enviado. Tente novamente.",
     "projects": "Projetos",
     "ready": "Revisão pronta",
     "retryReview": "Repetir apenas a revisão",

@@ -45,6 +45,7 @@
     "studio.elapsedTime": "Total active time; expand for a per-stage breakdown.",
     "studio.approvalLeft": "Countdown to an open approval expiring, time is m:ss.",
     "studio.loginTimeout": "The original task was not dispatched because the local sign-in check timed out.",
+    "studio.projectTimeout": "The initial Git check timed out before either agent received the task.",
     "studio.reviewTimeout": "The writer finished, but the sign-in check for a review-only retry timed out.",
     "studio.signInFirst": "Preflight refusal before any work, login is a literal terminal command.",
     "studio.reviewSignIn": "Sign in to retry only the review of a completed draft.",

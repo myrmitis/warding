@@ -13077,6 +13077,7 @@
     "needsPreview": "Version oder Umfang geändert. Wähle die Dateien unter Zweitmeinung aus.",
     "open": "Prüfung öffnen",
     "pair": "Im Duo arbeiten",
+    "projectTimeout": "Zeitüberschreitung bei der Projektprüfung. Nichts gesendet. Versuche es erneut.",
     "projects": "Projekte",
     "ready": "Prüfung bereit",
     "retryReview": "Nur Review wiederholen",

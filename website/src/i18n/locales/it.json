@@ -13245,6 +13245,7 @@
     "needsPreview": "Revisione o ambito cambiato. Seleziona i file in Secondo parere.",
     "open": "Vedi revisione",
     "pair": "Lavora in coppia",
+    "projectTimeout": "Tempo scaduto per la verifica del progetto. Non è stato inviato nulla. Riprova.",
     "projects": "Progetti",
     "ready": "Revisione pronta",
     "retryReview": "Riprova solo la revisione",

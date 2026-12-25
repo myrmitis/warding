@@ -5420,6 +5420,7 @@
     "needsPreview": "The revision or scope changed. Select files in Second opinion to review manually.",
     "open": "See review",
     "pair": "Pair this turn",
+    "projectTimeout": "Project check timed out. Nothing was sent. Try again.",
     "projects": "Projects",
     "ready": "Review ready",
     "retryReview": "Retry review only",

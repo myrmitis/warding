@@ -13246,6 +13246,7 @@
     "needsPreview": "Cambió la revisión o su alcance. Elige archivos en Segunda opinión.",
     "open": "Ver revisión",
     "pair": "Trabajar en pareja",
+    "projectTimeout": "Se agotó el tiempo para comprobar el proyecto. No se envió nada. Vuelve a intentarlo.",
     "projects": "Proyectos",
     "ready": "Revisión lista",
     "retryReview": "Reintentar solo la revisión",

@@ -4256,7 +4256,8 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
     setTimeout(() => scrollBottom(), SCROLL_AFTER_RENDER_MS)
     if (slot) dispatch(startLocalTurn(slot))
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 10_000)
+    // A pair can spend 8s checking accounts and 6s validating Git before its receipt.
+    const timeout = setTimeout(() => controller.abort(), pair ? 20_000 : 10_000)
     /**
      * Put the composer back the way it was before this send.
      *
@@ -4337,11 +4338,12 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
         if (pair && body.error === 'review_unavailable') {
           if (activeSlotRef.current === pair.slot) {
             const login = typeof body.login === 'string' ? body.login : ''
-            const timedOut = body.reason === 'login_timeout'
-            if ((login || timedOut) && !pair.mode) setPairFor(JSON.stringify([slot, pair.project, pair.author]))
-            setPairRefusal(timedOut ? i18nT('studio.loginTimeout') : login
+            const timeoutMessage = body.reason === 'login_timeout' ? i18nT('studio.loginTimeout')
+              : body.reason === 'project_timeout' ? i18nT('studio.projectTimeout') : ''
+            if ((login || timeoutMessage) && !pair.mode) setPairFor(JSON.stringify([slot, pair.project, pair.author]))
+            setPairRefusal(timeoutMessage || (login
               ? i18nT('studio.signInFirst', { login })
-              : body.reason === 'busy' ? i18nT('reviewDesk.busy') : i18nT('studio.clean'))
+              : body.reason === 'busy' ? i18nT('reviewDesk.busy') : i18nT('studio.clean')))
           }
           restoreComposerAfterFailedSend()
           return

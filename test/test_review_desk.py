@@ -185,12 +185,14 @@ async def test_cancel_and_no_second_dispatch(fixture):
     f.reviewer.block = True
     async with TestClient(TestServer(f.app)) as client:
         data = await review_request(client, f)
+        review._desk(f.slot).notice = "auth_claude"
         running = asyncio.ensure_future(client.post(URL, json=data))
         await asyncio.wait_for(f.reviewer.started.wait(), 5)
         assert f.slot._review_desk.status(f.slot.project, "codex") == "running"
         assert (await client.post(URL, json=data)).status == 409
         assert (await client.post(URL, json={"action": "stop"})).status == 200
         assert (await (await running).json())["reason"] == "stopped"
+        assert not f.slot._review_desk.status(f.slot.project, "codex")
         assert len(f.reviewer.prompts) == 1
         f.reviewer.shutdown.assert_awaited_once()
 
@@ -597,6 +599,7 @@ async def test_pair_refusals_never_dispatch_or_queue(paired, monkeypatch, tmp_pa
     f = paired
     url = "/api/chat?ws=1"
     body = {"slot": "alpha", "message": "Task", "pair": f.data}
+    before = list(f.slot.messages)
     # Never consult a developer's accounts during a refusal test.
     auth = review.cli_auth
     monkeypatch.setattr(auth.shutil, "which", lambda name: "/test/" + name)
@@ -649,6 +652,20 @@ async def test_pair_refusals_never_dispatch_or_queue(paired, monkeypatch, tmp_pa
         signed_out.stdout = "unsupported"
         assert await auth.login_status("claude") is None
         signed_out.stdout = '{"loggedIn":true}'
+        with monkeypatch.context() as slow:
+            slow.setattr(review, "_PAIR_GIT_SECONDS", 0)
+            refused = await client.post(url, json=body)
+            assert refused.status == 409 and (await refused.json())["reason"] == "project_timeout"
+        with monkeypatch.context() as slow:
+            slow.setattr(review, "_PAIR_LOGIN_SECONDS", 0.02)
+
+            async def stalled(agent):
+                await asyncio.Event().wait()
+
+            slow.setattr(auth, "login_status", stalled)
+            refused = await client.post(url, json=body)
+            assert refused.status == 409 and (await refused.json())["reason"] == "login_timeout"
+        assert not f.slot.running and f.slot.messages == before
         for extra in (
             {"steer": True},
             {"review_fix": {}},
