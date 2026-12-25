@@ -177,6 +177,76 @@ class Desk:
         return {"history": self.history, "running": self.task is not None}
 
 
+_WRITING_GUIDANCE = (
+    "Respect user and project instructions. For bounded edits, "
+    "batch one scoped read of small targets, adjacent helpers, type definitions, "
+    "aliases, fixtures and config, then use one native patch including tests. "
+    "Favor the smallest readable change: reuse existing paths and literals; "
+    "avoid extra layers, repeated setup or narration. Account for library costs. "
+    "Trace malformed inputs through helpers. Validate untrusted values once "
+    "before use, including null rows and nested items. Project only public fields "
+    "of valid runtime types. Check missing numbers and keep totals finite, including "
+    "intermediate subtotals: finite operands can overflow through rounding. "
+    "Preserve valid data, precision and errors. Test each likely "
+    "regression with distinct values and precise assertions. Include empty "
+    "inputs, boundaries and required side effects or lack of mutation. "
+    "Never cut coverage. Self-check applied hunks; inspect or fix as needed. "
+)
+
+_WRITE_REQUEST = re.compile(
+    r"(?:(?:can|could|would) you\s+)?(?:please\s+)?"
+    r"(?:implement|build|add|fix|create|optimize|refactor|change|edit|modify|replace|update)\b",
+    re.IGNORECASE,
+)
+
+
+def writing_context(desk: Desk | None, request: str, *, project_turn: bool) -> str | None:
+    if desk is not None and desk.pairing:
+        local_check = (
+            "Warding checks the final tracked patch with git diff --check; don't repeat "
+            "it, fetch stats or reread unchanged files to summarize unless asked. "
+            if desk.warm is not None
+            else ""
+        )
+        return (
+            "[System: Warding paired turn: You write; Warding handles independent review "
+            f"when needed. {_WRITING_GUIDANCE}"
+            "No delegation, branch changes or commits unless requested or required. "
+            f"{local_check}"
+            "Run all relevant checks and tests unless instructed otherwise. Report "
+            "results and gaps briefly; never claim unrun tests.]"
+        )
+    if not project_turn:
+        return None
+    instruction = request.lstrip()
+    if instruction.startswith("[KNOWLEDGE CONTEXT — injected by user from knowledge library]\n\n"):
+        _, end, instruction = instruction.partition("\n[END KNOWLEDGE CONTEXT]\n\n")
+        if not end or "[END KNOWLEDGE CONTEXT]" in instruction:
+            return None
+    prefix = "![image]("
+    if instruction.startswith(prefix):
+        images, separator, instruction = instruction.partition("\n\n")
+        if not separator:
+            return None
+        for line in images.split("\n"):
+            if not line.startswith(prefix) or not line.endswith(")"):
+                return None
+            path = line[len(prefix) : -1]
+            if len(path) > 2 and path.startswith("<") and path.endswith(">"):
+                continue
+            if (
+                not path
+                or not path.isascii()
+                or not all(c.isalnum() or c in "_/.@:~-" for c in path)
+            ):
+                return None
+    if _WRITE_REQUEST.match(instruction.lstrip()) and not _READ_ONLY.search(instruction):
+        return (
+            f"[System: Warding project edit: Only edit if requested. {_WRITING_GUIDANCE.rstrip()}]"
+        )
+    return None
+
+
 def _clean(value: str) -> str:
     value, _ = redact_credentials(value)
     value, _ = redact_exfiltration_urls(value)
@@ -393,8 +463,12 @@ def _prompt(scope: dict) -> str:
         "hypothetical consumers. A field passed to a helper is NOT a leak or corruption "
         "unless output or a broken contract is shown. Never report an issue whose own "
         "detail concludes there is no failure. No style notes or claims of running tests. "
-        "Check external types, data exposure, throws, missing numbers, overflow, valid "
-        "output and hidden superlinear work. Type hints are not guards. "
+        "Where relevant and supported by the diff or explicit goal, check external types, "
+        "throws, output validity and hidden superlinear work. Trace nested data, including "
+        "unexpected keys and non-scalar values, to actual public outputs before claiming "
+        "disclosure. Under the same relevance and evidence limits, try an incomplete "
+        "numeric record between valid ones and finite operands whose result overflows. "
+        "Type hints are not guards. "
         "Mandatory final check: try a null member in EACH external collection. Trace it "
         "through every callback including named ones. Destructuring parameters throw "
         "before body guards. A new callback that throws on such input is itself a defect "

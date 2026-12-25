@@ -68,12 +68,24 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
             ? readFileSync(trace, 'utf8').split(/\r?\n/).filter(Boolean)
             : []
           const soloOffset = events().length
-          await composer.fill('Read the draft fixture [[SOLO_ORDER]]')
+          await composer.fill('![image](/fixture.png)\n\nFix the draft fixture, no edits [[SOLO_ORDER]]')
           await composer.press('Enter')
           await expect(page.getByText('pong from the fake ACP backend').first()).toBeVisible({
             timeout: 20000,
           })
           await expect.poll(() => events().slice(soloOffset)).toEqual(['solo-context'])
+          await composer.fill([
+            '[KNOWLEDGE CONTEXT — injected by user from knowledge library]',
+            '## Notes\nRead-only analysis, no edits.',
+            '[END KNOWLEDGE CONTEXT]',
+            '![image](</draft fixture.png>)',
+            'Fix the draft fixture [[EDIT_ORDER]]',
+          ].join('\n\n'))
+          await composer.press('Enter')
+          await expect.poll(() => events().slice(soloOffset)).toEqual([
+            'solo-context',
+            'project-edit-context',
+          ])
           const trigger = page.getByRole('button', { name: 'Second opinion' })
           await expect(trigger).toBeVisible({ timeout: 15000 })
           await trigger.locator('..').getByRole('button', { name: 'More options', exact: true }).click()

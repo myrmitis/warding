@@ -497,6 +497,9 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
     # agent itself decides whether to operate a browser or read with web_fetch
     # (the system prompt and the warding-commands / web-browse skills tell it
     # how), so the backend injects nothing here.
+    first_project_turn = bool(slot.project) and not any(
+        row.get("role") == "user" for row in slot.messages
+    )
     slot.append("user", message, "msg msg-u", meta=_redact_meta(user_meta) if user_meta else None)
     if paired is not None:
         pair_marker = slot.messages[-1]
@@ -645,9 +648,9 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
     # finish (chat_done). Runs on an isolated background kiro-cli session
     # concurrent with the turn. No-ops once titled / in-flight; the instant
     # 60-char provisional stays as the fallback if the LLM SKIPs or errors.
-    # For a pair, keep the instant title and let the normal turn-end hook refine it.
+    # Pairs and first project turns keep the instant title until turn end.
     # A second cold harness for the title competes with the writer at startup.
-    if paired is None and not slot._titled and not slot._title_in_flight:
+    if paired is None and not first_project_turn and not slot._titled and not slot._title_in_flight:
         _tt = asyncio.create_task(_maybe_auto_title(state, slot))
         state._background_tasks.add(_tt)
         _tt.add_done_callback(state._background_tasks.discard)
@@ -4250,7 +4253,7 @@ async def api_chat_slot_model(request: web.Request) -> web.Response:
             # A model pick can invalidate a project warmup before it registers.
             # Only re-arm a fresh idle chat, never a resume or a turn in flight.
             if not slot.running and not slot.messages:
-                schedule_eager_spawn(state, slot)
+                schedule_eager_spawn(state, slot, model_pick=True)
         state.push_slots_update()
         return web.json_response({"ok": True, "model": model_name})
 
