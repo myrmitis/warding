@@ -4657,6 +4657,11 @@ class _ChatSlot:
                 if self._review_desk is not None
                 else ""
             ),
+            "review_handoff": (
+                self._review_desk.handoff(self.project, self._harness_backend)
+                if self._review_desk is not None
+                else None
+            ),
             "pending_approval_info": pending_approval_info,
             "last_activity_ts": last_activity_ts,
             "waiting_for_input": waiting_for_input,

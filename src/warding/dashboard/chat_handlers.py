@@ -337,11 +337,14 @@ async def api_chat(request: web.Request) -> web.StreamResponse:
 
     paired = None
     if "pair" in body:
-        from warding.dashboard.review import ReviewError, failure, prepare_pair
+        from warding.dashboard.review import ReviewError, failure, prepare_pair, require_pair_login
 
         if user_meta and user_meta.get("origin") == "widget":
             return failure("unavailable")
+        if not request_is_dashboard_person(request):
+            return failure("unavailable")
         try:
+            await require_pair_login(body["pair"])
             paired = await prepare_pair(request, slot, body["pair"])
         except ReviewError as exc:
             return failure(str(exc))
