@@ -19,7 +19,9 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
         const setAgent = (value: string) =>
           request.patch('/api/config/warding', { data: { path: 'agent.acp_backend', value } })
         const trace = process.env.WARDING_E2E_REVIEW_EVENTS!
-        const signedOut = trace + '.logout-' + (author === 'claude' ? 'codex' : 'claude')
+        const reviewer = author === 'claude' ? 'codex' : 'claude'
+        const signedOut = trace + '.logout-' + reviewer
+        const retryTimeout = trace + '.timeout-' + reviewer
         const offline = trace + '.offline'
         const timedOut = trace + '.timeout-' + author
         const prior = (await (await request.get('/api/routing/harnesses')).json()).chat.configured
@@ -170,6 +172,11 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           await clock.locator('summary').click()
           await expect(clock.locator('dl')).toContainText('Review')
           const beforeRetry = events().length
+          writeFileSync(retryTimeout, '')
+          await retry.click()
+          await expect(page.getByText(/Your draft is still in the project/)).toBeVisible()
+          expect(events()).toHaveLength(beforeRetry)
+          rmSync(retryTimeout)
           rmSync(offline)
           await retry.click()
           await expect(page.getByRole('button', { name: 'See review' })).toBeVisible({ timeout: 30000 })
@@ -258,6 +265,7 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           rmSync(offline, { force: true })
           rmSync(signedOut, { force: true })
           rmSync(timedOut, { force: true })
+          rmSync(retryTimeout, { force: true })
           await request.delete(path)
           await setAgent(prior ?? 'auto')
           rmSync(root, { recursive: true, force: true })

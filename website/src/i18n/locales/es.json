@@ -13252,6 +13252,7 @@
     "reviewFailed": "La revisión falló. Tus cambios siguen en el proyecto.",
     "reviewSignIn": "Revisión en pausa. Ejecuta {{login}} en la terminal y vuelve a intentar la revisión.",
     "reviewTime": "Revisión",
+    "reviewTimeout": "Se agotó el tiempo para comprobar el inicio de sesión. Tus cambios siguen en el proyecto.",
     "reviewing": "Revisando…",
     "risk": "Revisión por una operación sensible.",
     "rule": "En este proyecto, {{agent}} puede recibir cambios amplios o de riesgo en archivos rastreados. Puede haber cargos.",

@@ -195,7 +195,7 @@ export function PairBar({ slot, project, author, status, timing, busy, enabled, 
     : result?.reason === 'breadth' ? t('studio.breadth')
     : result?.reason === 'size' ? t('studio.size') : null
   const blocked = login ? t('studio.reviewSignIn', { login })
-    : status === 'login_timeout' ? t('studio.loginTimeout')
+    : status === 'login_timeout' ? t('studio.reviewTimeout')
     : status === 'stopped' ? t('reviewDesk.stopped')
     : timing?.writer_failed ? t('studio.writerFailed')
     : status === 'small' ? t('studio.small')

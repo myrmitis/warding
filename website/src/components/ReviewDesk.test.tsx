@@ -205,6 +205,9 @@ describe('Pair this turn', () => {
     fireEvent.click(await screen.findByText('Check active draft'))
     expect(read).toHaveBeenCalledOnce()
     const stopped = { ...approval, phase: null, retry_revision: patch.revision }
+    rerender(view('login_timeout', false, false, stopped))
+    expect(screen.getByText(/Your draft is still in the project/)).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing was sent/)).toBeNull()
     rerender(view('failed', false, false, stopped))
     expect(screen.getByText(/Your changes are still in the project/)).toBeInTheDocument()
     expect(screen.queryByText(/auth login/)).toBeNull()

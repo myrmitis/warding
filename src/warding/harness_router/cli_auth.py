@@ -94,12 +94,6 @@ def _status(harness: str) -> bool | None:
     return None
 
 
-async def login_status(harness: str, *, require_timely: bool = False) -> bool | None:
-    # Third-party ACP adapters and older CLIs may not implement these commands.
-    # An inconclusive result must not be represented as a confirmed logout.
-    try:
-        return await asyncio.to_thread(_status, harness)
-    except LoginCheckTimeout:
-        if require_timely:
-            raise
-        return None
+async def login_status(harness: str) -> bool | None:
+    """Return None for unsupported CLIs; a timed-out check must not imply success."""
+    return await asyncio.to_thread(_status, harness)

@@ -13252,6 +13252,7 @@
     "reviewFailed": "La relecture a échoué. Vos modifications sont toujours dans le projet.",
     "reviewSignIn": "Relecture en pause. Exécutez {{login}} dans le terminal, puis relancez la relecture.",
     "reviewTime": "Relecture",
+    "reviewTimeout": "La vérification de la connexion a expiré. Vos modifications sont toujours dans le projet.",
     "reviewing": "Revue en cours…",
     "risk": "Vérification due à une opération sensible.",
     "rule": "Dans ce projet, {{agent}} peut recevoir les modifications suivies importantes ou risquées. Des frais sont possibles.",

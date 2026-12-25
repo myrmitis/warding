@@ -13083,6 +13083,7 @@
     "reviewFailed": "Review fehlgeschlagen. Deine Änderungen sind noch im Projekt.",
     "reviewSignIn": "Review pausiert. Führe {{login}} im Terminal aus und starte das Review erneut.",
     "reviewTime": "Review",
+    "reviewTimeout": "Zeitüberschreitung bei der Anmeldeprüfung. Deine Änderungen sind noch im Projekt.",
     "reviewing": "Prüft…",
     "risk": "Prüfung wegen einer sensiblen Operation.",
     "rule": "In diesem Projekt kann {{agent}} umfangreiche oder riskante Änderungen an erfassten Dateien erhalten. Es können Kosten entstehen.",

@@ -5426,6 +5426,7 @@
     "reviewFailed": "Review failed. Your changes are still in the project.",
     "reviewSignIn": "Review paused. Run {{login}} in Terminal, then retry the review.",
     "reviewTime": "Reviewing",
+    "reviewTimeout": "Sign-in check timed out. Your draft is still in the project.",
     "reviewing": "Reviewing…",
     "risk": "Reviewed because the change touches a sensitive operation.",
     "rule": "For this project, {{agent}} may receive tracked edits after risky or broad changes. Provider fees may apply.",

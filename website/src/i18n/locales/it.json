@@ -13251,6 +13251,7 @@
     "reviewFailed": "Revisione non riuscita. Le modifiche sono ancora nel progetto.",
     "reviewSignIn": "Revisione in pausa. Esegui {{login}} nel terminale e riprova la revisione.",
     "reviewTime": "Revisione",
+    "reviewTimeout": "Tempo scaduto per la verifica dell’accesso. Le modifiche sono ancora nel progetto.",
     "reviewing": "Revisione…",
     "risk": "Revisione per un’operazione sensibile.",
     "rule": "In questo progetto, {{agent}} può ricevere modifiche tracciate estese o rischiose. Potrebbero esserci costi.",

@@ -12,9 +12,9 @@ from warding.kiro_prerequisite import FAKE_ACP_TEST_MODE_ENV
 from warding.testing import fake_acp_backend
 
 
-def _signed_in(harness: str, *, require_timely: bool = False) -> bool:
+def _signed_in(harness: str) -> bool:
     home = Path(os.environ["WARDING_HOME"])
-    if require_timely and (home / f"review-events.timeout-{harness}").exists():
+    if (home / f"review-events.timeout-{harness}").exists():
         raise cli_auth.LoginCheckTimeout
     return not (home / f"review-events.logout-{harness}").exists()
 

@@ -12,8 +12,7 @@ from typing import Any
 
 from aiohttp import web
 
-from warding.harness_router import cli_auth
-from warding.harness_router.connect import STATUS_CONNECTED, STATUS_NEEDS_LOGIN
+from warding.harness_router.connect import STATUS_CONNECTED, login_blocker
 from warding.harness_router.lanes import (
     LANE_ID_PATTERN,
     RoutingConfigError,
@@ -114,13 +113,13 @@ async def api_harnesses(request: web.Request) -> web.Response:
         for row in payload.get("harnesses", [])
         if row.get("probe", {}).get("status") == STATUS_CONNECTED
     }
-    states = await asyncio.gather(*(cli_auth.login_status(name) for name in connected))
-    for name, signed_in in zip(connected, states, strict=True):
-        if signed_in is False:
-            connected[name]["probe"].update(status=STATUS_NEEDS_LOGIN, detail="")
+    blockers = await asyncio.gather(*(login_blocker(name) for name in connected))
+    for name, blocker in zip(connected, blockers, strict=True):
+        if blocker:
+            connected[name]["probe"].update(status=blocker, detail="")
             for choice in (payload.get("chat") or {}).get("choices", []):
                 if choice.get("id") == name:
-                    choice["status"] = STATUS_NEEDS_LOGIN
+                    choice["status"] = blocker
     return web.json_response(payload)
 
 

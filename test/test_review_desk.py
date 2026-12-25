@@ -13,6 +13,8 @@ from aiohttp.test_utils import TestClient, TestServer
 from warding.acp.types import AcpEvent
 from warding.dashboard import review
 from warding.dashboard.chat_handlers import api_chat
+from warding.harness_router import api as routing_api
+from warding.harness_router import connect
 
 PATCH = """diff --git a/src/drafts.ts b/src/drafts.ts
 --- a/src/drafts.ts
@@ -350,7 +352,7 @@ async def test_pair_no_unsafe_fallback(paired, case, monkeypatch):
             monkeypatch.setattr(review.cli_auth, "login_status", login)
             denied = await client.post(URL, json=retry)
             assert (await denied.json())["reason"] == "auth_claude"
-            login.assert_awaited_once_with("claude", require_timely=True)
+            login.assert_awaited_once_with("claude")
             assert not f.reviewer.prompts
             login.return_value = True
             assert (await client.post(URL, json=retry)).status == 409
@@ -628,7 +630,19 @@ async def test_pair_refusals_never_dispatch_or_queue(paired, monkeypatch, tmp_pa
             raise auth.subprocess.TimeoutExpired("status", 6)
 
         monkeypatch.setattr(auth, "run_limited", timeout)
-        assert await auth.login_status("claude") is None
+        probe = await connect.probe_harness("claude", installed=True)
+        assert probe.status == "timeout"
+        monkeypatch.setattr(
+            routing_api,
+            "_harnesses_payload",
+            lambda: {
+                "harnesses": [{"harness": "claude", "probe": {"status": "connected"}}],
+                "chat": {"choices": [{"id": "claude", "status": "connected"}]},
+            },
+        )
+        view = json.loads((await routing_api.api_harnesses(f.request)).body)
+        assert view["harnesses"][0]["probe"]["status"] == "timeout"
+        assert view["chat"]["choices"][0]["status"] == "timeout"
         refused = await client.post(url, json=body)
         assert refused.status == 409 and (await refused.json())["reason"] == "login_timeout"
         monkeypatch.setattr(auth, "run_limited", status)

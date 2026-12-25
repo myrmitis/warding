@@ -947,9 +947,7 @@ async def require_pair_login(data: Any) -> None:
     author = data["author"]
     agents = (author, _OTHER[author])
     try:
-        results = await asyncio.gather(
-            *(cli_auth.login_status(agent, require_timely=True) for agent in agents)
-        )
+        results = await asyncio.gather(*(cli_auth.login_status(agent) for agent in agents))
     except cli_auth.LoginCheckTimeout as exc:
         raise ReviewError("login_timeout") from exc
     for agent, logged_in in zip(agents, results, strict=True):
@@ -1022,7 +1020,7 @@ async def _retry_review(
         return scope
 
     assert desk.clock is not None
-    if await cli_auth.login_status(reviewer, require_timely=True) is False:
+    if await cli_auth.login_status(reviewer) is False:
         raise ReviewError(f"auth_{reviewer}")
     warning = await asyncio.to_thread(_diff_check, checkpoint.project, list(checkpoint.paths))
     # Git may have changed while the warning was being collected.
