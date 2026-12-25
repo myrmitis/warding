@@ -8,6 +8,7 @@ caught, and a spelling that names something else adds no local candidate.
 from __future__ import annotations
 
 import ntpath
+import sys
 from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 
@@ -25,6 +26,18 @@ DATA_HOME = r"D:\isolated\warding"
 # from HOME so that no line spells a forward-slash home path as a literal.
 HOME_SLASH = HOME.replace("\\", "/")
 HOME_TAIL_SLASH = HOME_SLASH[2:]
+
+
+def _host_reads_as_local(alias):
+    """An alias that a Windows host's own ``abspath`` rewrites to a local path.
+
+    It anchors a rooted or relative spelling on the current drive, and collapses a
+    doubled separator before the loopback fold. Either adds only a deny candidate.
+    """
+    return pytest.param(
+        alias,
+        marks=pytest.mark.skipif(sys.platform == "win32", reason="Windows abspath rewrites it"),
+    )
 
 
 @pytest.fixture
@@ -154,10 +167,10 @@ def test_a_spelling_of_an_unprotected_path_stays_unprotected(windows_path_matchi
         "\\\\localhost\\\u00e9$\\Users\\fixture\\.ssh\\id_rsa",
         r"\\localhost\C$extra\Users\fixture\.ssh\id_rsa",
         r"\\localhost\C$.\Users\fixture\.ssh\id_rsa",
-        r"\localhost\C$\Users\fixture\.ssh\id_rsa",
-        r"localhost\C$\Users\fixture\.ssh\id_rsa",
+        _host_reads_as_local(r"\localhost\C$\Users\fixture\.ssh\id_rsa"),
+        _host_reads_as_local(r"localhost\C$\Users\fixture\.ssh\id_rsa"),
         r"\\\localhost\C$\Users\fixture\.ssh\id_rsa",
-        r"\\localhost\\C$\Users\fixture\.ssh\id_rsa",
+        _host_reads_as_local(r"\\localhost\\C$\Users\fixture\.ssh\id_rsa"),
         r"\\.\localhost\C$\Users\fixture\.ssh\id_rsa",
         r"\\?\Volume{fixture}\Users\fixture\.ssh\id_rsa",
         r"\\?\UNC\remote\C$\Users\fixture\.ssh\id_rsa",
@@ -230,6 +243,8 @@ def test_a_deny_follows_the_filesystem_case_rule(monkeypatch, tmp_path, insensit
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setattr(path_forms, "CASE_INSENSITIVE_HOST", insensitive)
     item = str(tmp_path / ".ssh" / "id_rsa")
+    # On Windows the item is a drive path, which always folds case.
+    denied = denied or sys.platform == "win32"
     assert (_deny("~/.SSH/**").permits(item).permitted is False) is denied
     assert _deny("~/.ssh/**").permits(item).permitted is False
 

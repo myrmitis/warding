@@ -468,7 +468,8 @@ class TestRunScriptHook:
         assert result.exit_code == 0, result.stderr
         assert f"HOME_SEEN={home.resolve()}" in result.stdout
 
-        monkeypatch.setenv("WARDING_HOME", "/usr")
+        # A root is refused on every OS; "/usr" is refused only on POSIX.
+        monkeypatch.setenv("WARDING_HOME", tmp_path.anchor)
         result = await run_script_hook(hook, "test-context")
         assert result.exit_code == 0, result.stderr
         assert "HOME_SEEN=absent" in result.stdout
