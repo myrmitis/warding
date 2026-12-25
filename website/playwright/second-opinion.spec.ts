@@ -18,6 +18,9 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
         const path = '/api/chat/slots/' + slot
         const setAgent = (value: string) =>
           request.patch('/api/config/warding', { data: { path: 'agent.acp_backend', value } })
+        const trace = process.env.WARDING_E2E_REVIEW_EVENTS!
+        const signedOut = trace + '.logout-' + (author === 'claude' ? 'codex' : 'claude')
+        const offline = trace + '.offline'
         const prior = (await (await request.get('/api/routing/harnesses')).json()).chat.configured
         try {
           const git = (...args: string[]) =>
@@ -58,7 +61,6 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           await page.goto('/chat?slot=' + slot)
           expect((await (await projectReady).json()).repo).toBe(true)
           const composer = page.getByPlaceholder(/message/i)
-          const trace = process.env.WARDING_E2E_REVIEW_EVENTS!
           const events = () => existsSync(trace)
             ? readFileSync(trace, 'utf8').split(/\r?\n/).filter(Boolean)
             : []
@@ -136,12 +138,34 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           await expect(composer).toHaveValue('Check the outgoing draft [[SLOW]]')
           writeFileSync(source, cleanDraft)
           await pair.click()
+          writeFileSync(signedOut, '')
+          const blocked = receipt()
+          await composer.press('Enter')
+          expect((await blocked).status()).toBe(409)
+          const login = author === 'claude' ? 'codex login' : 'claude auth login'
+          await expect(page.getByRole('alert').filter({ hasText: login })).toBeVisible()
+          await expect(composer).toHaveValue('Check the outgoing draft [[SLOW]]')
+          await expect(pair).toHaveAttribute('aria-pressed', 'true')
+          rmSync(signedOut)
+          writeFileSync(offline, '')
           const accepted = receipt()
           await composer.press('Enter')
           expect((await accepted).ok()).toBeTruthy()
           writeFileSync(source, 'drafts.set(next.id, text) // [[REVIEW_DESK]]  \n')
           await expect(page.getByText('Check the outgoing draft [[SLOW]]', { exact: true })).toHaveCount(1)
+          const retry = page.getByRole('button', { name: 'Retry review only' })
+          await expect(retry).toBeVisible({ timeout: 30000 })
+          expect(events().at(-1)).toBe('review-offline')
+          await page.reload()
+          const clock = page.locator('.handoff-time')
+          await clock.locator('summary').click()
+          await expect(clock.locator('dl')).toContainText('Review')
+          const beforeRetry = events().length
+          rmSync(offline)
+          await retry.click()
           await expect(page.getByRole('button', { name: 'See review' })).toBeVisible({ timeout: 30000 })
+          expect(events().slice(beforeRetry)).toEqual(['session/new', 'session/prompt', 'grounded-review'])
+          await expect(page.getByText('Check the outgoing draft [[SLOW]]', { exact: true })).toHaveCount(1)
           await expect(page.getByRole('button', { name: 'Draft goes to the wrong chat', exact: true })).toBeVisible()
           await page.reload()
           await page.getByRole('button', { name: 'See review' }).click()
@@ -170,6 +194,19 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           }
           await autoTurn('Use the active draft', 'editor.clear(active.id)\n')
           await expect(page.locator('.pair-bar')).toContainText('Stayed solo', { timeout: 30000 })
+          writeFileSync(offline, '')
+          await autoTurn('Edit draft permissions', 'drafts.set(next.id, text) // permissions [[REVIEW_DESK]]\n')
+          await expect(retry).toBeVisible({ timeout: 30000 })
+          rmSync(offline)
+          writeFileSync(source, 'editor.clear(changed.id)\n')
+          const changed = page.waitForResponse(r =>
+            r.url().endsWith(path + '/review') && r.request().postDataJSON()?.action === 'retry',
+          )
+          const priorEvents = events()
+          await retry.click()
+          expect((await (await changed).json()).reason).toBe('changed')
+          await expect(retry).toBeHidden()
+          expect(events()).toEqual(priorEvents)
           const offset = events().length
           const reviewEvents = () => events().slice(offset)
           await autoTurn(
@@ -178,6 +215,8 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           )
           // The first tool call must start the empty transport before any write approval.
           await expect.poll(reviewEvents, { timeout: 15000 }).toEqual(['paired-context', 'session/new'])
+          await expect(clock.locator('summary')).toContainText(/Approve within [0-9]+:[0-9]+/)
+          await expect(page.locator('.pair-phase')).toHaveText('Awaiting approval')
           await page.getByRole('button', { name: 'Allow once', exact: true }).click()
           // The fake writer streams after approval. The final patch, not the draft
           // that qualified for warm-up, is the only one the fake reviewer can answer.
@@ -207,6 +246,8 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           await expect(page.getByText('Summarize the change', { exact: true })).toHaveCount(1)
           await expect(page.getByRole('button', { name: 'See review' })).toBeVisible()
         } finally {
+          rmSync(offline, { force: true })
+          rmSync(signedOut, { force: true })
           await request.delete(path)
           await setAgent(prior ?? 'auto')
           rmSync(root, { recursive: true, force: true })

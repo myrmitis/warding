@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
+import { type HandoffReading, readHandoffClock } from '../lib/handoffClock'
 import ReviewDesk, { PairBar } from './ReviewDesk'
 
 vi.mock('../hooks/useChatHarness', () => ({
@@ -170,9 +171,9 @@ describe('Pair this turn', () => {
       running: false,
       history: [{ ...patch, findings: [{ ...note, title: 'Check active draft' }] }],
     })
-    const view = (status = '', enabled = false, busy = false) => (
+    const view = (status = '', enabled = false, busy = false, timing?: HandoffReading) => (
       <QueryClientProvider client={qc}>
-        <PairBar slot="alpha" project="/project" author="codex" status={status}
+        <PairBar slot="alpha" project="/project" author="codex" status={status} timing={timing}
           enabled={enabled} toggle={toggle} read={read} busy={busy} />
       </QueryClientProvider>
     )
@@ -185,6 +186,16 @@ describe('Pair this turn', () => {
     expect(screen.queryByRole('button')).toBeNull()
     rerender(view('writing'))
     expect(screen.getByRole('status')).toHaveTextContent('Writing')
+    const approval: HandoffReading = {
+      phase: 'approval', elapsed_ms: 3661000, durations_ms: { writing: 3600000, approval: 61000 }, approval_ms: 59000,
+    }
+    rerender(view('writing', true, true, approval))
+    expect(screen.getByRole('status')).toHaveTextContent('Awaiting approval')
+    expect(screen.getByText('1:01:01')).toBeInTheDocument()
+    expect(screen.getByText(/Approve within 0:59/)).toBeInTheDocument()
+    const later = readHandoffClock(approval, 50, 1050)
+    expect(later.durations_ms).toEqual({ writing: 3600000, approval: 62000 })
+    expect(approval.durations_ms.approval).toBe(61000)
     rerender(view('running'))
     expect(screen.getByRole('status')).toHaveTextContent('Reviewing')
     fireEvent.click(screen.getByRole('button', { name: 'Stop review' }))
@@ -192,8 +203,15 @@ describe('Pair this turn', () => {
     rerender(view('ready'))
     fireEvent.click(await screen.findByText('Check active draft'))
     expect(read).toHaveBeenCalledOnce()
-    rerender(view('failed'))
+    const stopped = { ...approval, phase: null, retry_revision: patch.revision }
+    rerender(view('failed', false, false, stopped))
+    expect(screen.getByText(/Your changes are still in the project/)).toBeInTheDocument()
+    expect(screen.queryByText(/auth login/)).toBeNull()
+    expect(screen.queryByText(/Approve within/)).toBeNull()
+    rerender(view('auth_claude', false, false, stopped))
     expect(screen.getByText(/claude auth login/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry review only' }))
+    await waitFor(() => expect(api.chatReview).toHaveBeenCalledWith('alpha', { action: 'retry', revision: patch.revision }))
     rerender(view('check'))
     expect(screen.getByText(/scope changed/)).toBeInTheDocument()
     rerender(view('unchanged'))

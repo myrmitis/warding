@@ -4336,7 +4336,11 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
         dispatch(setSlotRunning(false))
         if (pair && body.error === 'review_unavailable') {
           if (activeSlotRef.current === pair.slot) {
-            setPairRefusal(body.reason === 'busy' ? i18nT('reviewDesk.busy') : i18nT('studio.clean'))
+            const login = body.reason === 'auth_claude' ? 'claude auth login' : body.reason === 'auth_codex' ? 'codex login' : ''
+            if (login && !pair.mode) setPairFor(JSON.stringify([slot, pair.project, pair.author]))
+            setPairRefusal(login
+              ? i18nT('studio.signInFirst', { login })
+              : body.reason === 'busy' ? i18nT('reviewDesk.busy') : i18nT('studio.clean'))
           }
           restoreComposerAfterFailedSend()
           return
@@ -7432,7 +7436,7 @@ export default function ChatPage({ mode, embedded, embedMode, popout, noUrlSync 
                 <>
                 {pairRefusal && <div role="alert" className="mb-2 text-[13px] text-warn">{pairRefusal}</div>}
                 {activeSlot && currentSlot && pairAuthor && (
-                  <PairBar key={deskKey} slot={activeSlot} author={pairAuthor} project={_slotProject}
+                  <PairBar key={deskKey} timing={currentSlot.review_handoff} slot={activeSlot} author={pairAuthor} project={_slotProject}
                     faster={lowEffortModel && lowEffortModel !== writerModel
                       ? { model: lowEffortModel, pick: switchModel } : undefined}
                     busy={composerBusy || !connected} enabled={pairing} auto={autoReview} choose={chooseReview} status={currentSlot.review_status}

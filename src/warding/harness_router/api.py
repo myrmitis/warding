@@ -12,6 +12,8 @@ from typing import Any
 
 from aiohttp import web
 
+from warding.harness_router import cli_auth
+from warding.harness_router.connect import STATUS_CONNECTED, STATUS_NEEDS_LOGIN
 from warding.harness_router.lanes import (
     LANE_ID_PATTERN,
     RoutingConfigError,
@@ -105,6 +107,20 @@ async def api_harnesses(request: web.Request) -> web.Response:
     set to (``agent.acp_backend``; written through ``PATCH /api/config/warding``).
     """
     payload = await asyncio.to_thread(_harnesses_payload)
+    # Model discovery can succeed even with an expired account. Do not mutate
+    # the persisted catalog or its model pins to display this live correction.
+    connected = {
+        row["harness"]: row
+        for row in payload.get("harnesses", [])
+        if row.get("probe", {}).get("status") == STATUS_CONNECTED
+    }
+    states = await asyncio.gather(*(cli_auth.login_status(name) for name in connected))
+    for name, signed_in in zip(connected, states, strict=True):
+        if signed_in is False:
+            connected[name]["probe"].update(status=STATUS_NEEDS_LOGIN, detail="")
+            for choice in (payload.get("chat") or {}).get("choices", []):
+                if choice.get("id") == name:
+                    choice["status"] = STATUS_NEEDS_LOGIN
     return web.json_response(payload)
 
 

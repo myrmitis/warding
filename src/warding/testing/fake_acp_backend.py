@@ -444,6 +444,10 @@ def _handle(msg: dict[str, Any]) -> None:
             _result(req_id, {"stopReason": "end_turn"})
             return
         if "[[REVIEW_DESK]]" in text and "Review only the supplied patch" in text:
+            if os.path.isfile(os.path.join(os.environ["WARDING_HOME"], "review-events.offline")):
+                _review_event("review-offline")
+                _error(req_id)
+                return
             name = "editor/drafts.ts" if "editor/drafts.ts" in text else "drafts.ts"
             try:
                 patch = json.loads(text.partition("\n")[2])["files"][name]
