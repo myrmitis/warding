@@ -1200,7 +1200,9 @@ and interpreter discovery runs off the asyncio event loop. Timeout,
 cancellation, and gateway shutdown terminate and reap the full child tree using
 `platform_compat`. A private POSIX supervisor remains the process-group leader
 until all group members exit, so a pipe-holding descendant cannot outlive an
-exited command leader or turn a retained PGID into a reuse hazard. The gateway
+exited command leader or turn a retained PGID into a reuse hazard. On macOS the
+supervisor queries its own group through libproc rather than waiting for a
+system-wide process listing. The gateway
 captures the supervisor source before agent sessions begin and
 invokes it from memory with isolated Python; the supervisor wraps the completed
 sandbox launcher as the outermost process, resolving a sandbox or cgroup
