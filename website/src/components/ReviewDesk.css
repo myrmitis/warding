@@ -102,3 +102,33 @@
   .pair-bar .pair-dismiss { justify-content: center; min-width: 34px; }
   .pair-line:has(.pair-phase) .pair-route { display: none; }
 }
+
+.handoff-time {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.handoff-time summary { cursor: pointer; width: fit-content; }
+.handoff-time summary > * { margin-inline-end: 8px; }
+.handoff-time b, .handoff-time dd { color: var(--text-strong); font-weight: 550; }
+.handoff-time dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  padding: 8px 0 3px;
+  margin: 6px 0 0;
+  border-top: 1px solid var(--border);
+}
+.handoff-time dl [data-live] :is(dt, dd) { color: var(--accent); }
+.handoff-time dd { margin: 1px 0 0; }
+.handoff-recovery {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  margin-top: 6px;
+}
+.handoff-recovery p { overflow-wrap: anywhere; margin: 0; }
+.pair-bar .handoff-recovery button { color: var(--accent); font-weight: 600; }
+.pair-bar .handoff-recovery button:hover { text-decoration: underline; }

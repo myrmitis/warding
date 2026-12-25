@@ -1,9 +1,11 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Check, FileCode2, FileSearch, History, LoaderCircle, Undo2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import './ReviewDesk.css'
+import { formatHandoffTime, readHandoffClock } from '../lib/handoffClock'
+import type { HandoffPhase, HandoffReading } from '../types'
 import { useRoutingHarnesses } from '../hooks/useChatHarness'
 import { api, ApiError } from '../api/client'
 import { Btn, Checkbox, Input } from './ui'
@@ -102,6 +104,7 @@ function reason(error: unknown) {
 
 type PairProps = Pick<Props, 'slot' | 'project' | 'author' | 'busy'> & {
   status?: string
+  timing?: HandoffReading | null
   enabled: boolean
   auto?: boolean
   choose?: (auto: boolean) => void
@@ -110,7 +113,50 @@ type PairProps = Pick<Props, 'slot' | 'project' | 'author' | 'busy'> & {
   read: () => void
 }
 
-export function PairBar({ slot, project, author, status, busy, enabled, auto = false, choose, faster, toggle, read }: PairProps) {
+function HandoffTime({ timing }: { timing: HandoffReading }) {
+  const { t } = useTranslation()
+  const [tick, setTick] = useState({ sample: -1, delta: 0 })
+  const { phase, elapsed_ms: sample } = timing
+  useEffect(() => {
+    if (!phase) return
+    const start = performance.now()
+    const timer = window.setInterval(() => {
+      setTick({ sample, delta: performance.now() - start })
+    }, 500)
+    return () => window.clearInterval(timer)
+  }, [phase, sample])
+  const elapsed = phase && tick.sample === sample ? tick.delta : 0
+  const live = readHandoffClock(timing, 0, elapsed)
+  const labels: Record<HandoffPhase, string> = {
+    startup: t('studio.startupTime'),
+    writing: t('studio.writingTime'),
+    approval: t('studio.approvalTime'),
+    checking: t('studio.checkingTime'),
+    review: t('studio.reviewTime'),
+  }
+  const phases = (Object.keys(labels) as HandoffPhase[]).filter(key => live.durations_ms[key] !== undefined || key === phase)
+  return (
+    <details className="handoff-time">
+      <summary>
+        <span>{t('studio.elapsedTime')}</span>
+        <b>{formatHandoffTime(live.elapsed_ms)}</b>
+        {phase === 'approval' && timing.approval_ms != null && (
+          <span className="text-warn">{t('studio.approvalLeft', { time: formatHandoffTime(timing.approval_ms - elapsed) })}</span>
+        )}
+      </summary>
+      <dl>
+        {phases.map(key => (
+          <div key={key} data-live={key === phase || undefined}>
+            <dt>{labels[key]}</dt>
+            <dd>{formatHandoffTime(live.durations_ms[key] ?? 0)}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  )
+}
+
+export function PairBar({ slot, project, author, status, timing, busy, enabled, auto = false, choose, faster, toggle, read }: PairProps) {
   const { t } = useTranslation()
   const hint = useId()
   const client = useQueryClient()
@@ -119,7 +165,13 @@ export function PairBar({ slot, project, author, status, busy, enabled, auto = f
   const reviewer = author === 'claude' ? 'codex' : 'claude'
   const active = status === 'writing' || status === 'running'
   const ready = status === 'ready'
-  const notice = status === 'small' || status === 'failed' || status === 'unchanged' || status === 'check'
+  const revision = timing?.retry_revision
+  const stage = timing?.phase === 'startup' ? t('studio.startupTime')
+    : timing?.phase === 'approval' ? t('studio.approvalTime')
+    : timing?.phase === 'checking' ? t('studio.checkingTime')
+    : status === 'writing' ? t('studio.writing') : t('studio.reviewing')
+  const login = status === 'auth_claude' || status === 'auth_codex' ? timing?.login : ''
+  const notice = Boolean(login) || status === 'login_timeout' || status === 'stopped' || status === 'small' || status === 'failed' || status === 'unchanged' || status === 'check'
   const key = ['review-desk', slot, project, author]
   const review = useQuery<Desk>({
     queryKey: key,
@@ -134,11 +186,20 @@ export function PairBar({ slot, project, author, status, busy, enabled, auto = f
     onSettled: () => { void client.invalidateQueries({ queryKey: key }) },
     retry: false,
   })
+  const retry = useMutation({
+    mutationFn: (revision: string) => api.chatReview(slot, { action: 'retry', revision }),
+    retry: false,
+    onSettled: () => { void client.invalidateQueries({ queryKey: key }) },
+  })
   const rationale = result?.reason === 'risk' ? t('studio.risk')
     : result?.reason === 'breadth' ? t('studio.breadth')
     : result?.reason === 'size' ? t('studio.size') : null
-  const blocked = status === 'small' ? t('studio.small') : status === 'failed'
-    ? t('reviewDesk.unavailable', { agent: name(reviewer), login: reviewer === 'claude' ? 'claude auth login' : 'codex login' })
+  const blocked = login ? t('studio.reviewSignIn', { login })
+    : status === 'login_timeout' ? t('studio.loginTimeout')
+    : status === 'stopped' ? t('reviewDesk.stopped')
+    : timing?.writer_failed ? t('studio.writerFailed')
+    : status === 'small' ? t('studio.small')
+    : status === 'failed' ? t('studio.reviewFailed')
     : status === 'unchanged' ? t('studio.unchanged') : t('studio.needsPreview')
   if (busy && !status) return null
   return (
@@ -147,37 +208,48 @@ export function PairBar({ slot, project, author, status, busy, enabled, auto = f
         {active || ready ? (
           <span className="pair-phase" role="status">
             {ready ? <Check className="lucide-inline" aria-hidden="true" /> : <LoaderCircle className="lucide-inline motion-safe:animate-spin" aria-hidden="true" />}
-            {ready ? t('studio.ready') : status === 'writing' ? t('studio.writing') : t('studio.reviewing')}
+            {ready ? t('studio.ready') : stage}
           </span>
         ) : (
           <div className="review-choice" role="group" aria-label={t('reviewDesk.title')}>
             <Btn type="button" disabled={busy} aria-pressed={!auto && !enabled} onClick={() => choose?.(false)}>{t('studio.solo')}</Btn>
-            <Btn type="button" disabled={busy} aria-pressed={auto && !enabled} aria-describedby={auto && !enabled ? hint : undefined} onClick={() => choose?.(true)}>{t('studio.auto')}</Btn>
-            <Btn type="button" disabled={busy} className="pair-toggle" aria-pressed={enabled} aria-describedby={enabled ? hint : undefined} onClick={toggle}>
+            <Btn type="button" disabled={busy} aria-pressed={auto && !enabled} aria-describedby={!notice && auto && !enabled ? hint : undefined} onClick={() => choose?.(true)}>{t('studio.auto')}</Btn>
+            <Btn type="button" disabled={busy} className="pair-toggle" aria-pressed={enabled} aria-describedby={!notice && enabled ? hint : undefined} onClick={toggle}>
               {t('studio.pair')}
             </Btn>
           </div>
         )}
         <span className="pair-route" aria-hidden="true">
           <span data-live={status === 'writing' || undefined}>{name(author)}</span>
-          {(auto || enabled || active || ready) && <>
+          {(auto || enabled || active || ready || revision) && <>
             <ArrowRight className="lucide-inline" aria-hidden="true"/>
-            <span data-live={status === 'running' || undefined}>{name(reviewer)}</span>
+            <span data-live={(status === 'running' && timing?.phase !== 'checking') || undefined}>{name(reviewer)}</span>
           </>}
         </span>
         {ready && auto && <Btn type="button" disabled={busy} onClick={() => choose?.(false)}>{t('studio.solo')}</Btn>}
         {ready && <Btn type="button" className="pair-read" onClick={read}>{t('studio.open')} <ArrowRight className="lucide-inline" aria-hidden="true" /></Btn>}
         {(active || notice) && <Btn type="button" className="pair-dismiss" disabled={dismiss.isPending} onClick={() => dismiss.mutate()} aria-label={active ? t('reviewDesk.stop') : t('app.dismiss')} title={active ? t('reviewDesk.stop') : t('app.dismiss')}><X className="lucide-inline" aria-hidden="true"/></Btn>}
       </div>
-      {!active && !ready && (enabled || auto) && (
+      {timing && (active || ready || notice) && <HandoffTime timing={timing} />}
+      {!active && !ready && !notice && (enabled || auto) && (
         <p id={hint}>{enabled ? t('studio.handoff', { agent: name(reviewer) }) : t('studio.rule', { agent: name(reviewer) })}</p>
       )}
-      {!busy && !active && !ready && (enabled || auto) && faster && (
+      {!busy && !active && !ready && !notice && (enabled || auto) && faster && (
         <Btn type="button" className="pair-speed" onClick={() => faster.pick(faster.model)}>
           {t('studio.faster', { model: faster.model })}
         </Btn>
       )}
-      {notice && <p role="status">{blocked}</p>}
+      {notice && <div className="handoff-recovery">
+        <p role="status">{blocked}</p>
+        {revision && (
+          <Btn type="button" disabled={busy || retry.isPending}
+            onClick={() => retry.mutate(revision)}>
+            {t('studio.retryReview')}
+          </Btn>
+        )}
+        {retry.isError && reason(retry.error) === 'provider' && <p role="alert">{t('reviewDesk.invalid')}</p>}
+        {retry.isError && reason(retry.error) === 'busy' && <p role="alert">{t('reviewDesk.busy')}</p>}
+      </div>}
       {ready && rationale && <p>{rationale}</p>}
       {result && !result.decision && <Btn type="button" className="pair-summary" onClick={read}>{result.findings[0]?.title || result.summary}</Btn>}
       {dismiss.isError && <p role="alert">{t('reviewDesk.invalid')}</p>}

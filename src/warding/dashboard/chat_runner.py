@@ -6014,6 +6014,21 @@ async def _run_chat(
             )
             return
         async for event in event_stream:
+            if (
+                desk is not None
+                and desk.pairing
+                and desk.clock
+                and desk.clock.phase == "startup"
+                and event.kind
+                in (
+                    EVENT_TEXT_CHUNK,
+                    EVENT_THINKING_CHUNK,
+                    EVENT_TOOL_CALL,
+                    EVENT_PERMISSION_REQUEST,
+                )
+            ):
+                desk.clock.switch("writing")
+                state.push_slots_update()
             # Heartbeat every 5s during long operations
             if time.time() - last_heartbeat > 5:
                 state.broadcast_ws("heartbeat", {"slot": slot.key, "ts": time.time()})
@@ -7328,6 +7343,9 @@ async def _run_chat(
                 _approval_window = min(
                     state.approval_timeout_for(slot), tool_approval_timeout_secs()
                 )
+                if desk is not None and desk.pairing and desk.clock:
+                    desk.clock.switch("approval", timeout=_approval_window)
+                    state.push_slots_update()
                 _unattended_wait = slot.unattended
                 _approval_card: str | None = None
                 try:
@@ -7393,6 +7411,9 @@ async def _run_chat(
                         except Exception:
                             logger.debug("Failed to render approval card", exc_info=True)
                     slot._approval_futures.pop(str(event.request_id), None)
+                    if desk is not None and desk.pairing and desk.clock:
+                        desk.clock.switch("writing")
+                        state.push_slots_update()
                     # Backstop: the future is now gone, so the permission
                     # message MUST NOT be left reading pending — the UI would
                     # keep rendering an approval bar whose every button answers

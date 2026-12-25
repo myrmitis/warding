@@ -18,7 +18,7 @@ from uuid import uuid4
 
 from aiohttp import web
 
-from warding.acp.client import AcpError
+from warding.acp.client import AcpAuthRequired, AcpError
 from warding.acp.types import (
     ACP_BACKEND_CLAUDE,
     ACP_BACKEND_CODEX,
@@ -35,7 +35,10 @@ from warding.dashboard.handlers.files import (
     _repo_declares_filter_driver,
     _run_git_bounded,
 )
+from warding.dashboard.handoff import HandoffClock, ReviewCheckpoint
 from warding.dashboard.origin import request_is_dashboard_person
+from warding.harness_router import cli_auth
+from warding.harness_router.connect import sign_in_facts
 from warding.platform import redact_via_context as redact
 from warding.providers.acp import provider_backend
 from warding.security import (
@@ -120,11 +123,29 @@ class Desk:
     pairing: bool = False
     notice: str = ""
     warm: _Warm | None = None
+    clock: HandoffClock | None = None
+    binding: tuple[str, str] | None = None
+    checkpoint: ReviewCheckpoint | None = None
+    writer_failed: bool = False
+
+    def handoff(self, project: str | None, author: str | None) -> dict | None:
+        if not self.clock or not self.binding:
+            return None
+        if project != self.binding[0] or author not in (None, self.binding[1]):
+            return None
+        return {
+            **self.clock.read(),
+            "writer_failed": self.writer_failed,
+            "login": _login_command(self.notice),
+            "retry_revision": (
+                self.checkpoint.revision if self.checkpoint and not self.task else None
+            ),
+        }
 
     def status(self, project: str | None, author: str | None) -> str:
         if self.task:
             return "writing" if self.pairing else "running"
-        if self.notice:
+        if self.notice and (not self.binding or self.binding == (project, author)):
             return self.notice
         if self.history:
             head = self.history[0]
@@ -134,6 +155,7 @@ class Desk:
 
     def record(self, project: str, scope: dict, opinion: dict, *, reason: str = "") -> None:
         self.notice = ""
+        self.checkpoint = None
         self.history.insert(
             0,
             {
@@ -784,6 +806,10 @@ class Pair:
         desk = _desk(slot)
         desk.pairing = True
         desk.notice = ""
+        desk.binding = (self.project, self.author)
+        desk.clock = HandoffClock()
+        desk.writer_failed = False
+        desk.checkpoint = None
         job = asyncio.create_task(self._review(state, slot, turn, marker, desk))
         desk.task = job
         state._background_tasks.add(job)
@@ -793,6 +819,8 @@ class Pair:
             if desk.task is task:
                 desk.task = None
                 desk.pairing = False
+                if desk.clock:
+                    desk.clock.switch(None)
                 state.push_slots_update()
 
         job.add_done_callback(done)
@@ -828,8 +856,14 @@ class Pair:
             if warm and warm.probe:
                 warm.probe.cancel()
             if not current():
+                if slot.messages and slot.messages[-1].get("role") == "error":
+                    desk.writer_failed = True
+                    desk.notice = "check"
+                    return
                 raise ReviewError("changed")
             desk.pairing = False
+            assert desk.clock is not None
+            desk.clock.switch("checking")
             state.push_slots_update()
             head, paths = await asyncio.to_thread(_tracked, self.project)
             if head != self.head:
@@ -860,8 +894,15 @@ class Pair:
                     desk.notice = "check"
                     return
             else:
+                desk.checkpoint = ReviewCheckpoint(
+                    self.project, self.author, head, scope["revision"], tuple(paths), reason
+                )
+                desk.clock.switch("review")
+                state.push_slots_update()
                 pending = _opinion(scope, warm) if warm and warm.task else _opinion(scope)
                 opinion = await asyncio.wait_for(pending, _TIMEOUT)
+                desk.clock.switch("checking")
+                state.push_slots_update()
                 warning = await check
                 if warning:
                     opinion = {**opinion, "summary": f"{warning}\n{opinion['summary']}"}
@@ -878,9 +919,15 @@ class Pair:
             else:
                 desk.record(self.project, scope, opinion, reason=reason)
         except asyncio.CancelledError:
+            if desk.checkpoint:
+                desk.notice = "stopped"
             raise
         except ReviewError as exc:
             desk.notice = "check" if str(exc) in ("scope", "changed") else "failed"
+            if desk.notice == "check":
+                desk.checkpoint = None
+        except AcpAuthRequired:
+            desk.notice = f"auth_{_OTHER[self.author]}"
         except Exception:
             desk.notice = "failed"
             logger.warning("Paired review did not complete for slot %s", slot.key)
@@ -891,6 +938,23 @@ class Pair:
                 check.cancel()
             if warm:
                 await warm.close()
+
+
+async def require_pair_login(data: Any) -> None:
+    """Never infer login from an adapter's model list."""
+    if not isinstance(data, dict) or data.get("author") not in tuple(_OTHER):
+        raise ReviewError("unavailable")
+    author = data["author"]
+    agents = (author, _OTHER[author])
+    try:
+        results = await asyncio.gather(
+            *(cli_auth.login_status(agent, require_timely=True) for agent in agents)
+        )
+    except cli_auth.LoginCheckTimeout as exc:
+        raise ReviewError("login_timeout") from exc
+    for agent, logged_in in zip(agents, results, strict=True):
+        if logged_in is False:
+            raise ReviewError(f"auth_{agent}")
 
 
 async def prepare_pair(request: web.Request, slot: Any, data: Any) -> Pair:
@@ -929,11 +993,115 @@ async def prepare_pair(request: web.Request, slot: Any, data: Any) -> Pair:
     return Pair(project, data["author"], head, auto, bool(paths))
 
 
+async def _retry_review(
+    request: web.Request, slot: Any, desk: Desk, checkpoint: ReviewCheckpoint
+) -> None:
+    state = request.app["state"]
+    reviewer = _OTHER[checkpoint.author]
+
+    async def validate() -> dict:
+        head, paths = await asyncio.to_thread(_tracked, checkpoint.project)
+        if head != checkpoint.head or tuple(paths) != checkpoint.paths:
+            raise ReviewError("changed")
+        scope = await _check(
+            request,
+            slot,
+            {
+                "project": checkpoint.project,
+                "author": checkpoint.author,
+                "revision": checkpoint.revision,
+                "paths": paths,
+            },
+        )
+        if (
+            slot._review_desk is not desk
+            or desk.checkpoint is not checkpoint
+            or not _pair_idle(state, slot, checkpoint.project)
+        ):
+            raise ReviewError("changed")
+        return scope
+
+    assert desk.clock is not None
+    if await cli_auth.login_status(reviewer, require_timely=True) is False:
+        raise ReviewError(f"auth_{reviewer}")
+    warning = await asyncio.to_thread(_diff_check, checkpoint.project, list(checkpoint.paths))
+    # Git may have changed while the warning was being collected.
+    scope = await validate()
+    desk.clock.switch("review")
+    state.push_slots_update()
+    opinion = await asyncio.wait_for(_opinion(scope), _TIMEOUT)
+    desk.clock.switch("checking")
+    state.push_slots_update()
+    await validate()
+    if warning:
+        opinion = {**opinion, "summary": f"{warning}\n{opinion['summary']}"}
+    desk.record(checkpoint.project, scope, opinion, reason=checkpoint.reason)
+
+
+async def _retry(request: web.Request, slot: Any, desk: Desk, revision: Any) -> web.Response:
+    checkpoint = desk.checkpoint
+    if (
+        not checkpoint
+        or not desk.clock
+        or checkpoint.revision != revision
+        or checkpoint.project != slot.project
+        or checkpoint.author != slot._harness_backend
+    ):
+        raise ReviewError("changed")
+    if desk.task or not _pair_idle(request.app["state"], slot, checkpoint.project):
+        raise ReviewError("busy")
+    desk.clock.switch("checking")
+    desk.notice = ""
+    task = asyncio.create_task(_retry_review(request, slot, desk, checkpoint))
+    desk.task = task
+    try:
+        request.app["state"].push_slots_update()
+        await asyncio.shield(task)
+    except asyncio.CancelledError:
+        if desk.checkpoint is checkpoint:
+            desk.notice = "stopped"
+        if not task.cancelled():
+            # Cancellation of this HTTP request must join its reviewer before
+            # another turn can reuse this desk and its timing state.
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            raise
+        return failure("stopped")
+    except ReviewError as exc:
+        if str(exc).startswith("auth_"):
+            desk.notice = str(exc)
+        elif str(exc) in ("changed", "scope", "unavailable"):
+            desk.notice = "check"
+            desk.checkpoint = None
+        else:
+            desk.notice = "failed"
+    except cli_auth.LoginCheckTimeout:
+        desk.notice = "login_timeout"
+    except AcpAuthRequired:
+        desk.notice = f"auth_{_OTHER[checkpoint.author]}"
+    except Exception:
+        desk.notice = "failed"
+        logger.warning("Review retry did not complete for slot %s", slot.key)
+    finally:
+        desk.task = None
+        desk.clock.switch(None)
+        request.app["state"].push_slots_update()
+    if desk.notice:
+        return failure("changed" if desk.notice == "check" else desk.notice)
+    return web.json_response(desk.read())
+
+
+def _login_command(reason: str) -> str:
+    if reason in ("auth_claude", "auth_codex"):
+        return sign_in_facts(reason.removeprefix("auth_"))["login"]
+    return ""
+
+
 def failure(reason: str) -> web.Response:
-    return web.json_response(
-        {"error": "review_unavailable", "code": "review_unavailable", "reason": reason},
-        status=409,
-    )
+    payload = {"error": "review_unavailable", "code": "review_unavailable", "reason": reason}
+    if login := _login_command(reason):
+        payload["login"] = login
+    return web.json_response(payload, status=409)
 
 
 async def api_review(request: web.Request) -> web.Response:
@@ -951,8 +1119,15 @@ async def api_review(request: web.Request) -> web.Response:
         )
         if action == "read":
             return web.json_response(desk.read())
+        if action == "retry":
+            return await _retry(request, slot, desk, data.get("revision"))
         if action == "dismiss":
+            if desk.task:
+                raise ReviewError("busy")
             desk.notice = ""
+            desk.checkpoint = None
+            desk.clock = None
+            desk.binding = None
             request.app["state"].push_slots_update()
             return web.json_response(desk.read())
         if action == "stop":
@@ -972,6 +1147,9 @@ async def api_review(request: web.Request) -> web.Response:
         scope = await _check(request, slot, data)
         if desk.task or slot.running:
             raise ReviewError("busy")
+        desk.clock = None
+        desk.binding = None
+        desk.checkpoint = None
         task = asyncio.create_task(_opinion(scope))
         desk.task = task
         try:

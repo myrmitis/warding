@@ -33,6 +33,7 @@ from warding.acp.types import (
     ACP_BACKEND_GROK,
     ACP_BACKEND_OPENCODE,
 )
+from warding.harness_router import cli_auth
 from warding.harness_router.lanes import backend_for_harness
 from warding.harness_router.limits import (
     FAILURE_AUTH,
@@ -317,6 +318,8 @@ async def probe_harness(
     """Start *harness* once (initialize + session/new) and report the outcome."""
     if not installed:
         return ProbeResult(harness=harness, status=STATUS_NOT_INSTALLED, checked_at=now())
+    if make_provider is None and await cli_auth.login_status(harness) is False:
+        return ProbeResult(harness=harness, status=STATUS_NEEDS_LOGIN, checked_at=now())
     maker = make_provider or default_provider_maker
     provider = None
     try:
