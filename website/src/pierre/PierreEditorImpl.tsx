@@ -186,6 +186,15 @@ export const PierreEditorImpl = forwardRef<PierreEditorHandle, {
         }
       }}
       onKeyUp={reportCursor}
+      onClick={event => {
+        // An empty line has no text node for the browser to map to a Pierre
+        // selection. Focus its only position, not the search box or gutter.
+        if (file.contents !== '') return
+        const inBuffer = event.nativeEvent.composedPath().some(
+          node => node instanceof HTMLElement && node.isContentEditable,
+        )
+        if (inBuffer) editorRef.current?.focus({ lineNumber: 1, character: 0, preventScroll: true })
+      }}
       onMouseUp={reportCursor}
     >
       <PierreShell>

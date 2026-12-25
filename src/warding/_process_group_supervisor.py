@@ -121,6 +121,36 @@ def _linux_group_members(pgid: int) -> set[int]:
     return members
 
 
+def _darwin_group_members(pgid: int) -> set[int]:
+    """Query just our group: a system-wide ps can wedge after the child exits."""
+    import ctypes
+
+    lib = ctypes.CDLL("/usr/lib/libproc.dylib")
+    capacity = 32
+    while True:
+        pids = (ctypes.c_int * capacity)()
+        count = lib.proc_listpgrppids(pgid, pids, ctypes.sizeof(pids))
+        if count <= 0:
+            raise OSError("cannot enumerate the supervisor process group")
+        if count < capacity:
+            break
+        capacity *= 2
+
+    # PROC_PIDTBSDINFO (3): proc_bsdinfo is 136 bytes; pbi_status is
+    # the second uint32_t. SZOMB (5) has no open resources left to hold.
+    info = (ctypes.c_uint32 * 34)()
+    members = set()
+    for pid in pids[:count]:
+        if pid <= 0:
+            continue
+        size = lib.proc_pidinfo(pid, 3, 0, info, ctypes.sizeof(info))
+        if size != ctypes.sizeof(info) or info[1] != 5:
+            # An unreadable or just-exited member keeps the anchor until a
+            # later complete enumeration no longer lists it.
+            members.add(pid)
+    return members
+
+
 def _ps_group_members(pgid: int) -> set[int]:
     read_fd, write_fd = os.pipe()
     ps_pid = os.fork()
@@ -153,6 +183,8 @@ def _ps_group_members(pgid: int) -> set[int]:
 def _group_members(pgid: int) -> set[int]:
     if sys.platform.startswith("linux") and Path("/proc").is_dir():
         return _linux_group_members(pgid)
+    if sys.platform == "darwin":
+        return _darwin_group_members(pgid)
     return _ps_group_members(pgid)
 
 
