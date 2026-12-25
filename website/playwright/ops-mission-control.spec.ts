@@ -79,56 +79,12 @@ async function ensureDisabled(request: APIRequestContext): Promise<void> {
   expect(res.ok(), 'disable must succeed').toBeTruthy()
 }
 
-/**
- * Click a `SegmentedControl` segment by name, in EITHER of the control's layouts.
- *
- * `SegmentedControl` measures its container and collapses to a dropdown when the
- * segments do not fit. A bare `getByTitle(name).click()` therefore passes on a wide
- * viewport and, on a narrower one, resolves to nothing — Playwright's `.first()` then
- * clicked whatever else happened to carry that title, the view did not change, and the
- * failure surfaced as a confusing `toHaveCount` mismatch on board content that was
- * still legitimately rendered because we never actually left the Board.
- *
- * That is why this is a helper and not an inline selector: the same click appears at a
- * dozen sites, and a viewport-dependent selector is only ever wrong in CI.
- */
-async function clickSegment(page: Page, name: string): Promise<void> {
-  // Dismiss the one-time "Privacy at a glance" banner first, best-effort. It sits in the same
-  // header row as the segmented control, and while present it steals enough width to push the
-  // control into its narrowest `dropdown` mode on a 1280px viewport — where the per-segment
-  // `title`s do not exist until the dropdown is opened. That is the responsive edge that made
-  // this helper flake AFTER an earlier spec had rendered the banner but not dismissed it.
-  // Idempotent: once gone, the button is absent and this is a no-op.
-  const dismiss = page.getByRole('button', { name: 'Dismiss' })
-  if (await dismiss.count() > 0) {
-    await dismiss.first().click().catch(() => {})
-  }
+function viewControls(page: Page) {
+  return page.getByRole('group', { name: 'Mission Control', exact: true })
+}
 
-  // Address the segment by its `title` (both `SegmentedControl` layouts set it), scoped to the
-  // control itself so the app sidebar's own "Settings"/"Board"-shaped buttons cannot match.
-  //
-  // The collapse handling is the subtle part. Once a seeded incident widens the board, the
-  // control drops to a single trigger + a chevron dropdown, and the segment `title`s do not
-  // exist in the DOM until that dropdown is OPEN. The earlier version opened the chevron and
-  // immediately clicked, racing the dropdown's mount animation; under a wider board it timed
-  // out. Now: if the segment is not already visible, open the chevron and WAIT for the segment
-  // to appear before clicking. This coupled every tab-switching spec to how many incidents an
-  // earlier spec had left on the board, since the specs share one gateway under CI's
-  // `workers: 1`.
-  // `SegmentedControl` has THREE responsive modes: `full` and `compact` both render one
-  // title'd button per segment (compact just hides the label text), while `dropdown` shows a
-  // single trigger + chevron and mounts the segment buttons only when opened. So: if the
-  // segment's title button is already attached, click it (covers full AND compact — the
-  // compact case is what a seeded incident widens the header into, and the earlier `isVisible`
-  // gate wrongly rejected it because the label span is hidden). Otherwise open the dropdown
-  // and wait for the segment to mount. Scoped to `getByTitle` so the app sidebar's own
-  // like-named buttons never match.
-  const segment = page.getByTitle(name, { exact: true })
-  if ((await segment.count()) === 0) {
-    await page.locator('button:has(svg.lucide-chevron-down)').first().click()
-    await expect(segment.first()).toBeVisible({ timeout: 10000 })
-  }
-  await segment.first().click()
+async function clickView(page: Page, name: 'Board' | 'Signals' | 'Handover' | 'Settings'): Promise<void> {
+  await viewControls(page).getByRole('button', { name, exact: true }).click()
 }
 
 /**
@@ -472,7 +428,7 @@ test.describe('Ops Mission Control — page load', () => {
     await expect(page.getByText(/Fix:|none matched/).first()).toBeVisible({ timeout: 10000 })
   })
 
-  test('Board shows the board and ledger, and all three tabs', async ({ page }) => {
+  test('Board shows the board and ledger, and all four tabs', async ({ page }) => {
     await page.goto(ROUTE, { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Board', { exact: true }).first()).toBeVisible({ timeout: 20000 })
     await expect(page.getByText('Knowledge ledger').first()).toBeVisible()
@@ -503,12 +459,27 @@ test.describe('Ops Mission Control — modes', () => {
     await ensureEnabled(request)
   })
 
+  test('a narrow phone shows the mode buttons and keeps the board actions on screen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 })
+    await page.goto(ROUTE, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByText('Observe', { exact: true }).first()).toBeVisible()
+    const header = page.getByTestId('page-header')
+    await expect.poll(() => header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    for (const name of ['Board', 'Signals', 'Handover', 'Settings']) {
+      const button = viewControls(page).getByRole('button', { name, exact: true })
+      await expect(button).toHaveText(name)
+      await expect(button).toBeInViewport({ ratio: 1 })
+    }
+    await clickView(page, 'Signals')
+    await expect(page.getByText('Signal sources').first()).toBeVisible()
+  })
+
   test('Board / Signals / Settings view switching', async ({ page }) => {
     await page.goto(ROUTE, { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Knowledge ledger').first()).toBeVisible({ timeout: 20000 })
 
     // Into Settings.
-    await clickSegment(page, 'Settings')
+    await clickView(page, 'Settings')
     await expect(page.getByText('Autonomy').first()).toBeVisible({ timeout: 15000 })
     await expect(page.getByText('Providers', { exact: true }).first()).toBeVisible()
     // Board-only content must be gone — proves a real view swap, not an overlay. `exact: true`
@@ -518,13 +489,13 @@ test.describe('Ops Mission Control — modes', () => {
     await expect(page.getByText('Knowledge ledger', { exact: true })).toHaveCount(0)
 
     // Into Signals — its own tab, not the old 280px rail beside the Board.
-    await clickSegment(page, 'Signals')
+    await clickView(page, 'Signals')
     await expect(page.getByText('Signal sources').first()).toBeVisible({ timeout: 15000 })
     await expect(page.getByText('Firing, not yet claimed').first()).toBeVisible()
     await expect(page.getByText('Autonomy')).toHaveCount(0)
 
     // Back to Board.
-    await clickSegment(page, 'Board')
+    await clickView(page, 'Board')
     await expect(page.getByText('Knowledge ledger').first()).toBeVisible({ timeout: 15000 })
     await expect(page.getByText('Signal sources')).toHaveCount(0)
   })
@@ -533,7 +504,7 @@ test.describe('Ops Mission Control — modes', () => {
     page,
   }) => {
     await page.goto(ROUTE, { waitUntil: 'domcontentloaded' })
-    await clickSegment(page, 'Signals')
+    await clickView(page, 'Signals')
     await expect(page.getByText('Signal sources').first()).toBeVisible({ timeout: 20000 })
 
     // Every signal-role adapter must be listed, configured or not — an
@@ -618,7 +589,7 @@ test.describe('Ops Mission Control — modes', () => {
     expect(String(body.text)).toContain('Shift handover')
 
     await page.goto(ROUTE, { waitUntil: 'domcontentloaded' })
-    await clickSegment(page, 'Handover')
+    await clickView(page, 'Handover')
     await expect(page.getByText('Coverage', { exact: true }).first()).toBeVisible({
       timeout: 20000,
     })
@@ -630,7 +601,7 @@ test.describe('Ops Mission Control — modes', () => {
 
   test('Settings lists every provider adapter', async ({ page }) => {
     await page.goto(ROUTE, { waitUntil: 'domcontentloaded' })
-    await clickSegment(page, 'Settings')
+    await clickView(page, 'Settings')
     await expect(page.getByText('Autonomy').first()).toBeVisible({ timeout: 15000 })
 
     for (const name of ['AWS CloudWatch', 'PagerDuty', 'Datadog', 'GitHub Issues']) {
@@ -643,7 +614,7 @@ test.describe('Ops Mission Control — modes', () => {
     request,
   }) => {
     await page.goto(ROUTE, { waitUntil: 'domcontentloaded' })
-    await clickSegment(page, 'Settings')
+    await clickView(page, 'Settings')
     await expect(page.getByText('Autonomy').first()).toBeVisible({ timeout: 15000 })
 
     const toggle = page.getByRole('switch', { name: /Mirror incidents to Slack/i }).first()
@@ -690,7 +661,7 @@ test.describe('Ops Mission Control — modes', () => {
     expect(String(state.slack?.detail ?? '')).toMatch(/channel|Slack/i)
 
     await page.goto(ROUTE, { waitUntil: 'domcontentloaded' })
-    await clickSegment(page, 'Settings')
+    await clickView(page, 'Settings')
     await expect(page.getByText(/needs setup/i).first()).toBeVisible({ timeout: 15000 })
 
     await request.put(`${API}/settings`, { data: { slack_enabled: false } })
@@ -698,11 +669,11 @@ test.describe('Ops Mission Control — modes', () => {
 
   test('autonomy mode: observe → propose → act, each persisted', async ({ page, request }) => {
     await page.goto(ROUTE, { waitUntil: 'domcontentloaded' })
-    await clickSegment(page, 'Settings')
+    await clickView(page, 'Settings')
     await expect(page.getByText('Autonomy').first()).toBeVisible({ timeout: 15000 })
 
     // Propose.
-    await clickSegment(page, 'Propose')
+    await page.getByRole('button', { name: 'Propose', exact: true }).click()
     await expect(page.getByText('drafts the acknowledge', { exact: false })).toBeVisible({
       timeout: 15000,
     })
@@ -713,7 +684,7 @@ test.describe('Ops Mission Control — modes', () => {
       .toBe('propose')
 
     // Act — must surface the warning that it does nothing without a rule.
-    await clickSegment(page, 'Act')
+    await page.getByRole('button', { name: 'Act', exact: true }).click()
     await expect(page.getByText('matched by a rule you have written', { exact: false })).toBeVisible(
       { timeout: 15000 },
     )
@@ -724,7 +695,7 @@ test.describe('Ops Mission Control — modes', () => {
       .toBe('act')
 
     // Back to the safe default, so this spec leaves no live write authority.
-    await clickSegment(page, 'Observe')
+    await page.getByRole('button', { name: 'Observe', exact: true }).click()
     await expect
       .poll(async () => (await (await request.get(`${API}/rotation`)).json()).mode, {
         timeout: 15000,
@@ -734,7 +705,7 @@ test.describe('Ops Mission Control — modes', () => {
 
   test('enabling a provider reveals its config fields and persists', async ({ page, request }) => {
     await page.goto(ROUTE, { waitUntil: 'domcontentloaded' })
-    await clickSegment(page, 'Settings')
+    await clickView(page, 'Settings')
     await expect(page.getByText('AWS CloudWatch').first()).toBeVisible({ timeout: 15000 })
 
     // The CloudWatch toggle is labelled for a11y — use that, not nth-child.
@@ -758,7 +729,7 @@ test.describe('Ops Mission Control — modes', () => {
 
   test('secret fields are write-only: never pre-filled with a stored value', async ({ page }) => {
     await page.goto(ROUTE, { waitUntil: 'domcontentloaded' })
-    await clickSegment(page, 'Settings')
+    await clickView(page, 'Settings')
     await expect(page.getByText('PagerDuty').first()).toBeVisible({ timeout: 15000 })
 
     const toggle = page.getByRole('switch', { name: /Enable PagerDuty/i }).first()
@@ -802,7 +773,7 @@ test.describe('Ops Mission Control — modes', () => {
     expect(put.ok()).toBeTruthy()
 
     await page.goto(ROUTE, { waitUntil: 'domcontentloaded' })
-    await clickSegment(page, 'Settings')
+    await clickView(page, 'Settings')
     await expect(page.getByText('Instance', { exact: true }).first()).toBeVisible({ timeout: 15000 })
 
     const toggle = page.getByRole('switch', { name: /nightly ledger maintenance/i }).first()

@@ -2976,7 +2976,10 @@ review time, not to simulate the platform.
   `test_app_bridges.py::{test_no_skills_creates_no_directory,
   test_deregister_preserves_a_same_named_packaged_skill}`. The manifest deliberately
   declares **no** `skills` key.
-- `website/src/apps/ops-mission-control/` — board page, Settings panel, API client
+- `website/src/apps/ops-mission-control/` — board page, Settings panel, API client.
+  Board, Signals, Handover and Settings have text labels and no icons. Keep those
+  labels visible on a phone: the view row can scroll for longer translations.
+  The dispatch action, mode and shift status wrap within the header.
 - Wiring: `apps/builtins/__init__.py::BUILTIN_NAMES`,
   `website/src/apps/builtinRegistry.ts`
 - The app's development journals (research sweeps, feature ledger, parity report) are

@@ -533,7 +533,7 @@ export default function OpsMissionControlPage() {
         title={i18nT('apps.opsMissionControl.opsMissionControlPage.mission_control')}
         subtitle={i18nT('apps.opsMissionControl.opsMissionControlPage.autonomous_first_responder_for_your_alarms_pages')}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {view === 'board' ? (
               <Btn
                 disabled={dispatchMutation.isPending}
@@ -553,7 +553,7 @@ export default function OpsMissionControlPage() {
               </Btn>
             ) : null}
             {rotation ? <ModeBadge mode={rotation.mode} /> : null}
-            <Badge variant={rotation?.on_shift || rotation?.unknown ? 'ok' : 'muted'}>
+            <Badge className="max-w-full whitespace-normal break-words" variant={rotation?.on_shift || rotation?.unknown ? 'ok' : 'muted'}>
               <Radio className="lucide-inline" /> {shiftLabel}
             </Badge>
           </div>
@@ -561,7 +561,11 @@ export default function OpsMissionControlPage() {
       />
 
       <div className="px-4 md:px-6 pb-8 overflow-y-auto flex-1 min-h-0">
-        <div className="mb-4">
+        <div
+          role="group"
+          aria-label={i18nT('apps.opsMissionControl.opsMissionControlPage.mission_control')}
+          className="mb-4 overflow-x-auto"
+        >
           {/* Literal keys inline, not a `.map()` over a key table: `check-i18n-keys` cannot
               follow a key through a closure parameter, and an unresolvable site is one it
               cannot verify exists — so it is exempt from every downstream check. */}
@@ -575,6 +579,7 @@ export default function OpsMissionControlPage() {
             value={view}
             onChange={setView}
             layoutId="omc-view"
+            collapse={false}
           />
         </div>
 
