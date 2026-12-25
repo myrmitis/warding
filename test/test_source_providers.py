@@ -8214,6 +8214,9 @@ async def test_terminate_process_reaps_via_communicate_not_wait(monkeypatch):
     from warding import platform_compat
 
     proc = _ReapProbe()
+    # A real PID 4242 in the worker's group would suppress the tree signal.
+    if platform_compat.IS_POSIX:
+        monkeypatch.setattr(os, "getpgid", lambda pid: platform_compat._OWN_PGID + 1)
     tree_kills: "list[tuple[int, int]]" = []
 
     async def _fake_tree(pid, sig):

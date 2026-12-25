@@ -109,7 +109,7 @@ export const ArtifactBodyNative = memo(function ArtifactBodyNative({
   useLanguageGeneration() // memo() bails out of the provider-level repaint; subscribe directly
   const fileType = fileTypeForKind(kind)
   const ext = extForKind(kind)
-  const isRichType = fileType === 'json' || fileType === 'svg' || fileType === 'html' || fileType === 'image' || fileType === 'csv' || fileType === 'pdf'
+  const isRichType = (fileType === 'json' && !editing) || fileType === 'svg' || fileType === 'html' || fileType === 'image' || fileType === 'csv' || fileType === 'pdf'
   const isMarkdown = fileType === 'markdown'
   const lang = langFor(ext)
   const scrollerRef = useRef<HTMLDivElement>(null)

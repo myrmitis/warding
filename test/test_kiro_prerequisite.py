@@ -635,6 +635,9 @@ class TestKiroPrerequisiteHelpers:
         ) == str(planted)
 
     def test_process_group_membership_ignores_zombies(self) -> None:
+        # The supervisor must see its live anchor, not just parse a saved process row.
+        if sys.platform in {"linux", "darwin"}:
+            assert os.getpid() in supervisor._group_members(os.getpgrp())
         assert supervisor._proc_stat_group_member("123 (child) S 1 42 0", 42)
         assert not supervisor._proc_stat_group_member("123 (child) Z 1 42 0", 42)
         assert supervisor._parse_ps_group_members(
