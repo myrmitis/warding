@@ -241,8 +241,8 @@ def _live_log_moved_on(
       rotator anchored on an ABSENT replacement has no inode, and only the size
       reveals that another process already put a record there.
 
-    Our OWN writes never trip this. The anchor is refreshed from the fd's
-    post-write ``fstat`` on every append, so a difference means somebody else.
+    Our own writes advance the anchor by exactly the bytes appended, so a
+    difference means somebody else moved the log.
     """
     prev_dev, prev_ino, prev_size = previous
     cur_dev, cur_ino, cur_size = current
@@ -477,11 +477,10 @@ class SecurityEventLog:
                 "SEL: chain tip unreadable at startup; appends fail closed until it is",
                 exc_info=True,
             )
-        # Identity of the live log as of our last observation, so a replacement
-        # by another process (its rotation) is detected before we chain off a tip
-        # that has moved into the closed segment. Seeded here because
-        # _read_last_hash above just anchored us to THIS file.
-        self._live_seen: tuple[int, int, int] | None = self._live_identity()
+        # Startup reads outside the chain lock. A sibling may append after
+        # the read: pairing that older hash with a newer stat hides its write.
+        # Establish the first trusted anchor inside the append transaction.
+        self._live_seen: tuple[int, int, int] | None = None
         self._forward_callback: Callable[[dict], None] | None = None
         # Background writer: callers enqueue (non-blocking) and one daemon thread
         # maintains the HMAC chain + batches appends off the hot path. Lazily
@@ -816,12 +815,7 @@ class SecurityEventLog:
             os.O_CREAT | os.O_APPEND | os.O_WRONLY,
             0o600,
         )
-        with os.fdopen(fd, "a", encoding="utf-8") as f:
-            actual = os.fstat(f.fileno())
-            if expect is not None and _identity_changed(expect, actual):
-                raise _LiveLogReplaced(
-                    "live log was replaced between chaining and appending"
-                )
+        with os.fdopen(fd, "ab") as f:
             # If a crash mid-append left a truncated tail line WITHOUT a
             # trailing newline, writing directly (O_APPEND) would glue
             # this record onto the corrupt fragment, forming a single
@@ -834,15 +828,21 @@ class SecurityEventLog:
             # truncate the corrupt fragment: the SEL log is append-only
             # forensic evidence, and the fragment is preserved as its
             # own (skipped) line.
-            if self._ends_without_newline():
-                f.write("\n")
-            f.write("".join(lines))
+            prefix = "\n" if self._ends_without_newline() else ""
+            text = prefix + "".join(lines)
+            # Preserve the platform line endings previously written by text mode.
+            if os.linesep != "\n":
+                text = text.replace("\n", os.linesep)
+            payload = text.encode("utf-8")
+            # A legacy writer can advance the log during the tail read. Check
+            # the descriptor last, before writing even the separator.
+            actual = os.fstat(f.fileno())
+            if expect is not None and _identity_changed(expect, actual):
+                raise _LiveLogReplaced(
+                    "live log was replaced between chaining and appending"
+                )
+            f.write(payload)
             f.flush()
-            # Record what we wrote to from the FD, not the path: if a rotation
-            # renames the path immediately after this write, the file we actually
-            # appended to is the one we must remember, so the NEXT append's guard
-            # can see that it has moved on.
-            written = os.fstat(f.fileno())
         # Ensure permissions are correct even if file pre-existed with
         # wrong mode (e.g. created by an older version). POSIX repair only,
         # deliberately NOT ``platform_compat.restrict_to_owner``: that helper
@@ -855,7 +855,9 @@ class SecurityEventLog:
             os.chmod(self._path, 0o600)  # lockdown-ok: icacls would block the event loop
         except OSError:
             logger.warning("Failed to enforce 0o600 permissions on SEL audit log %s", self._path, exc_info=True)
-        self._live_seen = (written.st_dev, written.st_ino, written.st_size)
+        # Cache only our own end position. A post-write stat can already
+        # include a sibling's append, but _last_hash belongs to this batch.
+        self._live_seen = (actual.st_dev, actual.st_ino, actual.st_size + len(payload))
 
     def _forward_event(self, callback: Callable[[dict], None], event: SecurityEvent) -> None:
         """Redact and forward a single event to the centralized sink."""
@@ -1443,7 +1445,9 @@ class SecurityEventLog:
         identity = self._live_identity()
         previous = self._live_seen
         self._live_seen = identity
-        if previous is not None and _live_log_moved_on(previous, identity):
+        if previous is None:
+            self._load_tip()
+        elif _live_log_moved_on(previous, identity):
             logger.info(
                 "SEL live log moved on since our last write (another process "
                 "rotated or appended); re-reading the chain tip before appending"
@@ -2221,6 +2225,7 @@ class SecurityEventLog:
         self.flush()  # ensure all queued events are on disk before verifying
         total = 0
         valid = 0
+        failures = _VerificationFailures()
         pin, absent = _open_segment_dir(self._segment_dir)
         try:
             # Enumerate INSIDE the try: a mid-readdir I/O error must still
@@ -2236,7 +2241,7 @@ class SecurityEventLog:
                     # and the fd-relative open below handles absence itself.
                     if not path.exists():
                         continue
-                file_total, file_valid = self._verify_file(path, pin=pin)
+                file_total, file_valid = self._verify_file(path, pin=pin, failures=failures)
                 total += file_total
                 valid += file_valid
         except (OSError, UnicodeError):
@@ -2263,7 +2268,11 @@ class SecurityEventLog:
             # pinned directory but the tree on disk no longer is it.
             reason = "segment directory was replaced during verification"
         return SelVerification(
-            total=total, valid=valid, history_verifiable=not reason, reason=reason
+            total=total,
+            valid=valid,
+            history_verifiable=not reason,
+            reason=reason,
+            failure_summary=failures.summary() if not reason else "",
         )
 
     @overload
@@ -2307,7 +2316,13 @@ class SecurityEventLog:
             return os.fdopen(fd, "rb")
         return os.fdopen(fd, encoding="utf-8")
 
-    def _verify_file(self, path: Path, *, pin: _SegmentDirPin | None = None) -> tuple[int, int]:
+    def _verify_file(
+        self,
+        path: Path,
+        *,
+        pin: _SegmentDirPin | None = None,
+        failures: _VerificationFailures | None = None,
+    ) -> tuple[int, int]:
         """Verify one log file's chain. Returns (total, valid).
 
         Streamed line by line so a capped-but-large segment is never loaded whole.
@@ -2318,6 +2333,8 @@ class SecurityEventLog:
         total = 0
         valid = 0
         prev_hash = ""
+        if failures is None:
+            failures = _VerificationFailures()
         handle = self._reader_handle(path, binary=False, pin=pin)
         if handle is None:
             return 0, 0
@@ -2329,20 +2346,27 @@ class SecurityEventLog:
                 total += 1
                 try:
                     data = json.loads(line)
-                    stored_hash = data.pop("entry_hash", "")
-                    if data.get("prev_hash", "") != prev_hash:
-                        logger.warning("SEL chain break at entry %d of %s", total, path.name)
-                        prev_hash = stored_hash
-                        continue
-                    # Re-attach the hash: _record_signature_matches owns the one
-                    # payload/compare implementation both readers use.
-                    if self._record_signature_matches({**data, "entry_hash": stored_hash}):
-                        valid += 1
-                    else:
-                        logger.warning("SEL HMAC mismatch at entry %d of %s", total, path.name)
-                    prev_hash = stored_hash
-                except (json.JSONDecodeError, Exception):
+                except (ValueError, RecursionError):
+                    data = None
+                if not isinstance(data, dict):
+                    failures.malformed += 1
                     logger.warning("SEL parse error at entry %d of %s", total, path.name)
+                    continue
+                # Authenticate even when the link is wrong. A signed record
+                # with a stale parent is not evidence of a changed payload.
+                if not self._record_signature_matches(data):
+                    failures.invalid_signatures += 1
+                    logger.warning("SEL HMAC mismatch at entry %d of %s", total, path.name)
+                elif data.get("prev_hash", "") != prev_hash:
+                    failures.broken_links += 1
+                    logger.warning(
+                        "SEL chain break at entry %d of %s (record signature valid)",
+                        total,
+                        path.name,
+                    )
+                else:
+                    valid += 1
+                prev_hash = data.get("entry_hash", "")
         return total, valid
 
     def recent(
@@ -2470,11 +2494,11 @@ class SecurityEventLog:
         """Whether *record*'s ``entry_hash`` is our HMAC over its other fields."""
         data = dict(record)
         stored = data.pop("entry_hash", "")
-        if not isinstance(stored, str) or not stored:
+        if not isinstance(stored, str) or not stored or not stored.isascii():
             return False
         try:
             payload = json.dumps(data, sort_keys=True).encode()
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, RecursionError):
             return False
         expected = hmac.new(self._hmac_key, payload, hashlib.sha256).hexdigest()
         return hmac.compare_digest(stored, expected)
@@ -3108,6 +3132,22 @@ def _open_segment_dir(path: Path) -> tuple[_SegmentDirPin | None, bool]:
     return _SegmentDirPin(fd=fd, identity=(opened.st_dev, opened.st_ino)), False
 
 
+@dataclass
+class _VerificationFailures:
+    broken_links: int = 0
+    invalid_signatures: int = 0
+    malformed: int = 0
+
+    def summary(self) -> str:
+        if not (self.broken_links or self.invalid_signatures or self.malformed):
+            return ""
+        return (
+            f"Signed records with broken links: {self.broken_links}; "
+            f"invalid signatures: {self.invalid_signatures}; "
+            f"malformed records: {self.malformed}."
+        )
+
+
 class SelVerification(NamedTuple):
     """``verify_integrity(detailed=True)``'s result.
 
@@ -3120,12 +3160,15 @@ class SelVerification(NamedTuple):
     stays verifiable — a fresh install has no history to vouch for.
     On a read error, partial counts are discarded and the reason reports
     the failed read rather than presenting an incomplete log as intact.
+    For a complete scan, ``failure_summary`` describes invalid records if any.
+    A nonempty ``reason`` still means history could not be verified.
     """
 
     total: int
     valid: int
     history_verifiable: bool
     reason: str
+    failure_summary: str = ""
 
 
 def _parse_timestamp(raw: object) -> datetime | None:

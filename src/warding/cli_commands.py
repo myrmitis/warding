@@ -1430,6 +1430,8 @@ def _security(args: argparse.Namespace) -> int:
                 f"⚠️  HMAC chain COMPROMISED: {result.valid}/{result.total} entries "
                 f"valid, {result.total - result.valid} failed verification."
             )
+            if result.failure_summary:
+                print(result.failure_summary)
             return 1
     else:
         print("Usage: warding security {audit|deny-list|events|verify}")
