@@ -20,6 +20,7 @@ include setup.py
 include src/warding/py.typed
 include src/warding/slack-manifest.yaml
 include src/warding/model_tokens.json
+include src/warding/blocked-sources.json
 
 # --- The built dashboard SPA --------------------------------------------------
 # Excluded from package_data globs and .gitignored, but it MUST ship so that a

@@ -546,6 +546,7 @@ class TestFrontmatterFailurePolicy:
         bad.write_bytes(b"---\nname: B\xff\xfead\n---\nbody")  # invalid UTF-8
 
         class FakeLoader:
+            _dir = tmp_path
             _fm_cache: dict = {}
             # No recorded root: the unconfined case, so these tests keep
             # exercising real read/decode failure rather than a refusal.
@@ -567,6 +568,7 @@ class TestFrontmatterFailurePolicy:
         bad.write_bytes(b"---\nname: B\xff\xfead\n---\nbody")
 
         class FakeLoader:
+            _dir = tmp_path
             _fm_cache: dict = {}
             # No recorded root: the unconfined case, so these tests keep
             # exercising real read/decode failure rather than a refusal.
@@ -587,6 +589,7 @@ class TestFrontmatterFailurePolicy:
         calls: list[int] = []
 
         class FakeLoader:
+            _dir = tmp_path
             _fm_cache: dict = {}
             # No recorded root: the unconfined case, so these tests keep
             # exercising real read/decode failure rather than a refusal.
@@ -631,6 +634,7 @@ class TestUnreadableSkillPropagates:
         os.chmod(skill, 0o000)
 
         class FakeLoader:
+            _dir = tmp_path
             _fm_cache: dict = {}
             _confine: dict = {}
             _read_enumerated_skill_bytes = SkillsLoader._read_enumerated_skill_bytes
