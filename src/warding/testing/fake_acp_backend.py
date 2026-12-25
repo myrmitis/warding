@@ -412,10 +412,20 @@ def _handle(msg: dict[str, Any]) -> None:
         params = msg.get("params") or {}
         session_id = str(params.get("sessionId", _SESSION_ID))
         text = _prompt_text(params)
-        if "[[SOLO_ORDER]]" in text or "[[REVIEW_ORDER]]" in text:
+        if "[[SOLO_ORDER]]" in text or "[[REVIEW_ORDER]]" in text or "[[EDIT_ORDER]]" in text:
             prefix, header, request = text.rpartition("[CURRENT USER REQUEST")
             if header and "[[SOLO_ORDER]]" in request and "Warding paired turn:" not in text:
-                _review_event("solo-context")
+                if "Warding project edit:" not in text:
+                    _review_event("solo-context")
+            if (
+                "[[EDIT_ORDER]]" in request
+                and "Warding paired turn:" not in text
+                and text.count("Warding project edit:") == 1
+                and prefix.rstrip().rpartition("\n")[2].startswith("[System: Warding project edit:")
+                and "Project only public fields" in prefix
+                and "keep totals finite" in prefix
+            ):
+                _review_event("project-edit-context")
             if (
                 "[[REVIEW_ORDER]]" in request
                 and text.count("Warding paired turn:") == 1
