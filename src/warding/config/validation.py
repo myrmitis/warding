@@ -31,6 +31,7 @@ compatibility.
 from __future__ import annotations
 
 import copy
+import json
 import logging
 import threading
 
@@ -312,6 +313,25 @@ def _is_unset_value(value: object) -> bool:
     ``False`` and ``0`` are settings, so they are deliberately not unset.
     """
     return value is None or (isinstance(value, (str, list, dict)) and not value)
+
+
+def validate_write(data: dict, schema: dict) -> None:
+    """Reject invalid new settings rather than silently applying loader defaults."""
+    if not _HAS_JSONSCHEMA:
+        raise ValueError("missing jsonschema; reinstall Warding to enable validation")
+    agent = data.get("agent")
+    if isinstance(agent, dict) and isinstance(agent.get("log_level"), str):
+        agent["log_level"] = agent["log_level"].upper()
+    try:
+        json.dumps(data, allow_nan=False)
+    except ValueError as exc:
+        raise ValueError("numbers must be finite") from exc
+    validator = jsonschema.validators.validator_for(schema)(schema)
+    error = next(validator.iter_errors(data), None)
+    if error is not None:
+        # A rejected value may contain credentials. Report only the constraint.
+        path = _dot_path_from_json_path(error.absolute_path)
+        raise ValueError(f"{path}: expected {error.validator} {error.validator_value}")
 
 
 def validate_config_data(data: dict) -> dict:

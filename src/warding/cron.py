@@ -628,7 +628,9 @@ def build_cron_session_context(job: CronJob) -> tuple[str, str]:
 def cron_expr_matches(expr: str, dt: datetime) -> bool:
     """Check if ``dt`` matches a 5-field cron expression (min hour dom month dow)."""
     try:
-        return croniter.match(expr, dt)
+        # A wall-clock minute belongs to the first pass through a backward
+        # offset transition. Interval and absolute schedules use elapsed time.
+        return not dt.fold and croniter.match(expr, dt)
     except (ValueError, KeyError):
         return False
 
@@ -639,6 +641,16 @@ def validate_cron_expr(expr: str) -> bool:
 
 
 # ── Service ──
+
+
+def _next_wall_time(cron: croniter) -> datetime:
+    """Keep previews and schedule labels on the same side of a fold as dispatch."""
+    # A five-field expression has at most one occurrence per minute.
+    for _ in range(24 * 60 + 1):
+        candidate = cron.get_next(datetime)
+        if not candidate.fold:
+            return candidate
+    raise ValueError("cron expression did not advance past a repeated day")
 
 
 def _humanize_cron(expr: str, tz_name: str = "") -> str:
@@ -660,7 +672,7 @@ def _humanize_cron(expr: str, tz_name: str = "") -> str:
             tz = ZoneInfo(tz_name)
             # Evaluate in job timezone, same as the scheduler does
             base = datetime.now(tz)
-            next_local = croniter(expr, base).get_next(datetime).astimezone(tz)
+            next_local = _next_wall_time(croniter(expr, base)).astimezone(tz)
             local_time = platform_compat.strftime(next_local, "%-I:%M %p %Z")
             # cron_descriptor produces UTC-based text; replace the time portion
             utc_base = datetime.now(timezone.utc)
@@ -788,7 +800,7 @@ def compute_next_run_ts(job: CronJob, now: float | None = None) -> float | None:
         if sched.kind == "at" and sched.at_ts is not None:
             return sched.at_ts if sched.at_ts > now else None
         if sched.kind == "cron" and sched.cron_expr is not None:
-            # croniter interprets cron_expr in base's timezone; get_next(float) returns UTC epoch
+            # croniter interprets cron_expr in the job's timezone.
             tz = _job_tz(job)
             base = datetime.fromtimestamp(now, tz=tz)
             cron = croniter(sched.cron_expr, base)
@@ -798,7 +810,7 @@ def compute_next_run_ts(job: CronJob, now: float | None = None) -> float | None:
             # safety ceiling against a pathological all-skipped sub-minute config.
             horizon = now + _MAX_SKIP_DATE_HORIZON_SECS
             for _ in range(_MAX_SKIP_DATE_LOOKAHEAD):
-                nxt = cron.get_next(float)
+                nxt = _next_wall_time(cron).timestamp()
                 if not job.skip_dates:
                     return nxt
                 if nxt > horizon:

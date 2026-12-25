@@ -880,16 +880,20 @@ def _hydrate_thread_overrides(session_key: str, conversation_log: ConversationLo
     except Exception:
         logger.debug("Failed to hydrate thread overrides for %s", session_key, exc_info=True)
         return
-    if meta.get("agent"):
-        _thread_agents[session_key] = meta["agent"]
-    if meta.get("project"):
+    if not isinstance(meta, dict):
+        return
+    agent = meta.get("agent")
+    if isinstance(agent, str) and agent:
+        _thread_agents[session_key] = agent
+    project = meta.get("project")
+    if isinstance(project, str) and project:
         # Defense-in-depth: re-validate the persisted path at this input
         # boundary. Conversation-log metadata is normally written through the
         # guarded !project handler, but if it is ever corrupted or tampered
         # with, a sensitive credential path (~/.aws, ~/.ssh, …) must never be
         # loaded into the in-memory cache.
-        if not is_sensitive_path(meta["project"]):
-            _thread_projects[session_key] = meta["project"]
+        if not is_sensitive_path(project):
+            _thread_projects[session_key] = project
         else:
             logger.warning(
                 "Ignoring sensitive project path from thread metadata for %s",

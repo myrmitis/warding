@@ -144,6 +144,7 @@ test.describe('Embed route tree — /embed/*', () => {
   test('embed chat renders the chat view for a session', async ({ page, request }) => {
     const slotKey = await seedSlot(request, 'embed-chat')
     await page.goto(`/embed/chat/${slotKey}?sid=${slotKey}`, { waitUntil: 'domcontentloaded' })
+    await expect(page).toHaveURL(url => url.searchParams.get('sid') === slotKey)
     // Embed shell: no main chrome
     await expect(page.locator('[data-testid="dashboard-shell"]')).toHaveCount(0)
     await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0)
@@ -161,34 +162,21 @@ test.describe('Embed route tree — /embed/*', () => {
     await page.waitForURL('**/embed/sessions', { timeout: 10000 })
   })
 
-  /**
-   * FINDING (product bug, not fixed here): /embed/settings cannot be reached by
-   * URL, and cannot be held once reached. EmbedTabStrip is a sibling of <Routes>
-   * in the embed shell (App.tsx:1397), so it mounts on every /embed/* path and
-   * navigates away twice over:
-   *
-   *   1. a one-shot mount effect -> the restored tab (EmbedTabStrip.tsx:53-60);
-   *   2. an effect keyed on [activeSlot] that rewrites the empty "sessions" tab
-   *      into a chat tab -> /embed/chat/:slug (EmbedTabStrip.tsx:129-136).
-   *
-   * (2) fires whenever the store hydrates an activeSlot, so it can land after any
-   * client-side navigation and clobber it mid-render. That makes the render and
-   * tab-switching behaviour of EmbedSettingsPage untestable without a fixed
-   * sleep, which this suite bans. The page's only in-app entry point is
-   * VoiceDisabledModal's onOpenSettings (ChatPage.tsx:4096).
-   *
-   * What IS deterministic is the redirect contract itself, asserted below. When
-   * the deep link is fixed, replace this with render + tab-switching coverage.
-   */
-  test('embed settings deep link is redirected into the embed tab flow', async ({ page }) => {
+  test('embed settings deep link stays open until the user returns to a tab', async ({ page }) => {
     await page.goto('/embed/settings', { waitUntil: 'domcontentloaded' })
-    // The shell never leaves the embed tree, and never shows main app chrome.
     await expect(page.locator('[data-testid="dashboard-shell"]')).toHaveCount(0)
     await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0)
-    // EmbedTabStrip's mount effect takes over: the URL lands on a tab route.
+    const settings = page.getByRole('group', { name: 'Settings', exact: true })
+    const display = settings.getByRole('button', { name: 'Display', exact: true })
+    const chat = settings.getByRole('button', { name: 'Chat', exact: true })
+    await expect(display).toHaveAttribute('aria-pressed', 'true')
+    await chat.click()
+    await expect(display).toHaveAttribute('aria-pressed', 'false')
+    await expect(chat).toHaveAttribute('aria-pressed', 'true')
+    await expect(page).toHaveURL(/\/embed\/settings$/)
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
     await page.waitForURL(/\/embed\/(sessions|chat)/, { timeout: 15000 })
     await expect(page).not.toHaveURL(/\/embed\/settings/)
-    // The tab strip is live, proving we landed in the tab flow.
     await expect(page.getByRole('button', { name: 'New tab' })).toBeVisible({ timeout: 10000 })
   })
 

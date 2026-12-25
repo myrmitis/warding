@@ -30,6 +30,7 @@ def _force_posix_ps_branch(monkeypatch):
     """Route _get_rss_tree_mb down the ``ps`` branch regardless of host OS."""
     monkeypatch.setattr(rt.sys, "platform", "darwin")
     monkeypatch.setattr(rt.platform_compat, "IS_WINDOWS", False)
+    monkeypatch.setattr(rt.platform_compat, "darwin_process_table", lambda: None)
     monkeypatch.setattr(rt.platform_compat, "trusted_system_bin", lambda name: f"/bin/{name}")
     rt._reset_ps_table_cache()
     yield

@@ -1930,7 +1930,15 @@ class KiroPrerequisiteService:
             )
         else:
             self._data_home = config_dir()
-        self._auth_staging_parent = _ensure_auth_staging_parent(self._home)
+        # Create the fixed mask target before any Linux sandbox can start.
+        # If HOME is read-only, fail only operations that need staged credentials;
+        # never stage them later in a location those existing children can see.
+        try:
+            _ensure_auth_staging_parent(self._home)
+            self._auth_staging_available = True
+        except OSError:
+            self._auth_staging_available = False
+            logger.warning("Kiro auth staging unavailable: check permissions under ~/.kiro")
         self._setup_marker = self._data_home / _SETUP_COMPLETE_FILENAME
         (
             self._initial_override_path,
@@ -2917,6 +2925,8 @@ class KiroPrerequisiteService:
                 extra_hidden_dirs=self._data_home_hidden_dirs,
             )
 
+        if not self._auth_staging_available:
+            raise OSError("Kiro auth staging unavailable; check ~/.kiro permissions and restart")
         workspace = await asyncio.to_thread(
             _prepare_auth_workspace,
             self._platform,

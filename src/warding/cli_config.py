@@ -65,7 +65,7 @@ def _config_cmd(args: argparse.Namespace) -> None:
             except PermissionError as e:
                 print(f"❌ {e}", file=sys.stderr)
                 sys.exit(1)
-            except (json.JSONDecodeError, OSError) as e:
+            except (ValueError, OSError, RecursionError) as e:
                 print(f"❌ Invalid JSON: {e}", file=sys.stderr)
                 sys.exit(1)
             if not isinstance(data, dict):
@@ -78,7 +78,14 @@ def _config_cmd(args: argparse.Namespace) -> None:
                     file=sys.stderr,
                 )
                 sys.exit(1)
-            update_config_locked(config_path(), mutate=lambda _: data, on_corrupt="reset")
+            _validate_write(data)
+            local = getattr(args, "local", False)
+            update_config_locked(
+                config_local_path() if local else config_path(),
+                mutate=lambda _: data,
+                stamp_meta=not local,
+                on_corrupt="reset",
+            )
             sel().log_api_access(
                 caller="cli",
                 operation="config_set_file",
@@ -97,57 +104,10 @@ def _config_cmd(args: argparse.Namespace) -> None:
                 print("       warding config set --file <path.json>", file=sys.stderr)
                 sys.exit(1)
             parsed = _parse_value(value)
-            # Fourth write path to telemetry.beacon_enabled, after the dashboard
-            # PATCH and `telemetry enable`. Gated here too, and BEFORE the
-            # local/base split so it covers both: `--local` writes the overlay,
-            # which takes precedence over the base file, so leaving it ungated
-            # would make the generic setter the one way to store `true` on a
-            # pinned host — the same false-promise-on-a-privacy-control failure
-            # the 403 exists to prevent. Only the enable direction is refused
-            # (tightest-wins), matching the other two chokepoints.
-            if key == "telemetry.beacon_enabled" and parsed is True:
-                # Audited for the same reason as the other enforcement calls, with
-                # its own tool name so the trail says which control refused.
-                if beacon.is_governance_pinned_off(audit_tool="config_set_cli"):
-                    print(
-                        "❌ The anonymous beacon is pinned OFF by your "
-                        "administrator's security policy (capabilities.telemetry).",
-                        file=sys.stderr,
-                    )
-                    print(
-                        "   Not writing config — the setting would have no effect.",
-                        file=sys.stderr,
-                    )
-                    sys.exit(1)
-            # Same shape for the tailnet origin derivation, and placed here for the
-            # same reason: BEFORE the local/base split, so `--local` (whose overlay
-            # takes precedence over the base file) cannot become the one way to
-            # store `true` on a pinned host. Only the enable direction is refused
-            # (tightest-wins), matching the PATCH 403 and the startup gate.
-            if (
-                key in ("dashboard.tailscale.enabled", "dashboard.tailscale.trust_identity")
-                and parsed is True
-            ):
-                from warding.dashboard import tailnet
-
-                if tailnet.is_governance_pinned_off(audit_tool="config_set_cli_tailnet"):
-                    print(
-                        "❌ Tailnet dashboard access is pinned OFF by your "
-                        "administrator's security policy "
-                        "(capabilities.tailnet_origin).",
-                        file=sys.stderr,
-                    )
-                    print(
-                        "   Not writing config — the setting would have no effect.",
-                        file=sys.stderr,
-                    )
-                    sys.exit(1)
-            # Refused here, before the local/base split, for the same reason as
-            # the gates above: an unknown harness is not an error at load time,
-            # it silently degrades to ``auto`` (H3), so writing one would print
-            # success for a setting the gateway then ignores.
-            if key == _ACP_BACKEND_KEY:
-                _refuse_unknown_harness(parsed)
+            change: dict = {}
+            _dict_set_create(change, key, parsed)
+            _validate_write(change)
+            parsed = _dict_get(change, key)
             if use_local:
                 top_key = key.split(".")[0]
                 _known_sections = {f.name for f in dataclasses.fields(WardingConfig)}
@@ -248,12 +208,55 @@ def _config_cmd(args: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+def _validate_write(data: dict) -> None:
+    """Check just the supplied patch before opening either destination for writing."""
+    from warding.config.schema import JSON_SCHEMA
+    from warding.config.validation import validate_write
+
+    agent = data.get("agent")
+    if isinstance(agent, dict) and "acp_backend" in agent:
+        value = agent["acp_backend"]
+        if value == "kiro-cli":
+            agent["acp_backend"] = "kiro"
+        else:
+            _refuse_unknown_harness(value)
+    try:
+        validate_write(data, JSON_SCHEMA)
+    except ValueError as exc:
+        print(f"Invalid config: {exc}. Not writing config.", file=sys.stderr)
+        sys.exit(1)
+
+    # Whole sections and --file must respect the same governance pins as scalar writes.
+    if _dict_get(data, "telemetry.beacon_enabled") is True and beacon.is_governance_pinned_off(
+        audit_tool="config_set_cli"
+    ):
+        print(
+            "The anonymous beacon is pinned OFF by your administrator's security policy "
+            "(capabilities.telemetry). Not writing config — the setting would have no effect.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if any(
+        _dict_get(data, f"dashboard.tailscale.{key}") is True
+        for key in ("enabled", "trust_identity")
+    ):
+        from warding.dashboard import tailnet
+
+        if tailnet.is_governance_pinned_off(audit_tool="config_set_cli_tailnet"):
+            print(
+                "Tailnet dashboard access is pinned OFF by your administrator's security policy "
+                "(capabilities.tailnet_origin). Not writing config — the setting would have no effect.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+
 def _refuse_unknown_harness(parsed: object) -> None:
     """Exit before writing a harness the loader would replace with ``auto``."""
     from warding.config.loader import resolve_acp_backend_override
 
     try:
-        resolve_acp_backend_override(parsed if isinstance(parsed, str) else str(parsed))
+        resolve_acp_backend_override(parsed if isinstance(parsed, str) else json.dumps(parsed))
     except ValueError as e:
         print(f"❌ {e}", file=sys.stderr)
         print("   Not writing config — the gateway would ignore it and run auto.", file=sys.stderr)

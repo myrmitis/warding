@@ -156,6 +156,8 @@ The CLI (`cli.py:main()`) auto-detects and sets the env var at startup.
 
 ## Config Overlay (config.local.json)
 
+`warding config set` validates the supplied keys against the runtime JSON Schema before writing. A wrong type, enum, numeric bound or non-finite number fails without replacing either file. Single-key changes validate just the patch, not unrelated existing settings. `--file` replaces the base file, or the overlay with `--local`; nested values and whole sections must respect the same telemetry and tailnet policy pins as scalar edits. The CLI accepts `kiro-cli` as a spelling of the stored harness id `kiro`.
+
 User overrides can be placed in `~/.warding/config.local.json`. This file is
 deep-merged on top of `config.json` at load time and is never touched by
 `warding setup` or package upgrades.

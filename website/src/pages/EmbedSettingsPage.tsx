@@ -55,10 +55,15 @@ export default function EmbedSettingsPage() {
       </div>
 
       {/* Tab bar */}
-      <div className="flex gap-1 px-4 py-2 border-b border-border shrink-0 overflow-x-auto">
+      <div
+        role="group"
+        aria-label={i18nT('pages.embedSettingsPage.settings')}
+        className="flex gap-1 px-4 py-2 border-b border-border shrink-0 overflow-x-auto"
+      >
         {tabs.map(t => (
           <button
             key={t.key}
+            aria-pressed={tab === t.key}
             onClick={() => setTab(t.key)}
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
               tab === t.key

@@ -4512,7 +4512,7 @@ def resolve_acp_backend_override(value: str) -> str:
         return value
     raise ValueError(
         f"Unknown harness {value!r}; expected one of "
-        + ", ".join(sorted(b for b in ACP_BACKENDS_SELECTABLE if b))
+        + ", ".join(sorted(b or ACP_BACKEND_KIRO_NAME for b in ACP_BACKENDS_SELECTABLE))
     )
 
 
@@ -5052,6 +5052,8 @@ class InstancesConfig:
             "Tunnel Base Port",
             "First local loopback port used for an SSH -L forward. The allocator "
             "increments from here, skipping ports already in use.",
+            minimum=1,
+            maximum=65535,
         ),
     )
     ssh_compression: bool = field(

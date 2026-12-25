@@ -341,6 +341,7 @@ class TestProcessTreeHelpers:
         assert _get_child_pids(10, {10}) == []
 
     def test_direct_children_falls_back_to_pgrep(self, monkeypatch):
+        monkeypatch.setattr(acp_client.platform_compat, "darwin_child_pids", lambda pid: None)
         calls: list[list[str]] = []
 
         def _fake_check_output(cmd, **kwargs):
@@ -353,6 +354,8 @@ class TestProcessTreeHelpers:
         assert calls and calls[0][:2] == ["pgrep", "-P"]
 
     def test_direct_children_swallows_pgrep_failure(self, monkeypatch):
+        monkeypatch.setattr(acp_client.platform_compat, "darwin_child_pids", lambda pid: None)
+
         def _boom(cmd, **kwargs):
             raise OSError("no pgrep")
 

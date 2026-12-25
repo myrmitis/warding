@@ -180,7 +180,7 @@ choice blob makes the usage line unreadable.
 | `warding logs -f` | Follow logs live (long-running tail). |
 | `warding cloud launch/list/status/connect/stop/start/destroy/iam-policy/doctor` | Provision, connect to, and manage a Warding EC2 instance in the user's AWS account. |
 | `warding security events` | Show recent SEL audit events (`-n N` for count) |
-| `warding security verify` | Verify SEL HMAC chain integrity |
+| `warding security verify` | Verify SEL HMAC chain integrity. Exit 1 on invalid records or unverifiable history. |
 | `warding snapshot` | Create a .tar.gz snapshot of all Warding state |
 | `warding snapshot --keep N` | Auto-prune to N most recent snapshots (default 7) |
 | `warding snapshot --list` | List existing snapshots |
@@ -868,7 +868,9 @@ Each step checks if the tool is already installed and skips if present.
 
 ## Doctor Checks
 
-1. `kiro-cli` binary in PATH
+On macOS, Python interpreter discovery skips cloud-only File Provider placeholders before starting a version probe. Waiting to download an executable can otherwise stall before a subprocess timeout starts.
+
+1. Optional `kiro-cli` binary in PATH. For Claude Code and Codex, show local sign-in separately from the last ACP check. A missing or signed-out selected agent is a problem; an unused agent is not. Intentionally gated-off MCP servers do not need repair.
 2. Project directory and git repo
 3. Agent config installed
 4. Config values (provider, model, approval mode, dashboard port)

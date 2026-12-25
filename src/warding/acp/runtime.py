@@ -462,7 +462,7 @@ def _reset_ps_table_cache() -> None:
 
 
 def _ps_process_table() -> _ProcessTable | None:
-    """One ``ps -Ao pid=,ppid=,rss=`` snapshot as a parent map + RSS map.
+    """One native macOS or fallback ``ps`` snapshot as a parent map + RSS map.
 
     Memoized for :data:`_PS_TABLE_TTL_S` so a caller that needs the tree for many
     pids pays for ONE process-table walk rather than one per pid. Returns None
@@ -479,6 +479,17 @@ def _ps_process_table() -> _ProcessTable | None:
         cached = _ps_table_cache
         if cached is not None and (time.monotonic() - cached[0]) < _PS_TABLE_TTL_S:
             return cached[1]
+        native = platform_compat.darwin_process_table()
+        if native is not None:
+            if not native:
+                return None
+            by_parent: dict[int, list[int]] = {}
+            by_pid: dict[int, int] = {}
+            for pid, (parent, rss_bytes) in native.items():
+                by_parent.setdefault(parent, []).append(pid)
+                by_pid[pid] = rss_bytes // 1024
+            _ps_table_cache = (time.monotonic(), (by_parent, by_pid))
+            return by_parent, by_pid
         ps_bin = platform_compat.trusted_system_bin("ps")
         if ps_bin is None:
             return None
@@ -550,7 +561,7 @@ def _get_rss_tree_mb(pid: int) -> float | None:
         return platform_compat.proc_rss_tree_mb_for_pid(pid)
 
     # macOS / other: sum the descendant subtree rooted at pid off a SHARED
-    # whole-machine snapshot (ps reports RSS in KiB). The snapshot is memoized in
+    # whole-machine snapshot (RSS normalized to KiB). The snapshot is memoized in
     # _ps_process_table, so sampling N pids costs one process-table walk, not N.
     table = _ps_process_table()
     if table is None:

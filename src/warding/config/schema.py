@@ -227,6 +227,10 @@ def _build_field_schema(
     if enum_values is not None:
         schema["enum"] = enum_values
 
+    for bound in ("minimum", "maximum"):
+        if bound in meta:
+            schema[bound] = meta[bound]
+
     schema["x-meta"] = {
         "label": label,
         "help": help_text,

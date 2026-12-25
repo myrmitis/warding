@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { useAppSelector, useAppDispatch } from '../store'
 import { createSlot } from '../store/chatSlice'
@@ -36,14 +36,32 @@ function loadTabs(activeSlot: string | null): { tabs: Tab[]; index: number } {
   return { tabs: [{ slug: '' }], index: 0 }
 }
 
+function chatUrl(slug: string) {
+  const encoded = encodeURIComponent(slug)
+  return `/embed/chat/${encoded}?sid=${encoded}`
+}
+
 export default function EmbedTabStrip() {
   const navigate = useNavigate()
   const dispatch = useAppDispatch()
   const slots = useAppSelector(s => s.dashboard.slots)
   const activeSlot = useAppSelector(s => s.chat.activeSlot)
 
-  const [tabs, setTabs] = useState<Tab[]>(() => loadTabs(activeSlot).tabs)
-  const [activeIndex, setActiveIndex] = useState(() => loadTabs(activeSlot).index)
+  const location = useLocation()
+  const chat = useMatch('/embed/chat/:slug?')
+  const settings = !!useMatch('/embed/settings')
+  const [initial] = useState(() => {
+    const params = new URLSearchParams(location.search)
+    const requested = chat && (params.get('sid') || params.get('slot'))
+    const restored = loadTabs(requested || activeSlot || chat?.params.slug || null)
+    if (!requested) return restored
+    // Choose the linked session before Redux hydrates, retaining other open tabs.
+    const index = restored.tabs.findIndex(tab => tab.slug === requested)
+    if (index >= 0) return { tabs: restored.tabs, index }
+    return { tabs: [...restored.tabs, { slug: requested }], index: restored.tabs.length }
+  })
+  const [tabs, setTabs] = useState<Tab[]>(initial.tabs)
+  const [activeIndex, setActiveIndex] = useState(initial.index)
 
   const tabsRef = useRef(tabs)
   tabsRef.current = tabs
@@ -55,9 +73,10 @@ export default function EmbedTabStrip() {
   useEffect(() => {
     if (didMountNav.current) return
     didMountNav.current = true
+    if (settings) return
     const tab = tabs[activeIndex]
     if (!tab) return
-    if (tab.slug) navigate(`/embed/chat/${tab.slug}?sid=${tab.slug}`, { replace: true })
+    if (tab.slug) navigate(chatUrl(tab.slug), { replace: true })
     else navigate('/embed/sessions', { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -70,7 +89,7 @@ export default function EmbedTabStrip() {
       const newIndex = newTabs.length - 1
       setTabs(newTabs)
       setActiveIndex(newIndex)
-      navigate(`/embed/chat/${key}?sid=${key}`)
+      navigate(chatUrl(key))
       persist(newTabs, newIndex)
     },
   })
@@ -96,7 +115,7 @@ export default function EmbedTabStrip() {
         setActiveIndex(newIndex)
         persist(newTabs, newIndex)
         const target = newTabs[newIndex]
-        if (target?.slug) navigate(`/embed/chat/${target.slug}?sid=${target.slug}`)
+        if (target?.slug) navigate(chatUrl(target.slug))
         else navigate('/embed/sessions')
       }
     }
@@ -107,7 +126,7 @@ export default function EmbedTabStrip() {
   // When activeSlot changes (user picked a session in a new/empty tab)
   const didHydrate = useRef(false)
   useEffect(() => {
-    if (!activeSlot) return
+    if (settings || !activeSlot) return
     // Skip the first activeSlot change (Redux hydration from localStorage)
     if (!didHydrate.current) { didHydrate.current = true; return }
     const idx = activeIndexRef.current
@@ -132,10 +151,10 @@ export default function EmbedTabStrip() {
     if (current.slug === '') {
       const newTabs = tabsRef.current.map((t, i) => i === idx ? { slug: activeSlot } : t)
       setTabs(newTabs)
-      navigate(`/embed/chat/${activeSlot}?sid=${activeSlot}`)
+      navigate(chatUrl(activeSlot))
       persist(newTabs, idx)
     }
-  }, [activeSlot, persist, navigate])
+  }, [activeSlot, persist, navigate, settings])
 
   // Remove tabs whose slots were deleted (skip if slots not yet hydrated)
   useEffect(() => {
@@ -151,18 +170,18 @@ export default function EmbedTabStrip() {
       setTabs(newTabs)
       setActiveIndex(newIndex)
       persist(newTabs, newIndex)
-      if (activeTabRemoved) {
+      if (activeTabRemoved && !settings) {
         const target = newTabs[newIndex]
-        if (target.slug) navigate(`/embed/chat/${target.slug}?sid=${target.slug}`)
+        if (target.slug) navigate(chatUrl(target.slug))
         else navigate('/embed/sessions')
       }
     }
-  }, [slots, persist, navigate])
+  }, [slots, persist, navigate, settings])
 
   const selectTab = (index: number) => {
     setActiveIndex(index)
     const tab = tabs[index]
-    if (tab.slug) navigate(`/embed/chat/${tab.slug}?sid=${tab.slug}`)
+    if (tab.slug) navigate(chatUrl(tab.slug))
     else navigate('/embed/sessions')
     persist(tabs, index)
   }
@@ -178,7 +197,7 @@ export default function EmbedTabStrip() {
     setActiveIndex(newIndex)
     if (activeIndex === index) {
       const tab = newTabs[newIndex]
-      if (tab.slug) navigate(`/embed/chat/${tab.slug}?sid=${tab.slug}`)
+      if (tab.slug) navigate(chatUrl(tab.slug))
       else navigate('/embed/sessions')
     }
     persist(newTabs, newIndex)
@@ -236,7 +255,7 @@ export default function EmbedTabStrip() {
     if (index !== activeIndex) {
       setActiveIndex(index)
       const tab = tabs[index]
-      if (tab.slug) navigate(`/embed/chat/${tab.slug}?sid=${tab.slug}`)
+      if (tab.slug) navigate(chatUrl(tab.slug))
       else navigate('/embed/sessions')
       persist(tabs, index)
     }

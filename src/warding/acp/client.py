@@ -106,6 +106,7 @@ from warding.acp.types import (
     OPTION_ALLOW_ONCE,
     OUTCOME_CANCELLED,
     OUTCOME_SELECTED,
+    STOP_REASON_CANCELLED,
     STOP_REASON_END_TURN,
     UPDATE_AGENT_MESSAGE_CHUNK,
     UPDATE_AGENT_THOUGHT_CHUNK,
@@ -2013,9 +2014,9 @@ def _get_child_pids(parent_pid: int | None, _visited: set[int] | None = None) ->
 
     Uses a visited set to prevent infinite loops from PID cycles.
     On Linux, reads /proc/<pid>/task/*/children (kernel-provided, fast).
-    Falls back to pgrep -P on other platforms.
+    On macOS, asks libproc directly. Other POSIX hosts fall back to pgrep -P.
     """
-    if not parent_pid:
+    if type(parent_pid) is not int or parent_pid <= 0:
         return []
     if _visited is None:
         _visited = set()
@@ -2033,7 +2034,7 @@ def _get_child_pids(parent_pid: int | None, _visited: set[int] | None = None) ->
 
 
 def _direct_children(pid: int) -> list[int]:
-    """Return direct child PIDs. Uses /proc on Linux, pgrep on other POSIX.
+    """Return direct child PIDs via /proc, libproc, or the POSIX pgrep fallback.
 
     Windows: returns ``[]`` — there is no pgrep, and the tree kill goes through
     ``kill_process_tree`` (``taskkill /T``), which walks descendants itself, so
@@ -2041,6 +2042,10 @@ def _direct_children(pid: int) -> list[int]:
     """
     if platform_compat.IS_WINDOWS:
         return []
+    if sys.platform == "darwin":
+        native = platform_compat.darwin_child_pids(pid)
+        if native is not None:
+            return native
     if sys.platform == "linux":
         try:
             children: list[int] = []
@@ -2073,7 +2078,7 @@ def _get_start_time(pid: int) -> int | None:
     (a no-op on win32, where ``taskkill /T`` already walks the tree), so a
     missing start time has no effect there and avoids spawning a failing ``ps``.
     """
-    if platform_compat.IS_WINDOWS:
+    if platform_compat.IS_WINDOWS or type(pid) is not int or pid <= 1:
         return None
     try:
         if sys.platform == "linux":
@@ -5161,8 +5166,10 @@ class AcpClient:
                         got_complete = True
                         for tr_event in await asyncio.to_thread(self._read_new_tool_results_sync):
                             yield tr_event
+                        self._last_stop_reason = STOP_REASON_CANCELLED
                         yield AcpEvent(
                             kind=EVENT_COMPLETE,
+                            stop_reason=STOP_REASON_CANCELLED,
                             usage=TurnUsage(credits=self.last_prompt_stats.credits),
                         )
                         return
@@ -6034,6 +6041,17 @@ class AcpClient:
             self.last_prompt_stats.tool_calls.append((kind, title))
             logger.debug("ACP tool_call: %s (%s)", title, kind)
 
+    def _is_command_notification(self, kind: str, call_id: str) -> bool:
+        # Codex labels a recognized shell action by its effect. Classify it
+        # from the original execution notification, never the permission
+        # title or its inline kind. A missing command still takes the hard deny.
+        return _is_shell_kind(kind) or (
+            self.backend == ACP_BACKEND_CODEX
+            and isinstance(call_id, str)
+            and call_id.startswith("exec-")
+            and kind in ("read", "search")
+        )
+
     def _extract_tool_event(self, msg: JsonRpcMessage) -> AcpEvent | None:
         params = msg.params or {}
         update = params.get("update", {})
@@ -6116,7 +6134,7 @@ class AcpClient:
             # Capture the canonical shell signal from the raw kind BEFORE
             # redaction so the later permission_request event (which carries no
             # kind) can inherit it via the toolCallId cache below.
-            is_shell = False if codex_mcp is not None else _is_shell_kind(kind)
+            is_shell = codex_mcp is None and self._is_command_notification(kind, tool_call_id)
             mcp_server = codex_mcp[0] if codex_mcp is not None else _kiro_mcp_server_name(update)
             tool_name = codex_mcp[1] if codex_mcp is not None else _kiro_tool_name(update)
             if tool_call_id:
@@ -6327,8 +6345,14 @@ class AcpClient:
             self._tool_call_is_shell[tool_use_id] = True
             self._tool_call_mcp_server.pop(tool_use_id, None)
             self._tool_call_tool_name.pop(tool_use_id, None)
-        elif isinstance(kind, str) and kind:
-            self._tool_call_is_shell[tool_use_id] = _is_shell_kind(kind)
+        elif (
+            isinstance(kind, str)
+            and kind
+            and not (
+                self.backend == ACP_BACKEND_CODEX and self._tool_call_mcp_server.get(tool_use_id)
+            )
+        ):
+            self._tool_call_is_shell[tool_use_id] = self._is_command_notification(kind, tool_use_id)
         is_shell = self._tool_call_is_shell.get(tool_use_id, False)
         # Prefer rawInput.description over the SDK-supplied title (e.g.
         # Bash's "List Warding ACP module files" rather than `ls /home/user/project/...`).
