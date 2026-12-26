@@ -178,8 +178,9 @@ class Desk:
 
 
 _WRITING_GUIDANCE = (
-    "Respect user and project constraints, approvals and checks. For bounded edits, batch one "
-    "permitted shell read of named targets, helpers, types, aliases, tests, fixtures and config. "
+    "Respect user and project constraints, approvals and checks. For bounded edits, combine "
+    "targeted reads and scoped search for types, aliases, callers, helpers, tests, fixtures and "
+    "config in one permitted shell call. "
     "Use one small native patch across affected files. Reuse helpers. Account for library costs. "
     "Trace untrusted inputs through helpers to outputs. Check collections before iteration and "
     "null rows before unpacking or grouping. Project only public fields at every depth. Validate "
@@ -188,8 +189,8 @@ _WRITING_GUIDANCE = (
     "operands can overflow through rounding. Guard each accumulation, even sums of rounded "
     "differences. Preserve precision, valid results and output/error contracts. Introduce no new "
     "exceptions for valid data. Include short tests with distinct values and exact assertions for "
-    "empty inputs, boundaries, side effects and nonmutation. Keep all coverage. Check applied "
-    "hunks. Reply briefly. "
+    "empty inputs, boundaries, side effects and nonmutation. Keep all coverage. Check signatures "
+    "and hunks before applying. Verify the result; avoid duplicate reads. Reply briefly. "
 )
 
 _WRITE_REQUEST = re.compile(
@@ -321,14 +322,13 @@ def _snapshot(project: str, author: str, paths: list[str], goal: str) -> dict:
     if not isinstance(goal, str) or len(goal) > 1200 or _clean(goal) != goal:
         raise ReviewError("scope")
     root, repo, git, env = _repository(project)
-    files: dict[str, str] = {}
-    remaining = _MAX_PATCH
+    seen: set[str] = set()
     for name in paths:
         if (
             not isinstance(name, str)
             or not name
             or len(name) > 1024
-            or name in files
+            or name in seen
             or _PRIVATE.search(name)
             or not name.isprintable()
             or _clean(name) != name
@@ -345,25 +345,49 @@ def _snapshot(project: str, author: str, paths: list[str], goal: str) -> dict:
             or is_sensitive_path(str(target))
         ):
             raise ReviewError("scope")
-        rc, patch, truncated = _run_git_bounded(
-            [
-                *git,
-                "diff",
-                "--no-textconv",
-                "--no-ext-diff",
-                "--no-color",
-                "--no-renames",
-                "--no-relative",
-                "--unified=3",
-                "HEAD",
-                "--",
-                name,
-            ],
-            str(repo),
-            env,
-            8,
-            cap=remaining,
-        )
+        seen.add(name)
+
+    diff = [
+        *git,
+        "diff",
+        "--no-textconv",
+        "--no-ext-diff",
+        "--no-color",
+        "--no-renames",
+        "--no-relative",
+        "--unified=3",
+        "HEAD",
+        "--",
+    ]
+    batched: dict[str, str] = {}
+    if len(paths) > 1 and all(
+        re.fullmatch(r"[A-Za-z0-9_./-]+", name)
+        and not any(part in ("", ".", "..") for part in name.split("/"))
+        for name in paths
+    ):
+        rc, output, truncated = _run_git_bounded([*diff, *paths], str(repo), env, 8, cap=_MAX_PATCH)
+        if truncated:
+            raise ReviewError("scope")
+        # Only exact, unique Git headers count. Hunk content has a leading +, - or space.
+        # For nonstandard prefixes or ambiguous output keep the single-file path.
+        if not rc and output.startswith("diff --git "):
+            headers = {f"diff --git a/{name} b/{name}": name for name in paths}
+            for section in re.split(r"(?<=\n)(?=diff --git )", output):
+                matched = headers.pop(section.partition("\n")[0], None)
+                if matched is None:
+                    batched.clear()
+                    break
+                batched[matched] = section
+            if headers:
+                batched.clear()
+
+    files: dict[str, str] = {}
+    remaining = _MAX_PATCH
+    for name in paths:
+        if batched:
+            rc, patch, truncated = 0, batched[name], False
+        else:
+            rc, patch, truncated = _run_git_bounded([*diff, name], str(repo), env, 8, cap=remaining)
         remaining -= len(patch.encode())
         if truncated or remaining < 0:
             raise ReviewError("scope")
