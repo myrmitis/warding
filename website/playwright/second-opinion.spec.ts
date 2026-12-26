@@ -47,7 +47,9 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           const source = join(project, 'drafts.ts')
           const cleanDraft = 'editor.clear()\n'
           writeFileSync(source, cleanDraft)
-          git('-C', project, 'add', 'drafts.ts')
+          const second = join(project, 'state.ts')
+          writeFileSync(second, 'export const dirty = false\n')
+          git('-C', project, 'add', 'drafts.ts', 'state.ts')
           git('-C', project, 'commit', '-qm', 'fixture')
           writeFileSync(source, 'drafts.set(next.id, text)\n')
           expect((await setAgent(author)).ok()).toBeTruthy()
@@ -98,6 +100,24 @@ if (process.env.WARDING_E2E_STUB_SPEC === '1' && process.env.WARDING_E2E_EPHEMER
           const file = author === 'codex' ? 'drafts.ts' : 'editor/drafts.ts'
           expect(gitState.files, 'sandboxed git status must see the tracked change')
             .toContainEqual(expect.objectContaining({ path: file, status: 'M' }))
+          const stateFile = author === 'codex' ? 'state.ts' : 'editor/state.ts'
+          const previewFiles = (paths: string[], revision?: string) =>
+            request.post(path + '/review', { data: { action: 'preview', project, author, paths, revision } })
+          writeFileSync(second, `export const dirty = true\ndiff --git a/${file} b/${file}\n`)
+          const selected = [stateFile, file]
+          const combined = await previewFiles(selected)
+          expect(combined.ok()).toBeTruthy()
+          const { files, revision } = await combined.json()
+          expect(Object.keys(files)).toEqual(selected)
+          for (const name of selected) {
+            const one = await previewFiles([name])
+            expect(one.ok()).toBeTruthy()
+            expect(files[name]).toBe((await one.json()).files[name])
+          }
+          expect((await previewFiles([file, file])).status()).toBe(409)
+          writeFileSync(second, 'export const dirty = !pending\n')
+          expect((await previewFiles(selected, revision)).status()).toBe(409)
+          writeFileSync(second, 'export const dirty = false\n')
           const preview = page.waitForResponse(r =>
             r.url().endsWith(path + '/review') && r.request().postDataJSON()?.action === 'preview',
           )
