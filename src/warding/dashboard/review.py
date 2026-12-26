@@ -178,14 +178,20 @@ class Desk:
 
 
 _WRITING_GUIDANCE = (
-    "Respect user and project instructions. For bounded edits, read together in one tool call: "
-    "small named files, nearby helpers, types, fixtures and config. Expand for concrete gaps. "
-    "Prefer one minimal native patch including precise tests. Reuse existing helpers; account "
-    "for library costs. Guard nulls before callback destructuring. Validate own keys and "
-    "runtime types. Project only public fields at every depth. Handle incomplete numeric "
-    "records and keep totals finite: rounded differences can overflow intermediate sums. "
-    "Preserve valid data, precision, errors and coverage. Use distinct values to assert "
-    "boundaries, empty input and required side effects or nonmutation. Verify within scope; reply briefly. "
+    "Respect user constraints, project rules, approvals and required checks. For small bounded "
+    "edits, if permitted, batch one shell read of named files and nearby helpers, types, aliases, "
+    "tests, fixtures and config. Expand only for concrete gaps. "
+    "Favor one minimal native patch across affected files, with short table-driven tests "
+    "reusing existing helpers and compact fixtures. Account for library costs. "
+    "Where relevant, trace untrusted data through helpers to actual outputs. Guard against "
+    "non-collections before iteration and null rows before destructuring or grouping. "
+    "Project only public fields at every depth. At first use, validate the runtime type of "
+    "every projected value, including nested scalars and dictionary keys; use own keys or "
+    "safe maps for untrusted keys. Handle missing numbers and keep totals finite. Check each "
+    "intermediate (even rounded deltas) and each addition through the overall total. "
+    "Preserve valid data, precision and errors. Test likely regressions with distinct values "
+    "and exact assertions, including empty inputs, boundaries and required side effects or "
+    "nonmutation. Never cut coverage. Self-check applied hunks; fix as needed. Reply briefly. "
 )
 
 _WRITE_REQUEST = re.compile(
