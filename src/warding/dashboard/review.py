@@ -361,9 +361,7 @@ def _snapshot(project: str, author: str, paths: list[str], goal: str) -> dict:
     ]
     batched: dict[str, str] = {}
     if len(paths) > 1 and all(
-        re.fullmatch(r"[A-Za-z0-9_./-]+", name)
-        and not any(part in ("", ".", "..") for part in name.split("/"))
-        for name in paths
+        re.fullmatch(r"[A-Za-z0-9_./-]+", name) and Path(name).as_posix() == name for name in paths
     ):
         rc, output, truncated = _run_git_bounded([*diff, *paths], str(repo), env, 8, cap=_MAX_PATCH)
         if truncated:
