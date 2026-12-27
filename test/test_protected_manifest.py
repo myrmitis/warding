@@ -18,6 +18,7 @@ import re
 import shlex
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -256,23 +257,128 @@ def test_shell_matcher_windows_wildcard_match_is_segment_exact():
 # ── Layer 2b: the Linux launcher ──
 
 
-def _launcher_lists(script: str) -> dict[str, list[str]]:
+def _run_launcher_masks(script: str, *, before="", after=""):
     # Run the exact standalone mask-building block in a fresh process.
     block = script[script.index("SENSITIVE_DIRS = ") : script.index("EXPOSE_FILES = ")]
     program = (
-        "import os, json\n"
+        "import os, json, stat, sys, tempfile\n"
+        + before
+        + "\n"
         + block
+        + after
+        + "\n"
         + "print(json.dumps(dict(SENSITIVE_DIRS=SENSITIVE_DIRS, SENSITIVE_FILES=SENSITIVE_FILES)))"
     )
-    run = subprocess.run(
+    return subprocess.run(
         [sys.executable, "-I", "-c", program],
         cwd=config_dir(),
         capture_output=True,
         encoding="utf-8",
-        check=True,
         timeout=15,
     )
+
+
+def _launcher_lists(script: str) -> dict[str, list[str]]:
+    run = _run_launcher_masks(script)
+    run.check_returncode()
     return json.loads(run.stdout)
+
+
+def _assert_secret_mask_refused(run, stage):
+    assert run.returncode == 125
+    assert run.stdout == ""
+    expected = f"sandbox: BLOCKED [secret_mask_{stage}] cannot safely mask credentials"
+    assert run.stderr.strip() == expected
+
+
+@pytest.mark.parametrize("failure", ["open", "partial", "entry"])
+def test_linux_launcher_refuses_incomplete_app_scan(failure):
+    before = f"""
+from contextlib import nullcontext
+from types import SimpleNamespace
+
+def classify(**kwargs):
+    if {failure!r} == "entry":
+        raise OSError("private-app")
+    return True
+
+def entries():
+    yield SimpleNamespace(path="private-app", is_dir=classify)
+    raise FileNotFoundError("private-app")
+
+def fail_scan(path):
+    if {failure!r} == "open":
+        raise PermissionError("private-app")
+    return nullcontext(entries())
+
+os.scandir = fail_scan
+"""
+    run = _run_launcher_masks(sandbox._build_launcher_script(), before=before)
+    _assert_secret_mask_refused(run, "scan")
+
+
+@pytest.mark.parametrize("directory", [False, True])
+@pytest.mark.parametrize("status", [0, -1])
+def test_linux_launcher_checks_app_secret_bind(directory, status, tmp_path, monkeypatch):
+    root = tmp_path / "home"
+    secret = root / "apps" / "private-app" / ".app_secret"
+    secret.parent.mkdir(parents=True)
+    (root / "apps" / "without-secret").mkdir()
+    if directory:
+        secret.mkdir()
+    else:
+        secret.write_bytes(b"synthetic")
+    patterns = [(str(root), ["apps", "*", ".app_secret"])]
+    monkeypatch.setattr(pm, "wildcard_patterns", lambda *args: patterns)
+    after = f"""
+from unittest.mock import Mock
+_libc = Mock()
+_libc.mount.return_value = {status}
+_MS_BIND = 4096
+mask_app_secrets({str(tmp_path)!r})
+_libc.mount.assert_called_once()
+source, target, _, flags, _ = _libc.mount.call_args.args
+assert target == os.fsencode({str(secret)!r}) and flags == _MS_BIND
+assert os.path.isdir(source) == {directory!r}
+assert not (os.listdir(source) if {directory!r} else os.path.getsize(source))
+"""
+    run = _run_launcher_masks(sandbox._build_launcher_script(), after=after)
+    if status:
+        _assert_secret_mask_refused(run, "bind")
+    else:
+        assert run.returncode == 0, run.stderr
+    if not directory:
+        assert secret.read_bytes() == b"synthetic"
+
+
+@pytest.mark.parametrize("site", ["directory", "file", "ssh"])
+def test_linux_launcher_failed_bind_stops_before_restore_or_exec(site, tmp_path, monkeypatch):
+    monkeypatch.setattr(pm, "wildcard_patterns", lambda *args: [])
+    script = sandbox._build_launcher_script()
+    start = script.index("        # Bind-mount empty dirs over credential paths")
+    stop = script.index("        # Scrub sensitive env vars", start)
+    secret = tmp_path / "known_hosts"
+    secret.write_bytes(b"synthetic")
+    after = f"""
+from unittest.mock import Mock
+_libc = Mock()
+_libc.mount.return_value = -1
+_MS_BIND = 4096
+_tmpfs_src = SSH_DIR = {str(tmp_path)!r}
+SSH_KNOWN_HOSTS = {str(secret)!r}
+HIDE_SSH = {site == "ssh"!r}
+SENSITIVE_DIRS = [SSH_DIR] if {site == "directory"!r} else []
+SENSITIVE_FILES = [SSH_KNOWN_HOSTS] if {site == "file"!r} else []
+EXPOSE_FILES = [(SSH_KNOWN_HOSTS, "known_hosts")] if SENSITIVE_DIRS else []
+expose_data = dict.fromkeys([SSH_KNOWN_HOSTS], b"restored")
+read_file = open
+def open(path, mode):
+    assert mode == "rb", "restored into an unmasked directory"
+    return read_file(path, mode)
+"""
+    run = _run_launcher_masks(script, after=after + textwrap.dedent(script[start:stop]))
+    _assert_secret_mask_refused(run, "bind")
+    assert secret.read_bytes() == b"synthetic"
 
 
 @pytest.mark.parametrize("mode", MODES)
