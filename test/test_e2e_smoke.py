@@ -26,6 +26,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import weakref
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
@@ -62,7 +63,11 @@ def gateway():
             os.environ["WARDING_KIRO_BIN"] = previous
 
 
-_openers: dict[int, urllib.request.OpenerDirector] = {}
+# A new gateway can reuse a previous gateway's ephemeral port. Each process
+# gets its own session, which the cache can release with the process handle.
+_openers: weakref.WeakKeyDictionary[subprocess.Popen[bytes], urllib.request.OpenerDirector] = (
+    weakref.WeakKeyDictionary()
+)
 
 
 def _opener(gateway) -> urllib.request.OpenerDirector:
@@ -79,17 +84,46 @@ def _opener(gateway) -> urllib.request.OpenerDirector:
     session token has a fresh, non-revoked nonce so mixed_internal writes
     pass.
     """
-    opener = _openers.get(gateway.port)
+    opener = _openers.get(gateway.proc)
     if opener is None:
         jar = http.cookiejar.CookieJar()
         opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
         prime = urllib.request.Request(
             f"http://localhost:{gateway.port}/api/status?token={gateway.token}"
         )
-        with opener.open(prime, timeout=10):
-            pass
-        _openers[gateway.port] = opener
+        try:
+            with opener.open(prime, timeout=10):
+                pass
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            # Setup failures must not look like responses from the route under test.
+            raise AssertionError(f"Gateway session setup failed (HTTP {exc.code})") from None
+        _openers[gateway.proc] = opener
     return opener
+
+
+def test_smoke_sessions_are_scoped_to_each_gateway_process(gateway, acp_gateway):
+    """Exercise two live dashboard sessions, independent of OS port allocation."""
+    assert "version" in _api_get(gateway, "/api/status")
+    assert "version" in _api_get(acp_gateway, "/api/status")
+    first = _openers[gateway.proc]
+    second = _openers[acp_gateway.proc]
+    assert first is not second
+    for handle, opener in ((gateway, first), (acp_gateway, second)):
+        assert "version" in _api_get(handle, "/api/status")
+        assert _opener(handle) is opener
+
+
+def test_smoke_session_setup_failure_is_distinct_from_route_denial(acp_gateway):
+    from dataclasses import replace
+
+    # An unauthenticated bootstrap must fail before the route is attempted.
+    signed_out = replace(acp_gateway, token="")
+    with pytest.raises(AssertionError) as error:
+        _api_call(signed_out, "GET", "/api/status")
+    assert str(error.value) == "Gateway session setup failed (HTTP 403)"
+    assert acp_gateway.proc not in _openers
+    assert "version" in _api_get(acp_gateway, "/api/status")
 
 
 def _api_get(gateway, path: str) -> dict:
