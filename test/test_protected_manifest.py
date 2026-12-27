@@ -20,6 +20,7 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -291,6 +292,18 @@ def _assert_secret_mask_refused(run, stage):
     assert run.stderr.strip() == expected
 
 
+def _mask_test_script():
+    # These fixtures run only the mask block. It does not consume the POSIX
+    # identity fields that the full launcher generator requires on Windows.
+    if hasattr(os, "getuid") and hasattr(os, "getgid"):
+        return sandbox._build_launcher_script()
+    with (
+        patch.object(os, "getuid", return_value=1000, create=True),
+        patch.object(os, "getgid", return_value=1000, create=True),
+    ):
+        return sandbox._build_launcher_script()
+
+
 @pytest.mark.parametrize("failure", ["open", "partial", "entry"])
 def test_linux_launcher_refuses_incomplete_app_scan(failure):
     before = f"""
@@ -313,7 +326,7 @@ def fail_scan(path):
 
 os.scandir = fail_scan
 """
-    run = _run_launcher_masks(sandbox._build_launcher_script(), before=before)
+    run = _run_launcher_masks(_mask_test_script(), before=before)
     _assert_secret_mask_refused(run, "scan")
 
 
@@ -342,7 +355,7 @@ assert target == os.fsencode({str(secret)!r}) and flags == _MS_BIND
 assert os.path.isdir(source) == {directory!r}
 assert not (os.listdir(source) if {directory!r} else os.path.getsize(source))
 """
-    run = _run_launcher_masks(sandbox._build_launcher_script(), after=after)
+    run = _run_launcher_masks(_mask_test_script(), after=after)
     if status:
         _assert_secret_mask_refused(run, "bind")
     else:
@@ -354,7 +367,7 @@ assert not (os.listdir(source) if {directory!r} else os.path.getsize(source))
 @pytest.mark.parametrize("site", ["directory", "file", "ssh"])
 def test_linux_launcher_failed_bind_stops_before_restore_or_exec(site, tmp_path, monkeypatch):
     monkeypatch.setattr(pm, "wildcard_patterns", lambda *args: [])
-    script = sandbox._build_launcher_script()
+    script = _mask_test_script()
     start = script.index("        # Bind-mount empty dirs over credential paths")
     stop = script.index("        # Scrub sensitive env vars", start)
     secret = tmp_path / "known_hosts"
@@ -379,6 +392,21 @@ def open(path, mode):
     run = _run_launcher_masks(script, after=after + textwrap.dedent(script[start:stop]))
     _assert_secret_mask_refused(run, "bind")
     assert secret.read_bytes() == b"synthetic"
+
+
+@pytest.mark.parametrize("stage", ["stat", "type"])
+def test_linux_launcher_refuses_unverifiable_app_secret(stage):
+    after = f"""
+from unittest.mock import Mock
+WILDCARD_TARGETS = {{"private-app"}}
+if {stage!r} == "stat":
+    os.lstat = Mock(side_effect=PermissionError("private-app"))
+else:
+    os.lstat = Mock(return_value=Mock(st_mode=stat.S_IFLNK))
+mask_app_secrets(None)
+"""
+    run = _run_launcher_masks(_mask_test_script(), after=after)
+    _assert_secret_mask_refused(run, stage)
 
 
 @pytest.mark.parametrize("mode", MODES)
