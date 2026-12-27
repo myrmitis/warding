@@ -1622,8 +1622,25 @@ SKILL_TRUST_ROOT = {json.dumps(os.path.join(home, ".agents", "trust"))}
 SKILL_ACTIVE_PIN = {json.dumps(active_pin)}
 SKILL_OPTIONAL_TARGETS = {json.dumps(optional_targets)}
 SENSITIVE_FILES = {files_json}
-# Expand in the launcher, never on the gateway event loop. Classify the final
-# components in the mount loops below, just like the literal manifest rows.
+WILDCARD_TARGETS = set()
+
+def block_secret_mask(stage):
+    # The launcher is a standalone process. Give callers a stable reason
+    # without exposing a pathname, app name or exception text on stderr.
+    print(f"sandbox: BLOCKED [secret_mask_{{stage}}] cannot safely mask credentials",
+          file=sys.stderr)
+    raise SystemExit(125) from None
+
+def wildcard_dirs(base):
+    try:
+        entries = os.scandir(base)
+    except (FileNotFoundError, NotADirectoryError):
+        return []  # An absent apps tree is normal on a fresh install.
+    # An error after opening the directory means the list may be partial.
+    with entries as children:
+        return [e.path for e in children if e.is_dir(follow_symlinks=False)]
+
+# Expand in the launcher, never on the gateway event loop.
 for root, parts in {patterns_json}:
     paths = [root]
     for part in parts:
@@ -1633,15 +1650,43 @@ for root, parts in {patterns_json}:
         matches = []
         for base in paths:
             try:
-                with os.scandir(base) as entries:
-                    matches.extend(e.path for e in entries if e.is_dir(follow_symlinks=False))
-            except (FileNotFoundError, NotADirectoryError):
-                continue
+                matches.extend(wildcard_dirs(base))
+            except OSError:
+                block_secret_mask("scan")
         paths = matches
     for path in paths:
         if not any(os.path.commonpath((path, v)) == path for v in {visible_json}):
+            WILDCARD_TARGETS.add(path)
             SENSITIVE_DIRS.append(path)
             SENSITIVE_FILES.append(path)
+
+def bind_secret_mask(path, tmpfs_src, *, directory):
+    # Never proceed to selective restoration (or exec) over a failed mask.
+    try:
+        if directory:
+            source = tempfile.mkdtemp(dir=tmpfs_src)
+        else:
+            fd, source = tempfile.mkstemp(dir=tmpfs_src)
+            os.close(fd)
+        if _libc.mount(os.fsencode(source), os.fsencode(path), None, _MS_BIND, None) != 0:
+            block_secret_mask("bind")
+    except OSError:
+        block_secret_mask("bind")
+
+def mask_app_secrets(tmpfs_src):
+    # Keep the targets in both lists for the hardlink checks, but bind them
+    # exactly once. isfile/isdir would silently discard permission errors.
+    for path in WILDCARD_TARGETS:
+        try:
+            mode = os.lstat(path).st_mode
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            block_secret_mask("stat")
+        if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+            block_secret_mask("type")
+        bind_secret_mask(path, tmpfs_src, directory=stat.S_ISDIR(mode))
+
 EXPOSE_FILES = {expose_json}
 ENV_PREFIXES = {env_prefixes_json}
 SSH_DIR = {ssh_dir}
@@ -1825,11 +1870,13 @@ def main():
 
         # Bind-mount empty dirs over credential paths (per-dir tmpdir to
         # prevent content leaking across mounts via shared backing dir).
+        mask_app_secrets(_tmpfs_src)
         for d in SENSITIVE_DIRS:
+            if d in WILDCARD_TARGETS:
+                continue
             target = d.encode()
             if os.path.isdir(target):
-                per_dir_empty = tempfile.mkdtemp(dir=_tmpfs_src).encode()
-                _libc.mount(per_dir_empty, target, None, _MS_BIND, None)
+                bind_secret_mask(target, _tmpfs_src, directory=True)
 
         # Restore selectively exposed files into the now-empty mounts
         for src_path, filename in EXPOSE_FILES:
@@ -1850,11 +1897,11 @@ def main():
         # empty tempfile from a tmpfs (cross-fs) when available so the bind
         # cannot corrupt the target's host directory entry on namespace exit.
         for f in SENSITIVE_FILES:
+            if f in WILDCARD_TARGETS:
+                continue
             target = f.encode()
             if os.path.isfile(target):
-                fd, empty_path = tempfile.mkstemp(dir=_tmpfs_src)
-                os.close(fd)
-                _libc.mount(empty_path.encode(), target, None, _MS_BIND, None)
+                bind_secret_mask(target, _tmpfs_src, directory=False)
 
         # .ssh: hide keys but expose known_hosts content (strict only)
         if HIDE_SSH and os.path.isdir(SSH_DIR):
@@ -1864,8 +1911,7 @@ def main():
                     kh_data = fh.read()
             # Cross-fs source for the same kernel-race reason as SENSITIVE_DIRS
             # (line 371) and SENSITIVE_FILES (line 389).
-            ssh_tmp = tempfile.mkdtemp(dir=_tmpfs_src).encode()
-            _libc.mount(ssh_tmp, SSH_DIR.encode(), None, _MS_BIND, None)
+            bind_secret_mask(SSH_DIR, _tmpfs_src, directory=True)
             if kh_data:
                 with open(os.path.join(SSH_DIR, "known_hosts"), "wb") as fh:
                     fh.write(kh_data)
