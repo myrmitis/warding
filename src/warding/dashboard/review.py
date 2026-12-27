@@ -179,18 +179,19 @@ class Desk:
 
 _WRITING_GUIDANCE = (
     "Respect user and project constraints, approvals and checks. For bounded edits, combine "
-    "targeted reads and scoped search for types, aliases, callers, helpers, tests, fixtures and "
-    "config in one permitted shell call. "
-    "Use one small native patch across affected files. Reuse helpers. Account for library costs. "
-    "Trace untrusted inputs through helpers to outputs. Check collections before iteration and "
-    "null rows before unpacking or grouping. Project only public fields at every depth. Validate "
-    "field and key runtime types before use, including nested scalars. Use own keys or safe maps. "
-    "Check missing numbers and keep totals finite, including existing helper subtotals: finite "
-    "operands can overflow through rounding. Guard each accumulation, even sums of rounded "
-    "differences. Preserve precision, valid results and output/error contracts. Introduce no new "
-    "exceptions for valid data. Include short tests with distinct values and exact assertions for "
-    "empty inputs, boundaries, side effects and nonmutation. Keep all coverage. Check signatures "
-    "and hunks before applying. Verify the result; avoid duplicate reads. Reply briefly. "
+    "targeted reads and scoped search for types, aliases, signatures, callers, helpers, config, "
+    "tests and fixtures in one permitted shell call. Use one small native patch across affected "
+    "files. Reuse helpers. Account for library costs. Trace untrusted inputs through helpers to "
+    "output, flush and termination. Wait for pending writes before closing or exiting, including "
+    "large piped output. Check collections before iteration and null rows before unpacking or "
+    "grouping. Project only public fields at every depth. Validate field and key runtime types "
+    "before use, including nested scalars. Use own keys or safe maps. Keep counts consistent "
+    "despite missing display fields. Check missing numbers and keep totals finite: check every "
+    "addition for overflow, including existing helper subtotals adding rounded differences. "
+    "Preserve precision, valid results and output/error contracts; no new exceptions for valid "
+    "data. Use short tests, reusable fixtures, distinct values and exact assertions for empty "
+    "inputs, boundaries, side effects and nonmutation. Keep all coverage. Check signatures and "
+    "hunks before applying. Verify the result; avoid duplicate reads. Reply briefly. "
 )
 
 _WRITE_REQUEST = re.compile(
