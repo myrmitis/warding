@@ -83,7 +83,8 @@ def fixture(tmp_path, monkeypatch):
 
     def git(args, cwd, env, timeout, cap=100000):
         if "rev-parse" in args:
-            return 0, str(tmp_path), False
+            assert args[-4:] == ["rev-parse", "--show-toplevel", "--verify", "HEAD"]
+            return 0, f"{tmp_path}\n{'a' * 40}\n", False
         assert (
             args[-2:] == ["--", NAME] and "--no-ext-diff" in args and "--literal-pathspecs" in args
         )
@@ -248,8 +249,9 @@ def paired(fixture, monkeypatch):
     previous = review._run_git_bounded
 
     def tracked(args, cwd, env, timeout, cap=100000):
-        if "--verify" in args:
-            return 0, f.head + "\n", False
+        if "rev-parse" in args:
+            assert args[-4:] == ["rev-parse", "--show-toplevel", "--verify", "HEAD"]
+            return 0, f"{f.slot.project}\n{f.head}\n", False
         if "--check" in args:
             assert args[-3:] == ["HEAD", "--", NAME]
             assert {"--no-ext-diff", "--no-textconv", "--literal-pathspecs"} <= set(args)

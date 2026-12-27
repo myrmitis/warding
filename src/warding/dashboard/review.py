@@ -178,20 +178,27 @@ class Desk:
 
 
 _WRITING_GUIDANCE = (
-    "Respect user and project constraints, approvals and checks. For bounded edits, combine "
-    "targeted reads and scoped search for types, aliases, signatures, callers, helpers, config, "
-    "tests and fixtures in one permitted shell call. Use one small native patch across affected "
-    "files. Reuse helpers. Account for library costs. Trace untrusted inputs through helpers to "
+    "Respect user and project constraints, approvals, checks and tests. For bounded edits, "
+    "use one permitted scoped call for targets, imports/aliases, transitive type definitions, "
+    "signatures, callers, config, clean data builders, helpers, tests and fixtures together. "
+    "Prefer compact idioms; consolidate repeated guards at the trust boundary and reuse safe "
+    "projections, helpers and fixtures. No generic infrastructure for one edit. Account for "
+    "algorithmic and library costs. Trace untrusted inputs through helpers to "
     "output, flush and termination. Wait for pending writes before closing or exiting, including "
     "large piped output. Check collections before iteration and null rows before unpacking or "
     "grouping. Project only public fields at every depth. Validate field and key runtime types "
     "before use, including nested scalars. Use own keys or safe maps. Keep counts consistent "
-    "despite missing display fields. Check missing numbers and keep totals finite: check every "
-    "addition for overflow, including existing helper subtotals adding rounded differences. "
+    "despite missing display fields. Handle missing numbers and keep totals finite. Guard the "
+    "result of each accumulation, including += inside existing helpers: adding a rounded "
+    "difference can overflow a subtotal even when inputs and the final total are finite. "
     "Preserve precision, valid results and output/error contracts; no new exceptions for valid "
     "data. Use short tests, reusable fixtures, distinct values and exact assertions for empty "
-    "inputs, boundaries, side effects and nonmutation. Keep all coverage. Check signatures and "
-    "hunks before applying. Verify the result; avoid duplicate reads. Reply briefly. "
+    "inputs, boundaries, side effects and nonmutation. Keep all coverage. Before applying one "
+    "small native patch across files, check signatures and review the hunks against the "
+    "request and edge cases. Verify expected changed paths and hunks "
+    "from the edit result; a receipt proves only application. If incomplete or uncertain, use "
+    "one focused read. Don't repeat inventory, stats, keyword searches or diffs just to summarize. "
+    "Reply briefly; report checks and gaps accurately. "
 )
 
 _WRITE_REQUEST = re.compile(
@@ -282,7 +289,7 @@ def _desk(slot: Any) -> Desk:
     return slot._review_desk
 
 
-def _repository(project: str) -> tuple[Path, Path, list[str], dict[str, str]]:
+def _repository(project: str) -> tuple[Path, Path, list[str], dict[str, str], str]:
     root = Path(project).expanduser().resolve()
     if not root.is_dir() or is_sensitive_path(str(root)):
         raise ReviewError("scope")
@@ -308,13 +315,23 @@ def _repository(project: str) -> tuple[Path, Path, list[str], dict[str, str]]:
     }
     if _repo_declares_filter_driver(git, str(root), env):
         raise ReviewError("scope")
-    rc, top, truncated = _run_git_bounded([*git, "rev-parse", "--show-toplevel"], str(root), env, 5)
-    if rc or truncated or not top.strip():
+    rc, output, truncated = _run_git_bounded(
+        [*git, "rev-parse", "--show-toplevel", "--verify", "HEAD"], str(root), env, 4
+    )
+    if rc or truncated or not output.endswith("\n"):
         raise ReviewError("scope")
-    repo = Path(top.rstrip("\n")).resolve()
+    # Split from the right: the repository name itself can contain newlines.
+    top, _, head = output[:-1].rpartition("\n")
+    if (
+        "\0" in top
+        or not Path(top).is_absolute()
+        or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", head)
+    ):
+        raise ReviewError("scope")
+    repo = Path(top).resolve()
     if not root.is_relative_to(repo):
         raise ReviewError("scope")
-    return root, repo, git, env
+    return root, repo, git, env, head
 
 
 def _snapshot(project: str, author: str, paths: list[str], goal: str) -> dict:
@@ -322,7 +339,7 @@ def _snapshot(project: str, author: str, paths: list[str], goal: str) -> dict:
         raise ReviewError("scope")
     if not isinstance(goal, str) or len(goal) > 1200 or _clean(goal) != goal:
         raise ReviewError("scope")
-    root, repo, git, env = _repository(project)
+    root, repo, git, env, _ = _repository(project)
     seen: set[str] = set()
     for name in paths:
         if (
@@ -804,10 +821,7 @@ async def fix_message(request: web.Request, slot: Any, data: dict) -> PendingFix
 
 
 def _tracked(project: str) -> tuple[str, list[str]]:
-    root, repo, git, env = _repository(project)
-    rc, head, bad = _run_git_bounded([*git, "rev-parse", "--verify", "HEAD"], str(repo), env, 4)
-    if rc or bad or not re.fullmatch("[0-9a-f]{40,64}", head.strip()):
-        raise ReviewError("scope")
+    root, repo, git, env, head = _repository(project)
     rc, names, bad = _run_git_bounded(
         [
             *git,
@@ -829,13 +843,13 @@ def _tracked(project: str) -> tuple[str, list[str]]:
     )
     if rc or bad or "\ufffd" in names:
         raise ReviewError("scope")
-    return head.strip(), names.rstrip("\0").split("\0") if names else []
+    return head, names.rstrip("\0").split("\0") if names else []
 
 
 def _diff_check(project: str, paths: list[str]) -> str:
     """Return a local warning for the validated paths. Never forward Git's quoted source."""
     try:
-        _, repo, git, env = _repository(project)
+        _, repo, git, env, _ = _repository(project)
         rc, out, bad = _run_git_bounded(
             [
                 *git,

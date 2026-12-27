@@ -346,7 +346,7 @@ def _delivery_delta(work_dir: str, branch: str, start: str, end: str, latest: st
 
     if not all(re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", rev) for rev in (start, end, latest)):
         raise ValueError("Invalid checkpoint")
-    root, repo, git, env = review._repository(work_dir)
+    root, repo, git, env, _ = review._repository(work_dir)
     if repo != root or not (root / ".git").is_file():
         raise ValueError("Not a linked worktree")
 
