@@ -102,37 +102,28 @@ def _opener(gateway) -> urllib.request.OpenerDirector:
     return opener
 
 
-def test_smoke_sessions_are_scoped_to_each_gateway_process(monkeypatch):
-    from types import SimpleNamespace
-    from unittest.mock import MagicMock, Mock
-
-    def handle():
-        return SimpleNamespace(proc=Mock(), port=43123, token="fixture")
-
-    first, second = handle(), handle()
-    a, b = MagicMock(), MagicMock()
-    monkeypatch.setattr(urllib.request, "build_opener", Mock(side_effect=[a, b]))
-    assert _opener(first) is a
-    assert _opener(first) is a
-    assert _opener(second) is b
-    assert _opener(second) is b
-    a.open.assert_called_once()
-    b.open.assert_called_once()
+def test_smoke_sessions_are_scoped_to_each_gateway_process(gateway, acp_gateway):
+    """Exercise two live dashboard sessions, independent of OS port allocation."""
+    assert "version" in _api_get(gateway, "/api/status")
+    assert "version" in _api_get(acp_gateway, "/api/status")
+    first = _openers[gateway.proc]
+    second = _openers[acp_gateway.proc]
+    assert first is not second
+    for handle, opener in ((gateway, first), (acp_gateway, second)):
+        assert "version" in _api_get(handle, "/api/status")
+        assert _opener(handle) is opener
 
 
-def test_smoke_session_setup_failure_is_distinct_from_route_denial(monkeypatch):
-    from types import SimpleNamespace
-    from unittest.mock import Mock
+def test_smoke_session_setup_failure_is_distinct_from_route_denial(acp_gateway):
+    from dataclasses import replace
 
-    handle = SimpleNamespace(proc=Mock(), port=43123, token="fixture")
-    opener = Mock()
-    opener.open.side_effect = urllib.error.HTTPError("fixture", 403, "denied", {}, None)
-    monkeypatch.setattr(urllib.request, "build_opener", Mock(return_value=opener))
+    # An unauthenticated bootstrap must fail before the route is attempted.
+    signed_out = replace(acp_gateway, token="")
     with pytest.raises(AssertionError) as error:
-        _api_call(handle, "POST", "/api/skills/-/discover/install", {})
+        _api_call(signed_out, "GET", "/api/status")
     assert str(error.value) == "Gateway session setup failed (HTTP 403)"
-    assert handle.proc not in _openers
-    opener.open.assert_called_once()
+    assert acp_gateway.proc not in _openers
+    assert "version" in _api_get(acp_gateway, "/api/status")
 
 
 def _api_get(gateway, path: str) -> dict:
