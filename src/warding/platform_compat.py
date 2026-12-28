@@ -1420,6 +1420,39 @@ def _windows_system_dirs() -> tuple[str, ...]:
 _UNPINNED_TOOL_PROBED: set[str] = set()
 
 
+def review_git_executable() -> str:
+    """Avoid xcrun's cache writes only when the system Git selection is unambiguous."""
+    if sys.platform != "darwin" or any(
+        key in os.environ for key in ("DEVELOPER_DIR", "TOOLCHAINS", "SDKROOT")
+    ):
+        return "git"
+    from warding.apple_speech import _is_trusted_toolchain
+
+    try:
+        # Relative PATH entries can select a different Git in the project's working directory.
+        if any(not os.path.isabs(entry) for entry in os.get_exec_path()):
+            return "git"
+        if shutil.which("git") != "/usr/bin/git":
+            return "git"
+        selected = os.readlink("/var/db/xcode_select_link")
+        if selected == "/Applications/Xcode.app/Contents/Developer":
+            candidate = "/Applications/Xcode.app/Contents/Developer/usr/bin/git"
+        elif selected == "/Library/Developer/CommandLineTools":
+            candidate = "/Library/Developer/CommandLineTools/usr/bin/git"
+        else:
+            return "git"
+        if (
+            os.path.realpath(candidate, strict=True) == candidate
+            and os.path.isfile(candidate)
+            and os.access(candidate, os.X_OK)
+            and _is_trusted_toolchain(candidate)
+        ):
+            return candidate
+    except OSError:
+        pass
+    return "git"
+
+
 def _log_tool_outside_trusted_dirs(name: str, directories: tuple[str, ...]) -> None:
     """Log once per *name* when the pin is what made a present tool unavailable.
 

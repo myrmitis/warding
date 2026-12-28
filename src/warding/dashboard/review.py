@@ -40,6 +40,7 @@ from warding.dashboard.origin import request_is_dashboard_person
 from warding.harness_router import cli_auth
 from warding.harness_router.connect import sign_in_facts
 from warding.platform import redact_via_context as redact
+from warding.platform_compat import review_git_executable
 from warding.providers.acp import provider_backend
 from warding.security import (
     is_sensitive_path,
@@ -208,6 +209,13 @@ _WRITE_REQUEST = re.compile(
 )
 
 
+def _writing_guidance() -> str:
+    git = review_git_executable()
+    if git == "git":
+        return _WRITING_GUIDANCE
+    return _WRITING_GUIDANCE + f"For Git reads like status or diff, use {git} instead of git. "
+
+
 def writing_context(desk: Desk | None, request: str, *, project_turn: bool) -> str | None:
     if desk is not None and desk.pairing:
         local_check = (
@@ -218,7 +226,7 @@ def writing_context(desk: Desk | None, request: str, *, project_turn: bool) -> s
         )
         return (
             "[System: Warding paired turn: You write; Warding handles independent review "
-            f"when needed. {_WRITING_GUIDANCE}"
+            f"when needed. {_writing_guidance()}"
             "No delegation, branch changes or commits unless requested or required. "
             f"{local_check}"
             "Run all relevant checks and tests unless instructed otherwise. Report "
@@ -250,7 +258,8 @@ def writing_context(desk: Desk | None, request: str, *, project_turn: bool) -> s
                 return None
     if _WRITE_REQUEST.match(instruction.lstrip()) and not _READ_ONLY.search(instruction):
         return (
-            f"[System: Warding project edit: Only edit if requested. {_WRITING_GUIDANCE.rstrip()}]"
+            "[System: Warding project edit: Only edit if requested. "
+            f"{_writing_guidance().rstrip()}]"
         )
     return None
 
@@ -289,12 +298,14 @@ def _desk(slot: Any) -> Desk:
     return slot._review_desk
 
 
-def _repository(project: str) -> tuple[Path, Path, list[str], dict[str, str], str]:
+def _repository(
+    project: str, *, for_review: bool = False
+) -> tuple[Path, Path, list[str], dict[str, str], str]:
     root = Path(project).expanduser().resolve()
     if not root.is_dir() or is_sensitive_path(str(root)):
         raise ReviewError("scope")
     git = [
-        "git",
+        review_git_executable() if for_review else "git",
         "--literal-pathspecs",
         "-c",
         "core.fsmonitor=",
@@ -339,7 +350,7 @@ def _snapshot(project: str, author: str, paths: list[str], goal: str) -> dict:
         raise ReviewError("scope")
     if not isinstance(goal, str) or len(goal) > 1200 or _clean(goal) != goal:
         raise ReviewError("scope")
-    root, repo, git, env, _ = _repository(project)
+    root, repo, git, env, _ = _repository(project, for_review=True)
     seen: set[str] = set()
     for name in paths:
         if (
@@ -821,7 +832,7 @@ async def fix_message(request: web.Request, slot: Any, data: dict) -> PendingFix
 
 
 def _tracked(project: str) -> tuple[str, list[str]]:
-    root, repo, git, env, head = _repository(project)
+    root, repo, git, env, head = _repository(project, for_review=True)
     rc, names, bad = _run_git_bounded(
         [
             *git,
@@ -849,7 +860,7 @@ def _tracked(project: str) -> tuple[str, list[str]]:
 def _diff_check(project: str, paths: list[str]) -> str:
     """Return a local warning for the validated paths. Never forward Git's quoted source."""
     try:
-        _, repo, git, env, _ = _repository(project)
+        _, repo, git, env, _ = _repository(project, for_review=True)
         rc, out, bad = _run_git_bounded(
             [
                 *git,

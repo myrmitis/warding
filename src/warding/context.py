@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from warding import model_registry
-from warding.agent import _prompt_path
+from warding.agent import _BUNDLED_CFG_DIR, _prompt_path
 from warding.agent_discovery import agent_skill_globs
 from warding.config.loader import WardingConfig, workspace_dir_for
 from warding.config.paths import kiro_agents_dir
@@ -1165,6 +1165,86 @@ def _critical_rules_for(session_key: str | None, runtime_source: str | None) -> 
     """
     source = _resolve_runtime_source(session_key or "", runtime_source)
     return _CRITICAL_RULES if source == "dashboard" else _CRITICAL_RULES_CHANNEL
+
+
+# Trust dashboard.review.writing_context via action_context, not markers pasted into user text.
+_WRITING_CONTEXT_PREFIXES = (
+    "[System: Warding project edit: ",
+    "[System: Warding paired turn: You write;",
+)
+
+_PROJECT_EDIT_TUTORIALS = (
+    (
+        "### Subagent Orchestration",
+        "- `learn_add`",
+        """Only delegate hard/large or context-heavy work. Send all independent tasks in one
+`spawn_run(tasks=...)` batch (up to {{MAX_SUBAGENTS}} concurrent; overflow queues).
+Keep dependencies sequential. Don't spawn one agent to do your job; use a single `task`
+only to isolate bulk output or for a specialist/different model.
+
+Context defaults on. Disable groups only when demonstrably unnecessary, not to save
+tokens. For self-contained work prefer `include_memory=false`; pass individual facts
+inline. Keep `include_lessons=true` for code, edits or git; use `include_project=false`
+only outside the project.
+
+After `spawn_run`, tell the user how many agents you spawned and **STRICTLY END YOUR TURN**.
+No polling, tools, edits, investigation or other work. Only synthesize after ALL automatic
+`[Subagent completion event]` messages arrive.""",
+    ),
+    (
+        "## Wait & Webhook Tools",
+        "## Browser",
+        """For short external waits (<30 min), use `wait` (60-1800s), then check results yourself.
+For requested review loops, wait 300s between checks, fix findings and push authorized
+revisions. Stop and report when clean, only false positives remain, the comment count
+hasn't decreased in 3 rounds, or after 5 rounds total.
+
+For longer tasks, monitoring or polling until a condition, use `monitor_start` with full
+checks, exit condition and idle gap after turn end (300s for CI). One loop per session;
+starting replaces it. Tell the user it's active and END YOUR TURN. Each cycle check, act and
+report only real signals. Call `autonudge_stop` on completion or user stop; max_cycles
+(default 24) is only a backstop. Use `monitor_update` for stale instructions, interval or
+cap without resetting the count. If arming fails, no loop is running: say so and use
+in-turn wait+poll instead.
+
+For fresh sessions or unavailable monitoring use `warding.heartbeat.append_heartbeat_task(entry)`,
+never edit the queue directly. Keep with HEARTBEAT_KEEP, omit to finish. Notify only on
+real signals via `<!-- deliver:dashboard -->` or `<!-- deliver:slack -->`.
+
+Before ending with an outstanding webhook callback, save context via `register_hook`.
+On `=== Restored Context (from prior session) ===`, read carefully. Old context may be
+missing; give stale context less weight and verify before acting. Re-register only for
+another pending callback.""",
+    ),
+    (
+        "## Browser",
+        "**Refs die with the page.**",
+        """For viewing, interaction, login, JS or visual verification, your PRIMARY tool is the
+dashboard `browser` MCP tool; prefer `web_fetch` for plain reading. Use `op=navigate` with
+URL in `args`, then `op=snapshot` for refs before click/type. Other ops: press_key, hover,
+select_option, screenshot, wait_for, back, console.
+
+**Fall back to `playwright-cli` only when the `browser` tool tells you to**; also use it
+for attached browsers (`attach --extension`) or full operate verbs. Don't launch it first
+on desktop: unsigned Chromium triggers a macOS security prompt outside the panel. If missing,
+use `web_fetch` / `web_search` and advise installation (Node.js 20+, Settings > Browser).
+Read snapshot YAML only if needed. Use the printed path relative to the command's directory,
+or `$PLAYWRIGHT_MCP_OUTPUT_DIR/<printed filename>` after moving; never guess. After attach
+pass the named session (`--s=chrome`) every time; don't re-attach for a missing default.""",
+    ),
+)
+
+
+def _compact_project_prompt(prompt: str) -> str:
+    """Keep the full prompt if a tutorial boundary moves across another section."""
+    compact = prompt
+    for heading, resume_at, brief in _PROJECT_EDIT_TUTORIALS:
+        before, start, tail = compact.partition(f"\n{heading}\n")
+        tutorial, stop, after = tail.partition(f"\n{resume_at}")
+        if not start or not stop or "\n## " in tutorial:
+            return prompt
+        compact = f"{before}{start}\n{brief}\n{stop}{after}"
+    return compact
 
 
 # Per-agent opt-out cache for the dashboard-contract context (``_CRITICAL_RULES``
@@ -2630,6 +2710,7 @@ class ContextBuilder:
         if is_new_session:
             # Agent prompt goes BEFORE session context wrapper
             # so the LLM treats it as its identity, not background info.
+            pp: Path | None = None
             if is_cc:
                 # CC gets the SAME Warding persona prompt as kiro — including
                 # the Output Format rules (diff blocks, image embeds, OPTIONS)
@@ -2656,6 +2737,16 @@ class ContextBuilder:
                 except OSError:
                     agent_prompt = ""
             if agent_prompt:
+                if (
+                    project
+                    and mode in ("", "chat")
+                    and not minimal_context
+                    and not is_custom
+                    and action_context
+                    and action_context.startswith(_WRITING_CONTEXT_PREFIXES)
+                    and pp == _BUNDLED_CFG_DIR / "prompt.md"
+                ):
+                    agent_prompt = _compact_project_prompt(agent_prompt)
                 agent_prompt = self._resolve_prompt_templates(agent_prompt, session_key or "")
                 agent_prompt = self._substitute_bot_name(agent_prompt)
                 parts.append(
