@@ -78,20 +78,21 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
 <BaseLayout title={title} description={description} register="night" footerRegister="paper" ogSlug="home" jsonLd={[softwareApplication(), organization(), webSite(), faqPage(faqs)]} bodyClass="home">
   <section class="hero" aria-labelledby="headline">
     <div class="vista">
-      <Image class="landscape" src={lookout} format="webp" quality={89} loading="eager" fetchpriority="high"
+      <Image class="landscape" src={lookout} format="webp" widths={[800, 1280, 1920]} sizes="(max-width: 740px) 740px, (max-width: 1240px) 1240px, 100vw" quality={89} loading="eager" fetchpriority="high"
         alt="An illuminated lookout above the pines at dusk, with a crescent moon over the mountains." />
       <div class="wrap">
         <div class="intro">
+          <p class="kicker">Code review for Mac</p>
           <h1 id="headline">{site.reviewHeadline[0]}<br /><em>{site.reviewHeadline[1]}</em></h1>
-          <p class="promise">Pair Codex and Claude Code on one task. Warding hands the change to the other agent for review, then sends back only the fixes you choose.</p>
+          <p class="promise">Have Claude Code review Codex’s work, or swap roles. Check each finding by line and choose which fixes to send back to the original chat.</p>
           <div class="actions">
             <Download />
-            <button class="handoff" type="button" hidden data-url={`${site.domain}/quickstart/`}>
-              <Copy size={16} aria-hidden="true" /> Copy Mac link
-            </button>
             <a class="tour-link" href="#second-opinion">Try a review <ArrowDown size={18} aria-hidden="true" /></a>
           </div>
-          <p class="release-line">Free beta <span>·</span> Apple silicon &amp; Intel <span>·</span> <a href="/quickstart/#verify">Signed &amp; notarized</a></p>
+          <button class="handoff" type="button" hidden data-url={`${site.domain}/quickstart/`}>
+            <Copy size={16} aria-hidden="true" /> Copy Mac link
+          </button>
+          <p class="release-line"><span>Free supervised beta</span> <span>Apple silicon &amp; Intel</span> <a href="/quickstart/#verify">Signed &amp; notarized</a></p>
           <p role="status" class="copy-status"></p>
           <p class="after" role="status" hidden>Open the DMG and drag Warding to Applications. <a href="/quickstart/">First chat guide</a></p>
         </div>
@@ -165,28 +166,36 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
 </script>
 <style>
   .hero { position: relative; isolation: isolate; background: #0b172f; }
-  .landscape, .vista::before { position: absolute; inset: 0; width: 100%; height: clamp(540px, 43vw, 690px); }
+  .vista { position: relative; }
+  .landscape, .vista::before { position: absolute; inset: 0; width: 100%; height: calc(100% + 64px); }
   .landscape {
-    z-index: -2; object-fit: cover; object-position: 62% 65%;
-    mask-image: linear-gradient(#000 78%, transparent);
+    z-index: -2; object-fit: cover; object-position: 66% 60%;
+    mask-image: linear-gradient(#000 74%, transparent);
   }
   .vista::before {
     content: ""; z-index: -1;
-    background: linear-gradient(90deg, rgba(9,21,47,.75), rgba(11,24,50,.56) 35%, transparent 69%);
+    background: linear-gradient(90deg, #09152fe6, #0b1832b8 34%, transparent 70%);
+    mask-image: linear-gradient(#000 88%, transparent);
   }
-  .vista .wrap { padding-top: clamp(128px, 9.3vw, 157px); }
+  .vista .wrap { padding-top: clamp(119px, 9.7vw, 172px); padding-bottom: clamp(8px, 1.5vw, 26px); }
+  .kicker {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 18px;
+    color: #ffcf9d; font: 500 .8rem/1.5 var(--font-mono); text-transform: uppercase; letter-spacing: .12em;
+  }
+  .kicker::before { content: ""; width: 36px; height: 1px; background: currentColor; }
   .intro { max-width: 57%; }
   .hero :global(.opinion) { margin-top: 40px; }
-  h1 { font-size: min(6.05vw, 5.45rem); line-height: 1; font-weight: 500; letter-spacing: -.026em; word-spacing: .035em; text-wrap: initial; }
+  h1 { font-size: min(5.75vw, 5.1rem); line-height: 1; font-weight: 500; letter-spacing: -.026em; word-spacing: .035em; text-wrap: initial; }
   em { color: #ffcf9d; font-style: italic; font-weight: 450; }
-  .promise { margin-top: 24px; font-size: clamp(1.14rem, 1.44vw, 1.36rem); line-height: 1.5; max-width: 47ch; color: #f3f2f5; }
+  .promise { margin-top: 22px; font-size: clamp(1.075rem, 1.4vw, 1.3rem); line-height: 1.5; max-width: 44ch; color: #f3f2f5; }
   .actions, .actions a, .all { display: inline-flex; align-items: center; gap: 9px; }
   .actions { display: flex; flex-wrap: wrap; gap: 26px; margin-top: 26px; }
   .actions a:not(.btn) { font-size: 1.02rem; color: var(--fg); text-decoration: none; font-weight: 550; min-height: 46px; }
   .actions a:not(.btn):hover, .names a:hover { text-decoration: underline; text-underline-offset: 5px; }
   .handoff, .copy-status { display: none; }
   .release-line, .after { font-size: .915rem; margin-top: 16px; color: #e4e5ee; }
-  .release-line span { margin-inline: 5px; }
+  .release-line:not([hidden]) { display: flex; flex-wrap: wrap; gap: 2px 18px; }
+  .release-line > * { white-space: nowrap; }
   .release-line a, .after a { color: inherit; }
   .release-line a { text-decoration: none; }
   .release-line a:hover { text-decoration: underline; }
@@ -214,7 +223,7 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
     .landscape { object-position: 55% 30%; }
   }
   @media (max-width: 1050px) {
-    h1 { font-size: 6.65vw; }
+    h1 { font-size: 5.95vw; }
     .actions { gap: 18px; }
     .agent-strip .wrap, .names { gap: 18px; }
     .names a { font-size: 1rem; }
@@ -226,7 +235,9 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
     .hero :global(.opinion) { margin-top: 40px; }
     .intro { max-width: 55%; }
     .landscape { object-position: 74% 50%; }
-    h1 { font-size: 7vw; }
+    h1 { font-size: 5.95vw; }
+    .release-line, .after { font-size: .865rem; }
+    .vista::before { background: linear-gradient(90deg, #09152ff5, #0b1832ca 42%, transparent 72%); }
     .promise { max-width: 35ch; }
     .agent-strip .wrap { flex-direction: column; align-items: start; gap: 8px; padding-block: 24px; }
     .names { width: 100%; flex-wrap: wrap; gap: 12px 24px; justify-content: flex-start; }
@@ -235,32 +246,33 @@ const faqs: { q: string; parts: FaqPart[] }[] = [
   }
   @media (max-width: 740px) {
     .hero { background: linear-gradient(#112040 0 48%, #0b172f 72%); }
-    .vista .wrap { padding-top: 104px; }
-    .vista { position: relative; padding-bottom: 160px; }
-    .landscape, .vista::before { inset: auto 0 -55px; height: 270px; }
-    .landscape { object-position: 85% bottom; mask-image: linear-gradient(#000 76%, transparent); }
-    .vista::before { background: linear-gradient(#112040, transparent 32%); }
+    .vista .wrap { padding-block: 96px 0; }
+    .kicker { margin-bottom: 12px; font-size: .74rem; }
+    .vista { padding-bottom: clamp(186px, 47vw, 246px); }
+    .landscape, .vista::before { inset: auto 0 -36px; height: clamp(242px, 59vw, 312px); }
+    .landscape { object-position: 82% 64%; mask-image: linear-gradient(#000 76%, transparent); }
+    .vista::before { background: linear-gradient(#112040, transparent 23%); }
     .intro { max-width: none; }
     .hero :global(.opinion) { margin-top: 0; }
-    h1 { font-size: clamp(2.8rem, 13.7vw, 4.45rem); line-height: 1.03; }
+    h1 { font-size: clamp(2.6rem, 11.4vw, 4.45rem); line-height: 1.03; }
     .promise { margin-top: 20px; font-size: 1.075rem; max-width: 40ch; }
-    .actions { margin-top: 25px; gap: 15px; }
+    .actions { margin-top: 22px; gap: 4px 15px; }
     .hero .actions :global(.btn) { font-size: .965rem; padding: 14px 16px; }
     .actions a:not(.btn), .handoff { font-size: .94rem; gap: 6px; font-weight: 550; }
-    .handoff:not([hidden]) { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; }
-    .handoff:not([hidden]) + .tour-link { display: none; }
+    .handoff:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
+    .intro .actions .tour-link { color: #ffcf9d; }
+    .release-line:not([hidden]) { column-gap: 14px; }
     .copy-status:not(:empty) { display: block; margin-top: 8px; font-size: .9rem; overflow-wrap: anywhere; }
-    .release-line, .after { margin-top: 13px; font-size: .84rem; }
+    .release-line, .after { margin-top: 6px; font-size: .84rem; }
     .agent-strip .wrap { gap: 10px; }
     .names { gap: 9px 21px; }
     .names a { display: inline-flex; align-items: center; min-height: 32px; }
   }
   @media (max-width: 382px) {
-    h1 { font-size: 13.5vw; }
-    .hero .actions { gap: 12px; }
-    .hero .tour-link :global(svg), .handoff :global(svg) { display: none; }
-    .hero .release-line { font-size: clamp(.7rem, 3.42vw, .81rem); }
-    .release-line span { margin-inline: 1px; }
+    h1 { font-size: 11.3vw; }
+    .hero .actions { gap: 4px 12px; }
+    .hero .tour-link :global(svg) { display: none; }
+    .hero .release-line { font-size: .83rem; }
     .hero .actions :global(.btn) { padding-inline: 12px; font-size: .89rem; }
     .hero .actions a.tour-link, .handoff { font-size: .875rem; text-decoration: underline; }
   }

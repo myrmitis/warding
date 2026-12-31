@@ -19,7 +19,8 @@ npm run test:e2e
 
 The build type-checks, prerenders HTML and social previews, and derives
 sitemap dates from Git history. Run the tests on the resulting `dist/`.
-Playwright serves the build on loopback, edits both example chats with and
+Playwright checks the lookout image, the direct Mac download and the review
+link at phone, tablet and desktop widths. It serves the build on loopback, edits both example chats with and
 without JavaScript, then checks the phone clipboard and setup link.
 Never copy the repository itself into a web root.
 
