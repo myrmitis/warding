@@ -9,7 +9,7 @@ event that only item 1's stage-2 sets. With a real barrier (all items finish
 stage 1 before any starts stage 2) this DEADLOCKS; with no barrier it completes.
 A ``wait_for`` timeout turns "barrier regression" into a hard test failure.
 
-See ``docs/system-specs/modules/workflows.md`` and GATES.md (A3, A5).
+See ``src/warding/workflows`` and GATES.md (A3, A5).
 """
 
 from __future__ import annotations

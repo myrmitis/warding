@@ -11,8 +11,7 @@ export function Card({ children, className = '', ...rest }: Omit<React.Component
   // the phone one (10px horizontal, 20px vertical) and `md:` widens it. Only the
   // HORIZONTAL value changes, because horizontal is the axis a phone cannot
   // spare and a vertical change would move every card's height. This inset
-  // stacks on the page gutter — the budget both serve is in
-  // website/docs/page-layout.md.
+  // stacks on the page gutter.
   //
   // A caller that sets padding OWNS that axis, and the base inset for it is
   // dropped rather than merged. This is not a convenience: the base inset is
@@ -401,7 +400,6 @@ export function PageHeader({ title, subtitle, actions }: { title: React.ReactNod
     // read worse -- the title then sat inside the cards directly beneath it. The
     // defect was always in the chrome, not in the content column.
     //
-    // Measured budget and the full rationale: website/docs/page-layout.md.
     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-4 md:px-6 pt-2 pb-3" data-testid="page-header">
       <div className="min-w-0">
         <div className="text-2xl font-bold tracking-tight text-text-strong" data-testid="page-title">{title}</div>
@@ -700,4 +698,4 @@ Checkbox.displayName = 'Checkbox'
  * ignored every theme token and could not be styled per row. Dropdowns now go
  * through `ui/select.tsx` (Radix) via `SimpleSelect` / `SettingsSelect`, or
  * `SearchableSelect` when the list is long enough to need a filter box.
- * See website/docs/page-layout.md. */
+ * See website/src/components/layout.ts. */

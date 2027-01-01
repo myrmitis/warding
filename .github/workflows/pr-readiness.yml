@@ -48,7 +48,6 @@ on:
     # monitored workflow to every head update. The per-revision concurrency
     # group below collapses the burst for EXECUTION, but a collapsed run has
     # already consumed its dispatch slot, so the group never bounds this cost.
-    # Rationale: the `pr-readiness.yml` section of docs/ci/ci-and-reviews.md.
     types: [in_progress, completed]
   workflow_dispatch:
     inputs:

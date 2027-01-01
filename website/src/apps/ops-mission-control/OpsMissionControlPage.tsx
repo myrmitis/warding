@@ -13,7 +13,7 @@
  * standalone/installed apps via AppHost.
  *
  * Backend contract: warding/apps/builtins/ops_mission_control/backend/routes.py
- * Design: docs/system-specs/modules/ops-mission-control.md
+ * Design: src/warding/apps/builtins/ops_mission_control/backend
  */
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'

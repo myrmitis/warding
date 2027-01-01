@@ -9,7 +9,7 @@
   even a script that slipped past static validation cannot import or open at run
   time. Proven by actually ``exec``-ing hostile snippets in the namespace.
 
-See ``docs/system-specs/modules/workflows.md`` and GATES.md (A4, B6, B3, B7).
+See ``src/warding/workflows`` and GATES.md (A4, B6, B3, B7).
 """
 
 from __future__ import annotations

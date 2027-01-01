@@ -858,4 +858,4 @@ See [`website/electron/README.md`](../../website/electron/README.md) and
 ## See also
 
 - [install.md](../guides/install.md) — all three build/run methods and the build targets
-- [README](../README.md) — project overview and Quick Start
+- [README](../../src/warding/docs/README.md) — project overview and Quick Start

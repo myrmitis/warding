@@ -879,5 +879,5 @@ servers and tool calls fail with ENOENT.
 - [install.md](install.md): all build and install methods
 - [docker.md](docker.md): container deployment, including `WARDING_BIND`
 - [slack-setup.md](slack-setup.md): chat app creation and configuration
-- [../system-specs/features/dashboard-token-auth.md](../system-specs/features/dashboard-token-auth.md): the full access + refresh cookie design
+- [../system-specs/features/dashboard-token-auth.md](../../src/warding/dashboard/refresh_tokens.py): the full access + refresh cookie design
 - [../architecture/security-deep-dive.md](../architecture/security-deep-dive.md): token auth, origin checks, the local-request gate

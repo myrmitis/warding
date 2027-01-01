@@ -3,7 +3,7 @@
 The frozen event *vocabulary* — ``WorkflowEvent`` and ``EVENT_TYPES`` — lives in
 ``warding.workflows.__init__`` (the contract). This module is the layer the
 runner uses to *build* well-formed events with the correct per-type ``data``
-fields (the run event stream table in ``docs/system-specs/modules/workflows.md``),
+fields (the run event stream table in ``src/warding/workflows``),
 assign monotonic ``seq`` numbers, and serialize to/from JSON.
 
 GATE A7: the runner emits exactly the documented event stream; ``EventStream``

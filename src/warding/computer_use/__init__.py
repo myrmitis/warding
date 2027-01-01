@@ -14,7 +14,7 @@ freshness and fingerprint, and only then calls a
 tree is the primary channel; a screenshot is compressed, persisted to an
 owner-only temp dir, and relayed only as a path.
 
-See ``docs/system-specs/modules/computer-use.md``.
+See ``src/warding/computer_use/tools.py``.
 """
 
 from __future__ import annotations

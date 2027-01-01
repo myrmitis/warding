@@ -3,7 +3,7 @@ name: model-router
 description: "Warding model plane: the loopback catalog warding up starts. Use when changing health/status, catalog, role DAG, or the :4202/:4200 probes. Do not vendor the Node tree, forward provider traffic, log secrets, or crash the gateway when the catalog is down."
 ---
 
-# Model router — serve the catalog, do not vendor
+# Model router
 
 Contract: [`../../../docs/system-specs/modules/model-router.md`](../../../docs/system-specs/modules/model-router.md).
 Code: `src/warding/model_router/`. ADRs
@@ -14,13 +14,9 @@ Provenance: [`../../../docs/provenance/codex-router.md`](../../../docs/provenanc
 
 ## Rules
 
-- `warding up` serves `/health` and `/catalog` on loopback. Writes,
-  including completions, return 501 `model_router_no_forward`.
-- If the catalog listener is absent, the ACP gateway still runs (degraded).
-  `:4200` is probed and not bundled.
+- Keep the ACP gateway usable when the catalog listener is absent.
 - Never log secrets. Never paste provider keys into chat. Never claim a
   sidecar injects keys.
 - Do not copy tray, widget, Electron, HTTPS tunnel, or ACP agent
   bridges. Do not reimplement LiteLLM.
-- Catalog JSON copies slugs and labels only. Never hardcode a model id
-  as a default; unpinned roles stay `"auto"`.
+- Never hardcode a model id as a default; unpinned roles stay `"auto"`.

@@ -258,7 +258,7 @@ def test_genuine_bad_data_still_skips_and_still_drops_on_the_next_write(tmp_path
     """CHARACTERISATION (passes before and after): the documented contract for
     a genuinely malformed record is unchanged.
 
-    ``docs/system-specs/modules/learn-cron-dashboard.md`` states that a
+    ``src/warding/cron.py`` states that a
     skipped record is dropped from disk by the first write that follows, and
     the load warning is the operator's recovery window. Narrowing the caught
     tuple must not alter that -- only which exceptions count as bad data.

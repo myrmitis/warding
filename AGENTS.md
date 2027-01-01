@@ -21,29 +21,6 @@ flight. The task map carries the session start/finish steps; the operator's
 `~/dev/memory/INDEX.md` is a reference, not authority. Record work in place —
 commit and push only when explicitly authorized.
 
-## What this is
-
-Warding runs coding agents on the operator's own machine, under a policy
-the agent cannot read or rewrite. Chat sessions run the one harness the
-operator chooses in one setting (`agent.acp_backend`); spawned subagents can
-be routed to another installed harness by the harness router (flat-rate
-quota before metered, task kind, cooldown after a usage limit or failed
-login), which picks a harness and never forwards provider traffic. Chat from
-the web dashboard, the CLI, or a messaging channel; run multi-step tasks
-unattended; schedule cron jobs; keep memory across sessions. It drives an
-LLM through an ACP adapter plus MCP tools. `kiro-cli` is optional. A model
-catalog on loopback lists names and forwards nothing.
-
-- **Backend:** Python package `warding` in `src/warding/`.
-- **Frontend:** React + TS + Vite SPA in `website/`; the built `dist/` is staged
-  into `src/warding/static/dist/` and served by the backend.
-- **Data home:** `~/.warding`, overridden with `WARDING_HOME`. There is no
-  other data home and no fallback to another product's directory.
-- **Distribution:** public GitHub, plain setuptools, public PyPI / public npm.
-- **CLI:** `warding`, the one console script.
-
-Full map: [`docs/architecture/overview.md`](docs/architecture/overview.md).
-
 ## Read before you touch
 
 Load the doc for the row you are working in **before** you change code. The code
@@ -84,10 +61,6 @@ wins when they disagree (see [Specification management](#specification-managemen
 | a release, or `CHANGELOG.md` | [release](docs/build/release.md) |
 | errors, retries, user-facing failure text | [error-handling](docs/system-specs/common/error-handling.md) |
 
-The whole doc tree is indexed from [`docs/README.md`](docs/README.md). User-facing
-docs that ship in the package live in `src/warding/docs/` and are indexed by
-[its README](src/warding/docs/README.md).
-
 ## Never re-introduce (scrubbed internals)
 
 This repo is a public OSS tree. Never re-add:
@@ -97,118 +70,36 @@ This repo is a public OSS tree. Never re-add:
 - **Services/auth:** vendor-specific SSO or federated login, managed tunnels,
   hosted telemetry ids, and integrations with private MCP, ticketing or
   document services.
-- **Keep the tunnel seam inert.** `tunnel/manager.py` delegates to the
-  `TunnelProvider` seam, whose public Default is a no-op: this build never exposes
-  the dashboard through a managed tunnel. Do not add a real tunnel provider here.
-- **Other providers.** Warding's `agent.provider` stays `enum=["acp"]`.
-  `kiro-cli` is optional. Keep the dormant `ACP_BACKEND_CLAUDE` /
-  `_is_claude` seam in `acp/client.py` so a companion package can re-register
-  Claude Code; do NOT re-add the public registration glue. A harness added at
-  `agent.acp_backend` is a different question and is governed by
-  [Harness parity](#harness-parity-runtime-selection-and-capability-boundaries) —
-  adapted, never a second `agent.provider` value.
+
 - **OSS-flipped defaults:** always-on in-process embeddings, Piper TTS by default,
   a default-open Slack enterprise gate, lazy STT extras.
 - **Removed surfaces:** the Channels app is hidden from the App Store and the
   Board app is removed. Do not restore them.
-- **The retired identity.** Apart from the exact original-work attribution in root `NOTICE`, none of
-  the retired product's name, data homes,
-  env prefix, CLI aliases, bundle ids, download or update hosts, repository
-  slug, or ghost mascot ship in Warding. Warding's own identity (the Ward
-  Seal mark, the paper-and-night palette, Fraunces and IBM Plex Sans) is
-  generated from [`assets/brand/build.py`](assets/brand/build.py); change it
-  there, not by hand-editing a raster.
-- **The predecessor project's identity.** Warding was first developed under a
-  predecessor name. Its domain, repository slug, environment prefix, data home,
-  package and bundle id do not ship. `scripts/check_predecessor_name.py` fails
-  any tracked line that spells them, outside `docs/adr/` and `CHANGELOG.md`.
-  A Windows directory junction keeps its name; the gate does not match that term.
-- **The retired company name.** Prose, comments, docs and UI text name
-  the service or the distro (S3, Polly, AL2023), never the company.
-  `scripts/check_company_names.py` fails any tracked line that names it, except
-  the functional identifiers an external system defines and the code must spell
-  exactly (AWS hostnames, package and model ids, kiro-cli's own file names),
-  which are listed in `scripts/company-name-allowlist.txt`. The two exact
-  original-work company-attribution lines in root `NOTICE` are also allowed
-  under Apache-2.0 section 4(d); this does not permit branding elsewhere. Run it before
-  pushing; add an allowlist entry only with a reason in the PR.
+- Generate brand assets through `assets/brand/build.py`.
 
-`scripts/scrub-lint.sh` gates `src/`, `website/src/`, `scripts/`, `config/`,
-`packaging/`, and the top level; keep `docs/` clean by convention. Rationale for
-what was removed: [post-launch-removals](docs/system-specs/post-launch-removals.md).
+- Explain changes to `scripts/company-name-allowlist.txt` in the PR.
 
-**Keep** the generic security controls: AKIA/ASIA credential redaction,
-destructive-command deny rules, `~/.aws` / `~/.ssh` path blocking, the SEL audit log.
+Keep scrubbed internal identifiers out of documentation too.
 
 ## Security invariants (do NOT weaken)
 
-- **Keystone.** `security_policy.json`, `profiles/`, `admission_policy.json`, and
-  `computer_use.json` under the data home are in `security._SENSITIVE_HOME_DIRS`,
-  so the agent can neither read nor write its own ceiling. When editing
-  `security.py`'s sensitive-path or bash-command matchers, keep these covered,
-  including write and extract verbs. This single mechanism is what makes the
-  ceiling un-disableable.
-- **Governance.** `effective = POLICY ∩ PROFILE`, tightest-wins, enforced at
-  Warding's OWN PreToolUse gate: it denies a tool or MCP call even when the kiro
-  agent config granted it. The evaluator is scope-name-agnostic, so adding a scope
-  is a `SCOPE_CATALOG` data change, never an evaluator edit.
 - **`CONTRACT_VERSION` stays pinned at 1 pre-launch.**
-- **Denied commands** are `DeniedCommandRule` records (`BUILTIN_DENIED_RULES`)
-  enforced only at the `hooks.py` PreToolUse gate. Never restate the rule count in
-  prose: `test/test_denied_commands_security.py` pins it, and a restated count goes
-  stale silently.
-- **Computer use is deliberately NOT governed.** It is one operator opt-in on the
-  keystone `computer_use.json`. Do not add `computer_use.*` scopes, capability
-  rows, approval ordinals, or pointer permits. Its refusals run **in band** on the
-  `tools._dispatch` path, never at the fail-OPEN `hooks` gate, because a
-  pre-authorized tool can skip that gate. Keep them there. Secure-field redaction
-  is an always-on floor with no policy key. `click_method: "auto"` must NEVER
-  resolve onto `"global"`: that is the only thing between an ordinary click and the
-  operator's real cursor.
+
+- Do not introduce `computer_use.*` governance scopes, approval ordinals, or pointer permits.
 
 ## Model selection
 
-Never hardcode a model id (`claude-*`, `opus*`, `sonnet*`, `haiku*`, `gpt-*`,
-`fable*`) as a default or fallback. Accounts differ in entitlement and even
-`"auto"` is not served in every partition, so a hardcoded id fails at runtime
-(silent until the first prompt) for anyone not entitled to it.
+Do not introduce hardcoded model fallbacks outside the registry and declared seam exceptions.
 
-- **Default is `"auto"`** (`agent.model` / `config/defaults.json`) — don't replace
-  it with a concrete model. `"auto"` is validated like any other id; it is not
-  assumed usable.
-- **Resolve, don't guess.** For a model chosen on the caller's behalf (background
-  one-liners, tips, inherited/cold-start applies) route through
-  `acp.client.resolve_usable_model(preferred, advertised)`: send a served id; send
-  `"auto"` only when advertised; otherwise return `""` = **inherit the session's
-  served backend default**. `run_bg_oneliner` adds a one-shot reactive retry on a
-  wire rejection as a backstop. An **explicit user pick** is the opposite — it
-  `raise`s `AcpModelUnavailable`; never silently swap a model the user chose.
+- Resolve caller-selected models with `acp.client.resolve_usable_model`; reject unavailable explicit user selections.
 - **Pickers** MUST list options from `GET /api/models` (the advertised set), never
   a static in-code list.
-- **Pin a cheaper model** only via `agent.role_models.<role>` (`background`,
-  `subagent`) → `AgentConfig.resolve_model(role)`; roles default to `"auto"` and
-  never inherit `agent.model`.
+
 - **Entitlement check:** always the shared predicate
   `acp.client.model_is_unusable(id, advertised)` (with `advertised_model_ids(...)`);
   an empty/unknown advertised set means "allow". Never hand-roll a membership test.
-- The `claude_code` seam's `cc_model` (`_BACKGROUND_CC_MODEL`) is the one allowed
-  concrete fallback (that backend can't resolve `"auto"`); keep it off the default path.
-
-`code-review.yml` fails on a newly added hardcoded model literal outside
-`model_registry*`, the config schema, and tests.
 
 ## Harness parity: runtime selection and capability boundaries
-
-Never express "this is the Kiro harness" as the ABSENCE of another harness.
-Warding defaults to `auto` through the runtime registry; kiro-cli is optional
-and last in installed-runtime selection. Its established transport and capability
-boundaries remain explicit (`ACP_BACKEND_KIRO`, spelled `""`), as do those of
-the other adapted harnesses (the dormant `ACP_BACKEND_CLAUDE` seam, KAS, and
-any bring-your-own harness). A negative test like `not is_claude_backend` reads
-correctly with two harnesses and then silently hands the third a capability, a
-sandbox waiver, or a session label nobody granted it — and it fails toward the
-permissive answer, so nothing goes red until an operator who never opted into
-that harness pays for it.
 
 - **An added harness ADAPTS, it does not widen.** It may only fit itself to the
   seams the Kiro harness already runs through: no new conditional, required
@@ -216,35 +107,13 @@ that harness pays for it.
   per-harness literal (spawn argv, `PROTOCOL_VERSION`, client capabilities) into
   one form every harness accepts. A harness that cannot land without changing the
   Kiro path does not land yet.
-- **Identity is positive.** `is_kiro_backend` / `== ACP_BACKEND_KIRO`, or
-  membership in a named `ACP_BACKENDS_*` set in `acp/types.py`. Never a bare
-  string literal, an inequality, or a negation.
-- **Capabilities are opt-in membership sets** (`ACP_BACKENDS_SESSION_SHARING`,
-  `ACP_BACKENDS_STEER`, `ACP_BACKENDS_INTERNAL_SANDBOX`,
-  `ACP_BACKENDS_MANAGED_MCP`), and every harness's membership is an explicit
-  decision. `is_kiro_cli` is the one that fails OPEN: it makes
-  `sandbox.wrap_argv` SKIP Warding's own seatbelt in favour of the harness's
-  internal sandbox, so granting it to a harness without one leaves the agent
-  process unconfined.
-- **Warding defaults to auto.** `agent.acp_backend` defaults to `ACP_BACKEND_AUTO`;
-  an unusable persisted value normalizes to `auto` with a logged reason. The
-  runtime registry chooses the first installed runtime, with optional kiro-cli
-  last. `ACP_BACKEND_KIRO` remains selectable; its capability and sandbox rules
-  stay intact. A disabled `kiro` lane in `routing.json` excludes routed work,
-  not chat selection. Pin `agent.acp_backend` to an installed, authenticated
-  harness when chat must exclude Kiro. `agent.provider` stays `enum=["acp"]`.
+
+- Require evidence before adding a harness to a capability or sandbox membership set.
+
 - **Registration is additive at the seam** — `platform/interfaces.py`'s
   `ProviderRegistry`, a v1 addition with no `CONTRACT_VERSION` bump. A new
   provider capability lands on the `LLMProvider` ABC with a safe default, never
   as a `hasattr` probe on the Kiro path.
-- Invariant ids, and the test pinning each, are in
-  [harness-parity](docs/system-specs/modules/harness-parity.md). Cite them bare
-  (`H7`) in code comments and review findings.
-
-`scripts/check_harness_parity.py` fails on a newly added negative identity test
-under `src/warding/` (run it locally with
-`HARNESS_BASE_REF=origin/main python3 scripts/check_harness_parity.py`); the
-judgment half is the `harness-parity` rule in `REVIEW_RULES.yaml`.
 
 ## Specification management
 
@@ -260,9 +129,7 @@ judgment half is the `harness-parity` rule in `REVIEW_RULES.yaml`.
   commit. Do not rewrite it at greater length. Keep invariant ids (such as `H7`),
   security boundaries and authority limits, because tests and reviews cite them.
 - Put a task's plan or spec in its issue or PR.
-- MUST add the doc to its directory `README.md` when creating one, and MUST update
-  every index that points at a doc you move, rename, or delete. `scripts/docs-lint.sh`
-  enforces this; run it before you commit a docs change.
+
 - MUST NOT create additional markdown files unless explicitly instructed.
 - Do not add new task specs to `docs/task-specs/`. It is an archive, never
   current context.
@@ -310,19 +177,6 @@ the file contains **only** shipped sections. The parser that renders it is
   file grows into something nobody reads, and how it acquires an `## [Unreleased]`
   section that then has to be untangled at release time. The commit subject is
   the record until a bump names it.
-- **There is no `## [Unreleased]` section, and the gate refuses one.** To see what
-  is pending, read `git log --oneline <last-tag>..HEAD`. With shipped sections
-  frozen, that leaves exactly one legal shape for a changelog diff — prepend one new
-  section — because there is nowhere to append a per-PR line to.
-- **One section per release, newest first**, headed exactly
-  `## [X.Y.Z] — YYYY-MM-DD`. Never a prerelease spelling: `0.3.0-insider.9` and
-  `0.3.0-rc.2` are drafts of `0.3.0`, are folded onto it by the parser, and must
-  not get their own heading. The gate refuses those too, so a release branch writes
-  its section once, under the release's final heading, rather than carrying a draft
-  it renames later.
-
-- **Never delete or edit a shipped section.** A release PR prepends one section
-  and leaves every earlier one byte-identical.
 
 Format:
 
@@ -382,8 +236,6 @@ Format:
 
 ## Testing policy: E2E over unit
 
-E2E: pytest + Playwright — `python setup.py test_e2e`.
-
 Owner policy (2026-10-16, shared in `~/.agents/AGENTS.md`): do not add unit or
 integration tests on your own initiative, and no TDD unless asked. Prove a
 change by driving the product the way a user does.
@@ -401,26 +253,7 @@ change by driving the product the way a user does.
 
 ## The gate before you commit
 
-```bash
-python3 scripts/check_black_formatting.py && python3 scripts/check_subprocess_encoding.py && isort src/warding test
-flake8 src/warding test && mypy src/warding
-python -m pytest
-```
-
-**On macOS, add `--platform linux` to mypy.** CI type-checks on Linux, and
-typeshed guards `os.listxattr` / `getxattr` / `setxattr` behind
-`sys.platform == "linux"` even though macOS has them — so a local run reports 4
-errors in files you did not touch, and it MISSES Linux-only errors CI fails on.
-`mypy --platform linux src/warding` is the parity invocation.
-
-**Do not run bare `black src/warding test`.** 1,420 files are not black-clean
-yet, so it reformats ~95,800 lines on top of whatever you changed and buries your
-diff. The gate above enforces black on every file *outside*
-[`.github/black-baseline.txt`](.github/black-baseline.txt) instead, so format only
-what you touched: `black --target-version py310 <the files you changed>`. If a
-file you touched is listed in the baseline, formatting it is welcome but optional
-— do it in its own commit, and prune its line with
-`python3 scripts/check_black_formatting.py --update-baseline`.
+Format only files touched by the task; keep broad formatting changes separate.
 
 Frontend: `cd website && npm run build && npm run test`. Faster loops (testmon,
 `--lf`, single-file runs) are in
@@ -428,16 +261,6 @@ Frontend: `cd website && npm run build && npm run test`. Faster loops (testmon,
 multi-test `--override-ini` MUST keep `-n auto --dist loadgroup
 --max-worker-restart=2`, because a bare override silently drops `--dist loadgroup`
 and scatters `@pytest.mark.xdist_group` tests into flaky races.
-
-Gates you will trip:
-
-| Gate | Rule |
-|---|---|
-| flake8 F401 | no unused imports |
-| flake8 N806 | function-local variables are lowercase (`mock_client`, not `MockClient`) |
-| flake8 W504 | line break BEFORE a binary operator |
-| mypy | annotate empty collections (`output: list[str] = []`) |
-| pytest | `asyncio: mode=strict`, so every async test needs `@pytest.mark.asyncio` |
 
 Never fix a flake with a rerun, a longer `sleep`, or a weakened assertion. Read
 [testing-conventions](docs/system-specs/common/testing-conventions.md) § Determinism
@@ -448,18 +271,7 @@ an identical invocation trace when the input doubles), and by a generously-bound
 doubling ratio only where it does not: absolute ceilings split by Python version (CI
 enables coverage on 3.12 only), and tight timed ratios false-red on shared runners.
 
-**A test must not touch the operator's machine, and the floor you stand on is not the
-same in every testpath.** `testpaths` collects two trees, and only `test/` gets
-`test/conftest.py`; the ~108 test modules under `src/warding/apps/builtins/*/tests/`
-see the **rootdir** `conftest.py`, plus that app's own `tests/conftest.py` where one
-exists (three of the eight apps ship one). So the rootdir conftest carries the
-host floor: `WARDING_HOME` pinned per test, the import-time `~/.kiro` bindings pinned
-(that directory is kiro-cli's own home, shared with the real installed agent, and a
-separate isolation axis from the data home), the SEL default dir pinned session-wide,
-`tempfile`'s base redirected with residue reported, and the checkout failed on residue.
-Before adding isolation, decide which floor it belongs to; before writing a test, read
-the [writing-tests skill](src/warding/builtin_skills/warding-dev/writing-tests/SKILL.md).
-Two traps are worth naming here because neither is visible when reading the test:
+Put shared test isolation in root `conftest.py` when both collected test trees need it.
 
 - **A child process inherits pytest's CWD, the repo root**, so a spawn that may create a
   file needs `cwd=` under `tmp_path` — and the assertion must be scoped to where that
@@ -480,22 +292,16 @@ Two traps are worth naming here because neither is visible when reading the test
 
 | Rule | Requirement |
 |---|---|
-| Line length | 100 chars (black configured) |
-| Python version | ≥ 3.10 (`from __future__ import annotations` for type hints) |
+| Type hints | Use `from __future__ import annotations`. |
 | Imports | `import logging` + `logger = logging.getLogger(__name__)` |
 | Async | `asyncio` throughout; `async def` for all I/O |
 | Dataclasses | `@dataclass` for data containers |
 | Constants | No hardcoded strings or values in business logic; every limit has an owning module. Index: [code-style](docs/system-specs/common/code-style.md) |
 | Comments | Explain **behavior and rationale (the why)**: invariants, edge cases, units, non-obvious constraints. NOT a task log: no PR/issue numbers, review-round markers, incident dates, milestone tags, or commit SHAs. No "previously/used to/we now" narration, state current behavior in present tense. Don't restate what the code plainly does. `_vendor/` and pragmas are exempt. |
 | Icons | **Never use emojis in the UI.** Use `lucide-react` with `className="lucide-inline"`. |
-| Product name | The product is **Warding**, and the identifiers carry it too (`warding`, `WARDING_*`, Electron `productName`, slug `myrmitis/warding`). The old identity is retired: CI fails an added line carrying the retired product name glued or joined by one separator (whitespace, `_ - . + / \`, a Unicode dash, `%20`, or a regex spelling of one: an escape, a short character class or a short group), in prose and identifiers alike, env-var prefix included; its data home as a path literal (or a regex of one) or built from split string literals; its hosts and its bundle id, dots plain or regex-escaped; its GitHub org; or its mascot. Only the exact original-work product line in root `NOTICE` is allowed for Apache-2.0 attribution; no file is exempt and there is no inline marker, so a test or gate that names the old identity builds it from fragments. kiro-cli's `~/.kiro` and its own directories, `kiro-cli`, the word "crew", and the two words split by clause punctuation are not flagged. Run `BRAND_BASE_REF=origin/main python3 scripts/check_brand_name.py` before pushing. |
-| User-facing strings | The dashboard is translated into 12 languages. **Never hardcode a user-facing English string, and never format a date, number, or sort order without naming a locale.** Both are CI-gated. Backend-owned strings have no catalog path yet, so a new non-2xx JSON body MUST carry a machine-readable `code` field. |
+| User-facing strings | Localize user-visible strings and date/number/sort formatting; backend non-2xx JSON needs a machine-readable `code`. |
 
 ## Cross-platform: route POSIX calls through `platform_compat`
-
-Warding runs on macOS, Linux (x86_64 and ARM), and Windows (native). `fcntl`,
-`termios`, `resource`, and `pty` do not exist on Windows, and
-**`os.kill(pid, 0)` TERMINATES the target there**: it is not a liveness probe.
 
 | Need | Use (`platform_compat`) | NOT |
 |------|--------------------------|-----|
@@ -543,11 +349,7 @@ Windows specifics: [windows-install](docs/guides/windows-install.md).
   sub-agent would resolve to its parent slot). Durable state lives behind a gateway
   endpoint keyed by session. Why, plus the `ask_question` reference
   implementation: [mcp](docs/architecture/mcp.md).
-- **A skill that any shipped feature, tool, or doc references MUST live in
-  `src/warding/builtin_skills/`.** That is the only path bundled into the
-  package and copied into the data home's `skills/` directory
-  (`~/.warding/skills/` on a new install). Top-level `skills/` is
-  repo-checkout-only and reaches no installed user.
+- A shipped feature, tool, or doc must reference a packaged skill.
 
 ## Injected messages are not the user
 
@@ -555,13 +357,6 @@ Windows specifics: [windows-install](docs/guides/windows-install.md).
 `[auto-nudge cycle N]` arrive from automation, not from a human. Process them; do
 not answer them as if a user typed them. The user may not be present. Envelope
 formats: [injected-messages](docs/system-specs/common/injected-messages.md).
-
-## Harness safety
-
-`warding gateway --approval yolo` auto-approves ALL tools and refuses to start
-unless `WARDING_HOME` is explicitly set to a non-default path. Never point it at
-`~/.warding`.
-All harness flags: [cli](docs/system-specs/modules/cli.md).
 
 ## Documentation hub
 

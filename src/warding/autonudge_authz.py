@@ -15,7 +15,7 @@ module where edits get reviewed as handler cleanup. ``state`` is typed as a
 narrow structural Protocol so non-HTTP callers don't need a hard
 ``DashboardState`` import.
 
-Spec: the AutoNudge section of ``docs/system-specs/modules/learn-cron-dashboard.md``.
+The caller is ``src/warding/cron.py``.
 """
 
 from __future__ import annotations

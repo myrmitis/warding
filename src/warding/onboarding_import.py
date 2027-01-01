@@ -92,8 +92,7 @@ def _load_no_alias_yaml(text: str) -> Any:
 
 
 # Conflict strategies. ``skip`` is the default and the only non-destructive one;
-# the other two require an explicit user choice per apply request. See
-# docs/system-specs/modules/onboarding-import.md -> "Conflict strategy".
+# the other two require an explicit user choice per apply request.
 STRATEGY_SKIP = "skip"
 STRATEGY_RENAME = "rename"
 STRATEGY_OVERWRITE = "overwrite"
@@ -215,7 +214,7 @@ _HERMES_SKILL_EXCLUDED_PARTS = frozenset(
 )
 # Import's own ceiling on lessons. ``LessonStore`` prunes OLDEST-first at 200,
 # so an unbounded instruction import would silently evict the user's own
-# accumulated corrections. See docs/system-specs/modules/onboarding-import.md.
+# accumulated corrections.
 _MAX_IMPORTED_LESSONS = 50
 _MIN_INSTRUCTION_CHARS = 10
 # Identity/self-description openers. Anchored at the paragraph start so an
@@ -2205,7 +2204,7 @@ def _scan_codex(scan: _Scan) -> None:
 def _scan_claude(scan: _Scan) -> None:
     root = scan.root
     # Workspaces come from explicit configuration ONLY. Session transcripts are
-    # not imported (see docs/system-specs/modules/onboarding-import.md), so the
+    # not imported, so the
     # root configs are parsed FIRST to learn the workspaces, then each
     # workspace's own config files are parsed in a second pass.
     root_configs = _parse_configs(

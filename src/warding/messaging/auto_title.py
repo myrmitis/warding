@@ -45,7 +45,7 @@ otherwise be taken again.
 What a second channel must supply
 ---------------------------------
 This module may not import ``warding.slack`` or ``warding.dashboard`` (the
-one-way dependency invariant in ``docs/system-specs/modules/messaging.md``), so
+one-way dependency invariant in ``src/warding/messaging``), so
 the two channel-shaped pieces are parameters:
 
 * ``source`` — the channel name. It labels the background turn's spend

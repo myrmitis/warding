@@ -15,7 +15,7 @@ The marker is a declaration of who may write, NOT a security boundary -- it
 defends a shared file against our own writer, not against the file's owner. A
 user can strip it (reclaiming the entry, so we stop rewriting) or add it
 (volunteering the entry for management). Both directions are fail-safe; see
-``docs/architecture/design-notes/mcp-entry-provenance.md``.
+``src/warding/mcp_provenance.py``.
 
 Reclamation is why a present unmarked entry is NEVER written, not even when its
 bytes already match what this sync would emit. Those bytes are exactly what

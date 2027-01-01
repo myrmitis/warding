@@ -3157,7 +3157,7 @@ def rebuild_agent_config(*, clean: bool = False) -> Path:
     # never mutates them).
     #
     # NOTE: this reverses the prior "CC global wins over Kiro global" rule.
-    # See docs/architecture/mcp.md. CC global is kept only as a gap-filler so
+    # See src/warding/mcp_core.py. CC global is kept only as a gap-filler so
     # the Claude Code provider can be re-enabled later without rework; it must
     # not shadow a Kiro-global entry.
     managed_names = set(_MANAGED_MCP_SERVERS)

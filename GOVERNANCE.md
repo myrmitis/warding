@@ -2,7 +2,7 @@
 
 This document covers who makes decisions in Warding, how those decisions get
 made, and how someone becomes one of the people making them.
-[CONTRIBUTING.md](CONTRIBUTING.md) covers how to contribute, and the two are
+[CONTRIBUTING.md](AGENTS.md) covers how to contribute, and the two are
 meant to be read together.
 
 ## Who decides
@@ -15,7 +15,7 @@ above them.
 
 **Contributors** are everyone who sends code, documentation, apps, skills, tests,
 or translations, and everyone who takes part in feature discussion. Contributing
-does not require permission, only [CONTRIBUTING.md](CONTRIBUTING.md) and the
+does not require permission, only [CONTRIBUTING.md](AGENTS.md) and the
 [Code of Conduct](CODE_OF_CONDUCT.md).
 
 **Users** are everyone running Warding. Filing an issue about what is broken or

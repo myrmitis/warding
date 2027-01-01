@@ -107,4 +107,4 @@ overlay `WARDING.md`. There is one console script, `warding`, and no alias.
 
 The dashboard's Warding Paper and Warding Night themes, the Astro marketing
 site's build, and the Supporter deliverables are product work tracked in
-[`ROADMAP.md`](../../ROADMAP.md).
+[`ROADMAP.md` (source snapshot)](https://github.com/myrmitis/warding/blob/3d9f4e6a313ec86c3b965a8f84b169f518afce65/ROADMAP.md).

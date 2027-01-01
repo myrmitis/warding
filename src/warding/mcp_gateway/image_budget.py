@@ -39,7 +39,7 @@ is not rewritten. No brokered path in this codebase renders resource blobs to
 the model, so rewriting them would be speculative; if that ever changes, this
 module is the place to extend. This carve-out is documented alongside the
 kiro-cli-builtin-tools one in the Layer 3 section of
-``docs/architecture/design-notes/mcp-gateway-oversize-response.md``.
+``src/warding/mcp_gateway/image_budget.py``.
 
 Pillow work happens here synchronously; the caller (the backend stdout pump)
 offloads the whole call to the dedicated image executor so neither the shared

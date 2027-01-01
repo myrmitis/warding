@@ -49,7 +49,6 @@ public ``register_*`` methods the core uses. ADD-only still applies: an id that
 collides with a core adapter is refused and the core wins, so what the public core
 does stays auditable on its own.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` § Companion adapters.
 """
 
 from __future__ import annotations

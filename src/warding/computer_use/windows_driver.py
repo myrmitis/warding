@@ -65,7 +65,7 @@ touches native code — see its docstring for why a wrong slot index is a proces
 abort rather than an exception), the tree shape is in :mod:`snapshot_windows`, HWND
 confinement is in :mod:`apps_windows`, and the blank-frame gate is in
 :mod:`capture_windows`. The measured cross-cutting findings are collected in
-``docs/system-specs/modules/computer-use.md`` § The Windows driver.
+``src/warding/computer_use/tools.py`` dispatches these operations.
 """
 
 from __future__ import annotations

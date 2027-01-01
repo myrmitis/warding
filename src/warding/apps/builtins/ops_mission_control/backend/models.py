@@ -17,7 +17,6 @@ Three types carry the whole app:
     compounding-knowledge mechanism — the reason the second occurrence of a
     failure is cheaper than the first.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` (data model).
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 # Guides
 
 Task-oriented documentation: how to install, run, and operate Warding. For how the
-system is built, see [../architecture/](../architecture/README.md).
+system is built, see [../architecture/](../../src/warding).
 
 | Guide | Covers |
 |---|---|
@@ -18,12 +18,12 @@ system is built, see [../architecture/](../architecture/README.md).
 | [voice.md](voice.md) | Voice input (Whisper speech-to-text) and output (Polly text-to-speech) in the dashboard and Slack. |
 | [kiro-cli-mcp-oauth-tokens.md](kiro-cli-mcp-oauth-tokens.md) | Where kiro-cli stores MCP OAuth credentials on disk and how to sign out of a remote MCP server. |
 | [secrets-env.md](secrets-env.md) | Passing secrets (API keys, tokens) to MCP servers via systemd environment directives or a shell wrapper — interim workarounds pending the encrypted vault. |
-| — | Other chat channels (Discord, Telegram, Teams, Webex, WeCom, WeChat) are documented in [../../src/warding/docs/](../../src/warding/docs/README.md); the channel-neutral transport contract is [messaging.md](../system-specs/modules/messaging.md). |
+| — | Other chat channels (Discord, Telegram, Teams, Webex, WeCom, WeChat) are documented in [../../src/warding/docs/](../../src/warding/docs/README.md); the channel-neutral transport contract is [messaging.md](../../src/warding/messaging). |
 
 `assets/` holds the copy-pasteable service unit, launchd plist, and setup script
 that [remote-and-mobile.md](remote-and-mobile.md) refers to, plus an example
 `security_policy.json` that
-[governance.md](../system-specs/modules/governance.md) refers to.
+[governance.md](../../src/warding/platform/governance.py) refers to.
 
 End-user feature documentation is not here: it ships in the package under
 [`../../src/warding/docs/`](../../src/warding/docs/README.md).

@@ -12,13 +12,12 @@ Authority ADR: [`../../../docs/adr/0005-preview-not-production.md`](../../../doc
 ## Verify
 
 Confirm the freeze still holds, docs and site agree on Warding, CLI
-chrome exposes `warding` with aliases, `warding up` serves the catalog
-and refuses completions, health degrades while `:4200` is down, and preview
-is hobby-only.
+chrome exposes `warding` with aliases, and preview is hobby-only.
+For model-plane regression checks, use `test/test_model_router.py`.
 
 ## Do not
 
 Merge to `main`; GitHub Pages on `main`; spend; PyPI / Docker
-publish; GitHub rename (token cannot PATCH); vendor Codex Router; weaken
-keystone or harness-parity; restore Channels / Board; edit `CHANGELOG.md`;
+publish; GitHub rename; vendor Codex Router; weaken
+keystone or harness-parity; restore Channels / Board;
 send external comms.

@@ -52,7 +52,6 @@ from the Slack board, registered in ``security_posture._REDACTION_SINKS``. Both 
 because core ``security.redact`` alone leaves a provider ``?api_key=`` in a URL intact;
 see :func:`_redacted`.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` § Local notifications.
 """
 
 from __future__ import annotations

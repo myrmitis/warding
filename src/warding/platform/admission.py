@@ -29,7 +29,7 @@ The plugin manifest is read **without importing the plugin module** (from the
 installed distribution's files), so a malicious plugin's code never runs before
 the admission decision.
 
-See ``docs/system-specs/modules/platform-context.md`` (Plugin admission).
+See ``src/warding/platform/context.py`` (Plugin admission).
 """
 
 from __future__ import annotations

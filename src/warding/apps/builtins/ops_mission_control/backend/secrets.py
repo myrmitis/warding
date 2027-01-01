@@ -30,7 +30,6 @@ that can resolve a stranger's production pages.
 keystone file; an AWS Secrets Manager backend lets users already on AWS get the
 recommended ≤90-day rotation instead of a recommendation they cannot act on.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` (secret storage).
 """
 
 from __future__ import annotations

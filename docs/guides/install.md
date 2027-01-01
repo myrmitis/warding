@@ -454,7 +454,7 @@ qualification. Work that hits a usage limit before doing anything can move to
 another eligible lane under the existing failover limits.
 
 How lanes are scored and when work fails over:
-[harness-router](../system-specs/modules/harness-router.md).
+[harness-router](../../src/warding/harness_router).
 
 ### What `warding setup` asks
 
@@ -490,7 +490,7 @@ at an internal mirror instead.
 Windows uses `playwright-cli.ps1` with the same flags in PowerShell spelling.
 `--help` lists all of them; `--dry-run` prints the plan without changing anything.
 Design notes and the exit-code table:
-[browser module spec](../system-specs/modules/browser.md).
+[browser module spec](../../src/warding/browser_cli).
 
 **Messaging channels are optional.** The default wizard configures none, and the
 web dashboard is fully functional without any messaging credentials. Connect a
@@ -535,7 +535,7 @@ implements it for apt alone, so on Fedora, RHEL, CentOS or AL2023 it
 misfires against Ubuntu package names; install the libraries with your own
 package manager instead. The Settings → Browser install button adapts to the
 host and reports the command to run when it needs root — see
-[the browser module spec](../system-specs/modules/browser.md#os-dependencies).
+[the browser module spec](../../src/warding/browser_cli).
 
 The dashboard's **Browser** panel embeds the CLI's own dashboard over loopback,
 which shows the live session and lets you take over with real mouse and keyboard.
@@ -1110,11 +1110,11 @@ before release.
   [WhatsApp](../../src/warding/docs/whatsapp-integration.md).
 - [Remote and mobile access](remote-and-mobile.md): 24/7 operation on a remote
   host, and reaching the dashboard from a phone.
-- [Architecture overview](../architecture/overview.md): system diagrams and the
+- [Architecture overview](../../src/warding/agent.py): system diagrams and the
   component map.
 - [Security deep dive](../architecture/security-deep-dive.md): sandbox,
   governance, and denied commands.
 - [App Kit guide](../app-kit/getting-started.md): build apps that extend
   Warding.
-- [CONTRIBUTING.md](../../CONTRIBUTING.md): development setup and the PR
+- [CONTRIBUTING.md](../../AGENTS.md): development setup and the PR
   workflow.

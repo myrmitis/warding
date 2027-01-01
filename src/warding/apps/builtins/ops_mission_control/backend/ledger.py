@@ -23,7 +23,6 @@ team sync viable without a server.
 than lingering forever at "high". A ledger that only ever accumulates becomes
 noise, and noise is what kills the undocumented, word-of-mouth approach this replaces.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` (knowledge ledger).
 """
 
 from __future__ import annotations

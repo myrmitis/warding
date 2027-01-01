@@ -10,7 +10,6 @@ exists for the same reason: if a companion could shadow ``cloudwatch``, then
 auditing what the public core does would require auditing every companion too. The
 core never imports a companion and never branches on edition.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` (provider registry).
 """
 
 from __future__ import annotations

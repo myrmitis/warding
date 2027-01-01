@@ -39,7 +39,6 @@ box rather than around each match. Recorded here rather than left as an aspirati
 would mistake for a description — see ``sync_safely`` for what the gap costs, which is more
 than latency because ``rotation.yaml`` rides the same repo.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` § Ledger sync.
 """
 
 from __future__ import annotations

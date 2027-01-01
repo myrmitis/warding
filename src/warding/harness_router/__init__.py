@@ -16,5 +16,5 @@ cooldowns), ``ledger`` (usage record), ``router`` (scoring), ``service``
 (``HarnessRouter``, the facade every surface uses). The package init imports
 nothing, so the validator can read ``kinds`` without loading the ACP stack.
 
-Spec: docs/system-specs/modules/harness-router.md.
+Spec: src/warding/harness_router.
 """

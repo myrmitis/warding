@@ -376,8 +376,7 @@ class OnLoopPersistError(AssertionError):
     """A session-file mutation entered :meth:`ConversationLog._locked` directly
     on the event loop, violating the off-loop persistence discipline.
 
-    The offload invariant (see the ``_locked`` contract and
-    ``docs/system-specs/modules/history.md``) is that NO session-JSONL mutator
+    The ``_locked`` invariant is that NO session-JSONL mutator
     runs on the gateway event loop: on-loop callers route through
     ``append_off_loop`` / ``append_if_absent_off_loop`` / ``update_metadata_off_loop``
     / ``save_slot_off_loop`` (or ``asyncio.to_thread``), all of which dispatch

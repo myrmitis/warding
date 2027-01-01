@@ -9,7 +9,7 @@ and then globbing ``page-<N>.png`` back. On a stock machine poppler is absent, s
 that step failed and the app reported *"poppler is not installed, so slide
 thumbnails and PDF preview are unavailable"* with no way forward — poppler is a
 system package, and installing one from a browser request is exactly what this
-app refuses to do (see ``docs/system-specs/modules/pptx-maker.md``).
+app refuses to do (see ``src/warding/apps/builtins/pptx_maker``).
 
 This module closes the gap without installing anything. ``pypdfium2`` — a
 self-contained PDF renderer with prebuilt wheels for macOS/Linux/Windows on both

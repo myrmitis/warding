@@ -163,7 +163,7 @@ live in an agent spec (`~/.kiro/agents/warding.json`), not in personal
 
 ## Related
 
-- [../architecture/mcp.md](../architecture/mcp.md) — how Warding composes the
+- [../architecture/mcp.md](../../src/warding/mcp_core.py) — how Warding composes the
   agent spec's `mcpServers` map and which files it owns.
 - [../../src/warding/docs/troubleshooting.md](../../src/warding/docs/troubleshooting.md)
   — the user-facing "MCP tools not working" checklist.

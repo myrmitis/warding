@@ -3,14 +3,15 @@
 The single reference for how a Warding release is cut, what CI does at each
 step, where the artifacts land, and how to verify one.
 
-Ownership boundary: [CONTRIBUTING.md](../../CONTRIBUTING.md) → "Releasing New
+Ownership boundary: [CONTRIBUTING.md](../../.github/workflows/release.yml) → "Releasing New
 Versions" owns the **human** process (cutting a release branch, numbering RCs,
 promoting, back-merging, bumping the in-code version) and the exact git
 commands. This file documents what the **pipeline** does once a tag exists.
 macOS signing mechanics and notary-credential rotation live in
 [signing-runbook.md](signing-runbook.md); desktop packaging lives in
 [desktop-app.md](desktop-app.md); the PR-time quality gates live in
-[../ci/ci-and-reviews.md](../ci/ci-and-reviews.md).
+the [CI workflow](../../.github/workflows/ci.yml) and
+[PR readiness workflow](../../.github/workflows/pr-readiness.yml).
 
 ## The three channels
 

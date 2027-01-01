@@ -22,7 +22,6 @@ metrics but no rotation and nothing to resolve; a static YAML rota answers only
 "who is on shift". A fat interface would force every adapter to stub three
 quarters of itself.
 
-See ``docs/system-specs/modules/ops-mission-control.md`` (provider interfaces).
 """
 
 from __future__ import annotations

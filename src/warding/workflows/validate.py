@@ -17,9 +17,9 @@ half: it ``exec``s the script with a restricted ``__builtins__`` containing only
 ``uuid`` unreachable at run time (the dynamic half of B3) and blocks filesystem/
 socket egress (B7).
 
-Spec: ``docs/system-specs/modules/workflows.md``. Never relax a check here without
+Spec: ``src/warding/workflows``. Never relax a check here without
 a matching update to the invariant tests (GATE group B in
-``docs/system-specs/modules/workflow-gates.md``).
+``test/test_workflows_invariants.py``).
 """
 
 from __future__ import annotations

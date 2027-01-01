@@ -4,7 +4,7 @@ Public API for booting and reading the platform context.  Core code imports
 from ``warding.platform`` only; an enterprise companion imports
 ``build_default_context`` + the interfaces and supplies its own adapters.
 
-See ``docs/system-specs/modules/platform-context.md``.
+See ``src/warding/platform/context.py``.
 """
 
 from __future__ import annotations

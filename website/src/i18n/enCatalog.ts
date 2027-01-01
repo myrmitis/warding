@@ -16,8 +16,7 @@
  *
  * `mergeCatalogs` is here too, with its only other caller one import away, so
  * `./index`'s graph stays at four modules. That graph is re-fetched once per test
- * file, so a module in it is not free — see `docs/testing.md` § "What a
- * `setupFiles` entry costs".
+ * file, so every added module increases per-file setup work.
  */
 
 import enGenerated from './locales/en.json'

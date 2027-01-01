@@ -74,7 +74,7 @@ logger = logging.getLogger(__name__)
 OFFICIAL_INSTALL_DOCS_URL = "https://kiro.dev/cli/"
 # The exact command the user runs to sign in. A CODE CONSTANT, never a catalog
 # value: a translated command cannot be typed or executed (see
-# website/docs/i18n-catalog.md — "A literal token the user must type must never be
+# website/src/i18n/index.ts — "A literal token the user must type must never be
 # a catalog value"). Served in the status payload so the UI has one source of
 # truth for it rather than hardcoding a second copy that can drift.
 KIRO_CLI_LOGIN_COMMAND = "kiro-cli login"

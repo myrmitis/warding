@@ -153,13 +153,15 @@ class TestSnapshotDirectoryIsOursAlone:
         assert outside.exists(), "prune must not touch a sibling of its own directory"
         assert not stale.exists()
 
-    def test_the_output_directory_is_stable_across_calls(self, home: Path, tmp_path: Path):
+    def test_the_output_directory_is_stable_across_calls(
+        self, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
         # The agent's working directory moves between turns; the directory the
         # service prunes must not move with it.
         first = snapshots.cli_env_overrides()
         monkey_cwd = tmp_path / "elsewhere"
         monkey_cwd.mkdir()
-        os.chdir(monkey_cwd)
+        monkeypatch.chdir(monkey_cwd)
         assert snapshots.cli_env_overrides() == first
         assert Path(first["PLAYWRIGHT_MCP_OUTPUT_DIR"]).is_absolute()
 
