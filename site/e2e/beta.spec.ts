@@ -84,3 +84,18 @@ test("shows the handoff from one task to one review decision", async ({ page }) 
     await expect.poll(() => shot.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   }
 });
+
+for (const width of [320, 390, 768, 1440]) {
+  test(`the review is reachable from the hero at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    const hero = page.getByRole("region", { name: site.reviewHeadline.join(" ") });
+    const review = hero.getByRole("link", { name: "Try a review" });
+    await expect(review).toBeInViewport();
+    await expect(hero.getByRole("link", { name: "Download for Mac" })).toBeInViewport();
+    await expect.poll(() => hero.locator("img.landscape").evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await review.click();
+    await expect(page.getByRole("region", { name: "Second opinion" })).toBeInViewport();
+  });
+}
