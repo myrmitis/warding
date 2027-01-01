@@ -27,7 +27,7 @@ export const site = {
   nightsVerified: false,
   installOneLiner: "",
   tagline: "Switch agents. Keep your place.",
-  reviewHeadline: ["One writes.", "One reviews."],
+  reviewHeadline: ["One writes code.", "One reviews it."],
   claim: "Warding brings your coding agents together in one Mac app.",
   cli: "warding",
   links: {

@@ -1984,10 +1984,10 @@ class VectorMemoryStore:
             # (a cheap, reliable list op), then add the vector, and roll the id back
             # if the add raises so the two structures stay atomically in sync.
             if embedding_blob is not None and self._faiss_index is not None:
-                vec = np.frombuffer(embedding_blob, dtype=np.float32).reshape(1, -1)
+                faiss_row = np.frombuffer(embedding_blob, dtype=np.float32).reshape(1, -1)
                 self._faiss_id_map.append(mem_id)
                 try:
-                    self._faiss_index.add(vec)  # type: ignore[attr-defined]
+                    self._faiss_index.add(faiss_row)  # type: ignore[attr-defined]
                 except Exception:
                     self._faiss_id_map.pop()  # roll back partial add — keep in sync
                     raise
